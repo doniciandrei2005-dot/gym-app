@@ -22,6 +22,11 @@ No AI inside: every rule is deterministic code. Daily use costs nothing.
 | `docs/SETUP.md` | One-time account and hosting setup |
 | `docs/HEALTH_SHORTCUT.md` | Apple Health sync: database step and iPhone Shortcut |
 
+## Food data
+- Basic foods: USDA FoodData Central (public domain), built by `scripts/build_usda.py` into `public/usda-foods.json`.
+- Barcodes: Open Food Facts, looked up from the phone. Data is ODbL: credit it and keep its data under the ODbL if the app goes public.
+- Recipes: raw ingredients plus the cooked pot weight; each cook keeps its own per-100 g values.
+
 ## Rules for changes
 - Personal numbers and rules are per-user settings in the database; `src/config/` holds only defaults.
 - No personal data in this repo. Imports and backups stay outside it (`data/` is git-ignored).

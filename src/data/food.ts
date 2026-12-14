@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
-import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target } from '../rules/nutrition';
+import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target, type RecipeItem, type Batch } from '../rules/nutrition';
 import { save } from './outbox';
 import { dayId } from './body';
 
@@ -14,6 +14,9 @@ export interface FoodData {
   entries: Entry[];
   days: NutritionDay[];
   targets: Target[];
+  recipeItems: RecipeItem[];
+  /** Cooked pots from the last 60 days (finished ones included, for history). */
+  batches: Batch[];
 }
 
 const KEY = 'gym:food-cache';
@@ -25,25 +28,27 @@ export function cachedFood(): FoodData | null {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     // A copy from an older version with a different shape is ignored (it reloads from the database).
-    return d && [d.foods, d.entries, d.days, d.targets].every(Array.isArray) ? d : null;
+    return d && [d.foods, d.entries, d.days, d.targets].every(Array.isArray) ? { recipeItems: [], batches: [], ...d } : null;
   } catch { return null; }
 }
 function store(d: FoodData) { localStorage.setItem(KEY, JSON.stringify(d)); }
 
 const FOOD_COLS = 'id,kind,name,brand,barcode,source,source_ref,servings,favourite,' + NUTRIENTS.join(',');
-const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,name,grams,serving_name,serving_qty,' + NUTRIENTS.join(',');
+const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,batch_id,name,grams,serving_name,serving_qty,' + NUTRIENTS.join(',');
 
 export async function loadFood(): Promise<FoodData> {
   const sb = supabase!;
   const since = addDays(localDate(), -DAYS);
   const { data: u } = await sb.auth.getUser();
-  const [f, e, d, t] = await Promise.all([
+  const [f, e, d, t, ri, rb] = await Promise.all([
     sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').limit(5000),
     sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').limit(5000),
     sb.from('nutrition_days').select('id,date,status,kcal,protein,carbs,fat,carbs_are_total,vague,creatine,source').is('deleted_at', null).gte('date', since).order('date').limit(1000),
     sb.from('nutrition_targets').select('id,start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,fat_low,fat_high,reason').is('deleted_at', null).order('start_date').limit(500),
+    sb.from('recipe_items').select('id,recipe_id,food_id,grams,position').is('deleted_at', null).order('position').limit(5000),
+    sb.from('recipe_batches').select('id,recipe_id,cooked_on,cooked_weight_g,per100,finished_at').is('deleted_at', null).gte('cooked_on', since).order('cooked_on').limit(1000),
   ]);
-  for (const x of [f, e, d, t]) if (x.error) throw new Error(x.error.message);
+  for (const x of [f, e, d, t, ri, rb]) if (x.error) throw new Error(x.error.message);
   const out: FoodData = {
     loadedAt: Date.now(),
     userId: u.user?.id ?? '',
@@ -51,6 +56,8 @@ export async function loadFood(): Promise<FoodData> {
     entries: ((e.data ?? []) as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), grams: num(x.grams), serving_qty: num(x.serving_qty) }) as Entry),
     days: (d.data ?? []).map((x) => ({ ...x, kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat) }) as NutritionDay),
     targets: (t.data ?? []) as Target[],
+    recipeItems: (ri.data ?? []).map((x) => ({ ...x, grams: Number(x.grams) })) as RecipeItem[],
+    batches: (rb.data ?? []).map((x) => ({ ...x, cooked_weight_g: Number(x.cooked_weight_g) })) as Batch[],
   };
   // Keep rows written on this phone that the database hasn't got yet (offline).
   const old = cachedFood();
@@ -60,6 +67,8 @@ export async function loadFood(): Promise<FoodData> {
     out.foods = keep(out.foods, old.foods, pend);
     out.entries = keep(out.entries, old.entries, pend);
     out.days = keep(out.days, old.days, pend);
+    out.recipeItems = keep(out.recipeItems, old.recipeItems ?? [], pend);
+    out.batches = keep(out.batches, old.batches ?? [], pend);
   }
   store(out);
   return out;
@@ -123,4 +132,24 @@ export async function saveDay(d: FoodData, date: string, changes: Partial<Nutrit
     : { id, date, status: null, kcal: null, protein: null, carbs: null, fat: null, carbs_are_total: false, vague: false, creatine: null, source: 'app', ...changes };
   save('nutrition_days', { ...row });
   return { ...d, days: [...d.days.filter((x) => x.date !== date), row].sort((a, b) => a.date.localeCompare(b.date)) };
+}
+
+/**
+ * Saves a recipe: the recipe row (a food of kind "recipe", per-100 g from its latest cook) and its
+ * ingredient list. Ingredients that were removed are soft-deleted.
+ */
+export function saveRecipe(d: FoodData, recipe: Food, items: RecipeItem[]): FoodData {
+  let out = saveFood(d, recipe);
+  const keepIds = new Set(items.map((i) => i.id));
+  for (const old of d.recipeItems.filter((i) => i.recipe_id === recipe.id && !keepIds.has(i.id))) {
+    save('recipe_items', { ...old, deleted_at: new Date().toISOString() });
+  }
+  for (const i of items) save('recipe_items', { ...i });
+  out = { ...out, recipeItems: [...out.recipeItems.filter((i) => i.recipe_id !== recipe.id), ...items] };
+  return out;
+}
+
+export function saveBatch(d: FoodData, b: Batch): FoodData {
+  save('recipe_batches', { ...b });
+  return { ...d, batches: [...d.batches.filter((x) => x.id !== b.id), b].sort((a, c) => a.cooked_on.localeCompare(c.cooked_on)) };
 }

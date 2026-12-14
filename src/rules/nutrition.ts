@@ -14,7 +14,7 @@ export interface Food extends Nutrients {
   source: 'own' | 'off' | 'usda' | 'import'; source_ref?: string | null; servings: Serving[]; favourite: boolean;
 }
 export interface Entry extends Totals {
-  id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null;
+  id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null; batch_id?: string | null;
   name: string; grams: number | null; serving_name: string | null; serving_qty: number | null;
 }
 export type DayStatus = 'logged' | 'estimated' | 'partly';
@@ -181,4 +181,31 @@ export function searchFoods(foods: Food[], q: string, limit = 30): Food[] {
     .sort((a, b) => b[0] - a[0])
     .slice(0, limit)
     .map(([, f]) => f);
+}
+
+// ---------------------------------------------------------------- recipes
+
+export interface RecipeItem { id: string; recipe_id: string; food_id: string; grams: number; position: number }
+export interface Batch { id: string; recipe_id: string; cooked_on: string; cooked_weight_g: number; per100: Nutrients; finished_at: string | null }
+
+/** Per-100 g values of a cooked pot: everything that went in, divided by what the pot weighs after cooking. */
+export function recipePer100(items: { food: Nutrients; grams: number }[], cookedWeightG: number): Nutrients {
+  const out = {} as Nutrients;
+  for (const k of NUTRIENTS) {
+    const known = items.filter((i) => i.food[k] !== null && i.food[k] !== undefined);
+    const core = k === 'kcal' || k === 'protein' || k === 'net_carbs' || k === 'fat';
+    if (!known.length && !core) { out[k] = null; continue; }
+    const total = known.reduce((a, i) => a + (Number(i.food[k]) * i.grams) / 100, 0);
+    out[k] = Math.round((total / cookedWeightG) * 100 * (k === 'salt' ? 100 : 10)) / (k === 'salt' ? 100 : 10);
+  }
+  return out;
+}
+
+/** Raw weight of all ingredients, the default cooked weight when nothing is lost in cooking (e.g. a shake). */
+export const rawWeight = (items: { grams: number }[]) => items.reduce((a, i) => a + i.grams, 0);
+
+/** Grams left in a pot: cooked weight minus what has been logged from it. */
+export function batchLeft(b: Batch, entries: Entry[]): number {
+  const eaten = entries.filter((e) => e.batch_id === b.id).reduce((a, e) => a + (e.grams ?? 0), 0);
+  return Math.max(0, Math.round(b.cooked_weight_g - eaten));
 }

@@ -5,9 +5,11 @@ import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, type
 import { useUsda } from '../data/usda';
 import { lookupBarcode } from '../data/off';
 import { ScanSheet } from './Scan';
+import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
+import { saveBatch } from '../data/food';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
-  type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients,
+  batchLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
@@ -26,7 +28,10 @@ export function Food() {
 
 type Open =
   | { kind: 'add'; meal: string }
-  | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry }
+  | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry; batch?: Batch }
+  | { kind: 'recipes'; meal: string }
+  | { kind: 'recipeEdit'; meal: string; recipe: FoodRow | null }
+  | { kind: 'cook'; meal: string; recipe: FoodRow }
   | { kind: 'entry'; entry: Entry }
   | { kind: 'new'; meal: string; name: string; barcode?: string; note?: string }
   | { kind: 'scan'; meal: string }
@@ -45,6 +50,17 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   const week = useMemo(() => weekAverage(date, today, d.entries, d.days, s.nutrition), [d, date, s]);
   const entries = d.entries.filter((e) => e.date === date).sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? ''));
   const close = () => setOpen(null);
+
+  /** A pot of a recipe, as a food with that pot's per-100 g values. */
+  const potFood = (b: Batch, r: FoodRow): FoodRow => ({ ...r, ...b.per100, name: r.name });
+  /** Picking a recipe uses its newest pot that still has food in it, else the recipe's own values. */
+  function pick(meal: string, f: FoodRow) {
+    if (f.kind === 'recipe') {
+      const b = [...d.batches].reverse().find((x) => x.recipe_id === f.id && !x.finished_at && batchLeft(x, d.entries) > 0);
+      if (b) { setOpen({ kind: 'amount', meal, food: potFood(b, f), batch: b }); return; }
+    }
+    setOpen({ kind: 'amount', meal, food: f });
+  }
 
   /** Your own foods first (typed or scanned before), then Open Food Facts; not found = type it in. */
   async function onBarcode(meal: string, code: string) {
@@ -108,7 +124,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
 
       {open?.kind === 'add' && (
         <AddSheet d={d} s={s} meal={open.meal} onClose={close}
-          onPick={(food) => setOpen({ kind: 'amount', meal: open.meal, food })}
+          onPick={(food) => pick(open.meal, food)}
+          onRecipes={() => setOpen({ kind: 'recipes', meal: open.meal })}
           onNew={(name) => setOpen({ kind: 'new', meal: open.meal, name })}
           onQuick={() => setOpen({ kind: 'quick', meal: open.meal })}
           onScan={() => setOpen({ kind: 'scan', meal: open.meal })} />
@@ -116,15 +133,40 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
       {open?.kind === 'scan' && <ScanSheet onClose={close} onCode={(code) => onBarcode(open.meal, code)} />}
       {open?.kind === 'looking' && <Sheet title="Looking it up…" onClose={close} closeLabel="Cancel"><p class="muted">Barcode {open.code}</p></Sheet>}
       {open?.kind === 'amount' && (
-        <AmountSheet food={open.food} meal={open.meal} entry={open.entry} s={s} onClose={close} onSave={(e) => {
-          const [d2, own] = ensureOwnCopy(d, open.food);
-          update(saveEntry(d2, { ...e, food_id: own.id, date: open.entry?.date ?? date }));
-          close();
+        <AmountSheet food={open.food} meal={open.meal} entry={open.entry} s={s}
+          left={open.batch ? batchLeft(open.batch, d.entries.filter((x) => x.id !== open.entry?.id)) : undefined}
+          onClose={close} onSave={(e) => {
+            const [d2, own] = ensureOwnCopy(d, open.food);
+            update(saveEntry(d2, { ...e, food_id: own.id, batch_id: open.batch?.id ?? null, date: open.entry?.date ?? date }));
+            close();
+          }} />
+      )}
+      {open?.kind === 'recipes' && (
+        <RecipesSheet d={d} onClose={close}
+          onEat={(b, r) => setOpen({ kind: 'amount', meal: open.meal, food: potFood(b, r), batch: b })}
+          onNew={() => setOpen({ kind: 'recipeEdit', meal: open.meal, recipe: null })}
+          onEdit={(r) => setOpen({ kind: 'recipeEdit', meal: open.meal, recipe: r })}
+          onCook={(r) => setOpen({ kind: 'cook', meal: open.meal, recipe: r })}
+          onFinish={(b) => update(saveBatch(d, { ...b, finished_at: new Date().toISOString() }))} />
+      )}
+      {open?.kind === 'recipeEdit' && (
+        <RecipeEditor d={d} recipe={open.recipe} onClose={() => setOpen({ kind: 'recipes', meal: open.meal })} onSaved={(d2, r) => {
+          update(d2);
+          setOpen(open.recipe ? { kind: 'recipes', meal: open.meal } : { kind: 'cook', meal: open.meal, recipe: r });
+        }} />
+      )}
+      {open?.kind === 'cook' && (
+        <CookSheet d={d} recipe={open.recipe} onClose={() => setOpen({ kind: 'recipes', meal: open.meal })} onSaved={(d2) => {
+          update(d2);
+          setOpen({ kind: 'recipes', meal: open.meal });
         }} />
       )}
       {open?.kind === 'entry' && (
         <EntrySheet entry={open.entry} d={d} s={s} onClose={close}
-          onEdit={(food) => setOpen({ kind: 'amount', meal: open.entry.meal, food, entry: open.entry })}
+          onEdit={(food) => {
+            const b = open.entry.batch_id ? d.batches.find((x) => x.id === open.entry.batch_id) : undefined;
+            setOpen({ kind: 'amount', meal: open.entry.meal, food: b ? potFood(b, food) : food, entry: open.entry, batch: b });
+          }}
           onMove={(meal) => { update(saveEntry(d, { ...open.entry, meal })); close(); }}
           onDelete={() => { update(deleteEntry(d, open.entry.id)); close(); }} />
       )}
@@ -195,8 +237,8 @@ function amountText(e: Entry): string {
 
 // ---------------------------------------------------------------- add: search and recents
 
-function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan }: {
-  d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void;
+function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecipes }: {
+  d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void;
 }) {
   const [q, setQ] = useState('');
   const usda = useUsda();
@@ -230,6 +272,7 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan }: {
       {!q.trim() && !recents.length && <p class="muted">Your foods appear here once you have added a few. Start with a new food or a quick add.</p>}
       <div class="row-gap" style="margin-top:0.75rem">
         <button class="secondary" onClick={() => onNew(q.trim())}>New food</button>
+        <button class="secondary" onClick={onRecipes}>Recipes</button>
         <button class="secondary" onClick={onQuick}>Quick add</button>
       </div>
     </Sheet>
@@ -238,8 +281,8 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan }: {
 
 // ---------------------------------------------------------------- amount
 
-function AmountSheet({ food, meal, entry, s, onClose, onSave }: {
-  food: FoodRow; meal: string; entry?: Entry; s: Settings; onClose: () => void; onSave: (e: Entry) => void;
+function AmountSheet({ food, meal, entry, s, left, onClose, onSave }: {
+  food: FoodRow; meal: string; entry?: Entry; s: Settings; left?: number; onClose: () => void; onSave: (e: Entry) => void;
 }) {
   const [unit, setUnit] = useState(entry?.serving_name ?? (food.servings[0]?.name || 'g'));
   const [qty, setQty] = useState(entry ? String(entry.serving_name ? entry.serving_qty : entry.grams) : unit === 'g' ? '' : '1');
@@ -250,6 +293,7 @@ function AmountSheet({ food, meal, entry, s, onClose, onSave }: {
   return (
     <Sheet title={food.name} onClose={onClose} closeLabel="Cancel">
       {food.brand && <p class="muted small">{food.brand}</p>}
+      {left !== undefined && <p class="muted small">{fmt(left)} g left in the pot{qty && parse(qty) ? `, ${fmt(Math.max(0, left - (gramsFor(food, parse(qty)!, unit))))} g after this` : ''}</p>}
       {food.source === 'off' && <p class="muted small">Data from Open Food Facts (ODbL), entered by volunteers: check it against the label.</p>}
       <div class="add-row">
         <input type="text" inputMode="decimal" aria-label="Amount" placeholder={unit === 'g' ? 'Grams' : 'How many'} value={qty} autoFocus onInput={(e) => setQty((e.target as HTMLInputElement).value)} />
