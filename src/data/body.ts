@@ -1,0 +1,66 @@
+// Loads what Body and Today need (weigh-ins, trips, party days, recovery mornings) and keeps a copy on the phone.
+import { supabase } from '../lib/supabase';
+import { addDays, localDate } from '../lib/dates';
+import type { WeighInRow, Trip } from '../rules/weight';
+import type { RecoveryDay } from '../rules/recovery';
+
+export interface RecoveryRow extends RecoveryDay { id: string }
+export interface BodyData {
+  loadedAt: number;
+  userId: string;
+  weighIns: WeighInRow[];
+  trips: (Trip & { id: string; place: string | null })[];
+  partyDates: string[];
+  recovery: RecoveryRow[];
+}
+
+const KEY = 'gym:body-cache';
+const DAYS = 180;
+
+export function cachedBody(): BodyData | null {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+}
+export function storeBody(d: BodyData) { localStorage.setItem(KEY, JSON.stringify(d)); }
+
+const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+
+export async function loadBody(): Promise<BodyData> {
+  const sb = supabase!;
+  const since = addDays(localDate(), -DAYS);
+  const { data: u } = await sb.auth.getUser();
+  const [w, t, p, r] = await Promise.all([
+    sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
+    sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
+    sb.from('party_days').select('date').is('deleted_at', null).gte('date', since).limit(1000),
+    sb.from('recovery_days').select('id,date,sleep_h,hrv_ms,resting_hr,alcohol,away,illness,soreness').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+  ]);
+  for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
+  const d: BodyData = {
+    loadedAt: Date.now(),
+    userId: u.user?.id ?? '',
+    weighIns: (w.data ?? []).map((x) => ({ ...x, weight_kg: Number(x.weight_kg) })),
+    trips: t.data ?? [],
+    partyDates: (p.data ?? []).map((x) => x.date),
+    recovery: (r.data ?? []).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness) })),
+  };
+  storeBody(d);
+  return d;
+}
+
+/** Same id the database gives a morning's row (see migration 0004), so check-in and Health sync merge. */
+export async function dayId(userId: string, date: string): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${userId}:${date}`));
+  const hex = Array.from(new Uint8Array(h), (x) => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  return hex.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
+}
+
+import { useEffect, useState } from 'preact/hooks';
+/** Body data from the phone's copy first, then fresh from the database. */
+export function useBody(): [BodyData | null, string, (d: BodyData) => void, () => void] {
+  const [d, setD] = useState<BodyData | null>(cachedBody());
+  const [err, setErr] = useState('');
+  const reload = () => { loadBody().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  useEffect(reload, []);
+  const update = (x: BodyData) => { storeBody(x); setD(x); };
+  return [d, err, update, reload];
+}

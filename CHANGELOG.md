@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-12-14
+- Today: recovery verdict (train / train not counted / reduce / rest) with score 0-100 and reasons, morning check-in (alcohol, away, sick, soreness), next session with time estimate, weight and party-day status.
+- Body: 7-day clean average, week-on-week change, 14-day trend with interval, change since start, weigh-in list with noise flags (after trip, not fasted, off median, before start), manual weigh-in, recovery log, trips and party days.
+- Rules in src/rules/weight.ts and src/rules/recovery.ts, with tests.
+- Migration 0004: recovery_days get one id per user and morning, so the check-in and the Health sync merge.
+
 ## 0.6.0 - 2026-12-14
 - Apple Health sync: migration 0003 (health_samples, health_ingest RPC called by an iPhone Shortcut with a hashed, revocable key; daily rollup into recovery_days, steps, weigh_ins).
 - Settings > Apple Health: link/revoke iPhone, Sync Health now button.
