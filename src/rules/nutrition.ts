@@ -117,13 +117,15 @@ export function onTarget(t: DayTotals, target: Target | null): boolean | null {
 /** Average kcal and protein over the 7 days before `date` (not counting it), complete days only. */
 export function weekAverage(date: string, today: string, entries: Entry[], days: NutritionDay[], s: Settings['nutrition']) {
   const byDate = new Map(days.map((d) => [d.date, d]));
-  let n = 0, kcal = 0, protein = 0;
+  let n = 0, kcal = 0, protein = 0, nm = 0, carbs = 0, fat = 0;
   for (let i = 1; i <= 7; i++) {
     const d = addDays(date, -i);
     const t = dayTotals(d, today, entries, byDate.get(d) ?? null, s);
     if (t.status === 'logged' || t.status === 'estimated') { n++; kcal += t.kcal; protein += t.protein; }
+    // Carbs and fat only from days that have them (an estimated day is calories + protein only).
+    if (t.status === 'logged' && t.basis !== 'estimate') { nm++; carbs += t.carbs; fat += t.fat; }
   }
-  return n ? { n, kcal: Math.round(kcal / n), protein: Math.round(protein / n) } : null;
+  return n ? { n, kcal: Math.round(kcal / n), protein: Math.round(protein / n), carbs: nm ? Math.round(carbs / nm) : null, fat: nm ? Math.round(fat / nm) : null } : null;
 }
 
 /** Days in a row with creatine ticked, ending today (or yesterday, if today is not ticked yet). */

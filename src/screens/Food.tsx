@@ -93,8 +93,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           </div>
           <StatusBadge t={t} />
         </div>
-        {target && <Bars t={t} target={target} />}
-        {week && <p class="hint">Last 7 days: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
+        {target && <Bars t={t} target={target} week={week} />}
+        {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
         {t.carbsAreTotal && <p class="hint">Carbs on this day are total carbs (Cronometer before 16 Nov), not net.</p>}
         <div class="row-gap" style="margin-top:0.5rem">
           <button class="primary" onClick={() => setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) })}>Add food</button>
@@ -224,27 +224,43 @@ function StatusBadge({ t }: { t: DayTotals }) {
   return <span class={'badge ' + cls}>{label}</span>;
 }
 
-/** Bars: fill = eaten; the shaded zone is the allowed band, the line is the target. */
-function Bars({ t, target }: { t: DayTotals; target: Target }) {
-  const rows: { label: string; v: number; goal: number; low?: number | null; high?: number | null; unit: string; good: boolean | null }[] = [
-    { label: 'Calories', v: t.kcal, goal: target.kcal, low: target.kcal_low, high: target.kcal_high, unit: 'kcal', good: t.kcal > target.kcal_high ? false : t.kcal >= target.kcal_low ? true : null },
-    { label: 'Protein', v: t.protein, goal: target.protein, low: target.protein_floor, high: null, unit: 'g', good: t.protein >= target.protein_floor ? true : null },
-    ...(target.net_carbs ? [{ label: t.carbsAreTotal ? 'Carbs (total)' : 'Net carbs', v: t.carbs, goal: target.net_carbs, unit: 'g', good: null }] : []),
-    ...(target.fat ? [{ label: 'Fat', v: t.fat, goal: target.fat, low: target.fat_low, high: target.fat_high, unit: 'g', good: target.fat_high && t.fat > target.fat_high ? false : null }] : []),
+/** Bars: fill = eaten; the shaded zone is the allowed band, the line is the target.
+ *  The small upright bar on the right of each is the last 7 days' average on the same scale. */
+type Week = ReturnType<typeof weekAverage>;
+function Bars({ t, target, week }: { t: DayTotals; target: Target; week: Week }) {
+  const kcalGood = (x: number) => (x > target.kcal_high ? false : x >= target.kcal_low ? true : null);
+  const fatGood = (x: number) => (target.fat_high && x > target.fat_high ? false : null);
+  const rows: { label: string; v: number; avg: number | null; goal: number; low?: number | null; high?: number | null; unit: string; good: (x: number) => boolean | null }[] = [
+    { label: 'Calories', v: t.kcal, avg: week?.kcal ?? null, goal: target.kcal, low: target.kcal_low, high: target.kcal_high, unit: 'kcal', good: kcalGood },
+    { label: 'Protein', v: t.protein, avg: week?.protein ?? null, goal: target.protein, low: target.protein_floor, high: null, unit: 'g', good: (x) => (x >= target.protein_floor ? true : null) },
+    ...(target.net_carbs ? [{ label: t.carbsAreTotal ? 'Carbs (total)' : 'Net carbs', v: t.carbs, avg: week?.carbs ?? null, goal: target.net_carbs, unit: 'g', good: () => null }] : []),
+    ...(target.fat ? [{ label: 'Fat', v: t.fat, avg: week?.fat ?? null, goal: target.fat, low: target.fat_low, high: target.fat_high, unit: 'g', good: fatGood }] : []),
   ];
+  const cls = (g: boolean | null) => (g === false ? ' over' : g ? ' good' : '');
   return (
     <div class="macro-bars">
       {rows.map((r) => {
-        const max = Math.max(r.goal * 1.25, r.v);
+        const g = r.good(r.v);
+        const max = Math.max(r.goal * 1.25, r.v, r.avg ?? 0);
         const pct = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
+        const span = (lo: number, hi: number | null | undefined) => (hi != null ? `calc(${pct(hi)} - ${pct(lo)})` : `calc(100% - ${pct(lo)})`);
         return (
-          <div class="macro">
-            <div class="row-between small"><span>{r.label}</span><span class={r.good === true ? 'ok-text' : r.good === false ? 'bad' : 'muted'}><strong>{fmt(r.v)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
-            <div class="macro-track">
-              {r.low != null && <div class="macro-band" style={{ left: pct(r.low), width: r.high != null ? `calc(${pct(r.high)} - ${pct(r.low)})` : `calc(100% - ${pct(r.low)})` }} />}
-              <div class={'macro-fill' + (r.good === false ? ' over' : r.good ? ' good' : '')} style={{ width: pct(r.v) }} />
-              <div class="macro-goal" style={{ left: pct(r.goal) }} />
+          <div class={week ? 'macro with-week' : 'macro'}>
+            <div>
+              <div class="row-between small"><span>{r.label}</span><span class={g === true ? 'ok-text' : g === false ? 'bad' : 'muted'}><strong>{fmt(r.v)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
+              <div class="macro-track">
+                {r.low != null && <div class="macro-band" style={{ left: pct(r.low), width: span(r.low, r.high) }} />}
+                <div class={'macro-fill' + cls(g)} style={{ width: pct(r.v) }} />
+                <div class="macro-goal" style={{ left: pct(r.goal) }} />
+              </div>
             </div>
+            {week && (
+                <div class="macro-week" title={r.avg != null ? `7-day average ${fmt(r.avg)} ${r.unit}` : 'No 7-day average'} aria-label={r.avg != null ? `${r.label}, 7-day average ${fmt(r.avg)} ${r.unit}` : `${r.label}, no 7-day average`}>
+                  {r.low != null && <div class="macro-band" style={{ bottom: pct(r.low), height: span(r.low, r.high) }} />}
+                  {r.avg != null && <div class={'macro-fill' + cls(r.good(r.avg))} style={{ height: pct(r.avg) }} />}
+                  <div class="macro-goal" style={{ bottom: pct(r.goal) }} />
+                </div>
+              )}
           </div>
         );
       })}

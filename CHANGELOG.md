@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.1 (2026-12-14)
+- Food summary: next to each day bar (calories, protein, carbs, fat) a small upright bar fills to your 7-day average on the same scale, with the same target line and colours. Carbs and fat average only fully logged days (an estimated day has calories and protein only).
+
 ## 0.14.0 (2026-12-14)
 Phase 2 (food), step 6 (part 1): faster logging.
 - Fix: full-screen panels start below the phone's status bar, so text no longer scrolls under the blurred strip at the top.
