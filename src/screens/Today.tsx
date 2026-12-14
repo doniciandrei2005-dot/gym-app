@@ -8,12 +8,14 @@ import { save } from '../data/outbox';
 import { verdictFor, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
-import { localDate } from '../lib/dates';
+import { localDate, fmtDay } from '../lib/dates';
 import { go } from '../lib/route';
 import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
 import { useFood, saveDay } from '../data/food';
 import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
+import { useBodyLog } from '../data/bodylog';
+import { currentDue } from '../rules/checkin';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -76,6 +78,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       </section>
 
       <CheckIn d={d} row={row} update={update} />
+      <CheckinDue s={s} />
       <FoodCard s={s} />
 
       {next && (
@@ -171,6 +174,25 @@ function FoodCard({ s }: { s: Settings }) {
       {checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && (
         <button class="link" style="width:100%;text-align:left" onClick={() => go('stats')}>Target check ready: see Stats › Food</button>
       )}
+    </section>
+  );
+}
+
+/** Reminder for the 14-day tape and photo check-in: from 2 days before, on the day, and while late. */
+function CheckinDue({ s }: { s: Settings }) {
+  const [log] = useBodyLog();
+  if (!log?.ready) return null;
+  const due = currentDue(localDate(), log.checkins, s.body);
+  if (!due || !['soon', 'today', 'late'].includes(due.state)) return null;
+  const text = due.state === 'today' ? 'Check-in today' : due.state === 'late' ? `Check-in was due ${fmtDay(due.date, false)}` : `Check-in on ${fmtDay(due.date, false)}`;
+  return (
+    <section class={'card next' + (due.state === 'late' ? ' warn-card' : '')} onClick={() => go('body')}>
+      <div>
+        <div class="muted small">Tape and photos</div>
+        <div class="next-day">{text}</div>
+        <div class="muted small">Morning, fasted, after the toilet{due.state === 'late' ? `. Counts as skipped after ${s.body.checkin.skipAfterDaysLate} days` : ''}</div>
+      </div>
+      <button class="primary pill">Open</button>
     </section>
   );
 }

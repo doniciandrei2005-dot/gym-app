@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { save } from './outbox';
-import type { CheckinRow } from '../rules/checkin';
+import { median, type CheckinRow } from '../rules/checkin';
 
 export interface Checkin extends CheckinRow {
   tape: 'full' | 'partial' | 'none' | null; photos_taken: boolean | null; fasted: boolean | null;
@@ -80,4 +80,19 @@ export function useBodyLog(): [BodyLog | null, string, (d: BodyLog) => void] {
 export function saveAction(d: BodyLog, a: WeekAction): BodyLog {
   save('week_actions', { ...a });
   return { ...d, actions: [...d.actions.filter((x) => x.id !== a.id), a] };
+}
+
+/** One value per site for a check-in: the median when a site was read more than once. */
+export function siteValues(ms: Measurement[], checkinId: string): Map<string, number> {
+  const by = new Map<string, number[]>();
+  for (const m of ms.filter((x) => x.checkin_id === checkinId)) by.set(m.site, [...(by.get(m.site) ?? []), m.value_cm]);
+  return new Map([...by].map(([k, v]) => [k, median(v)!]));
+}
+
+/** For the waist rule: the last waist on or before `date` and the one before it. */
+export function waistPair(d: BodyLog | null, date: string): { now: number; prev: number; date: string } | null {
+  if (!d) return null;
+  const xs = d.checkins.filter((c) => !c.skipped && c.date <= date).sort((a, b) => b.date.localeCompare(a.date))
+    .map((c) => ({ date: c.date, w: siteValues(d.measurements, c.id).get('waist') })).filter((x) => x.w !== undefined);
+  return xs.length >= 2 ? { now: xs[0].w!, prev: xs[1].w!, date: xs[0].date } : null;
 }

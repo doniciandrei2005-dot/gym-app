@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 (2026-12-14)
+Phase 3, step 3: tape check-ins.
+- Body > Check-ins: New check-in with date, height, fasted, and every tape site from settings (limbs on the left side); the waist is typed 3 times and the middle reading counts. Leave out what you didn't measure (partial check-in).
+- US Navy body fat (needs neck, waist and height) and lean mass (7-day average weight × (1 − body fat)), shown live while typing and stored with the check-in.
+- Each check-in: change per site vs the previous one and vs day 1, body fat and lean mass. A late check-in can be marked skipped.
+- Today reminds you from 2 days before the due date, on the day and while late; after 3 days late it counts as skipped.
+- Target check: the waist rule is on (−150 kcal when the last tape's waist is 0.5 cm or more above the one before; your setting).
+
 ## 0.17.0 (2026-12-14)
 Phase 3, step 2: the weekly scorecard.
 - Stats > Week (first tab): the last full Monday-Sunday week. Sessions done vs planned (planned = your average of the 4 weeks before, rounded, unless a number is set), stalled and deload-watch lifts, 7-day weight average with the change and trend, food days on target with protein misses, party days (week and month vs allowance), nights under 7 h, the check-in due that week, 4x4 done, and the target check date. Each line is coloured green, yellow or red.
