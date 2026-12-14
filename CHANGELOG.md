@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0 (2026-12-14)
+Phase 2 (food), step 6 (part 1): faster logging.
+- Fix: full-screen panels start below the phone's status bar, so text no longer scrolls under the blurred strip at the top.
+- Copy from another day: each meal can copy that meal from any of the last 14 logged days; an empty day can copy a whole day. Copies are new entries you can change.
+- What fits?: today, with calories left, lists your recent foods at the amount you last had that still fit; while protein is short, the most protein per calorie comes first. Tapping one opens it with that amount filled in.
+- Edit food: from a logged entry, fix a food's numbers (e.g. wrong scanned data) or make it a favourite. Food already logged keeps its numbers.
+- Alcohol logged as food (or in quick add) makes the day a party day with the alcohol grams and the day's calories; a party day you marked yourself gets its calories once you log food that day.
+
 ## 0.13.1 (2026-12-14)
 - Search panels (Add food, New food, Recipes, recipe editor) now always fill the screen from the top, so the search box stays put when results appear, grow or disappear. Any panel also counts the keyboard as open as soon as you tap a text box, since iPhone home-screen apps don't always report it. The page behind a panel no longer scrolls.
 

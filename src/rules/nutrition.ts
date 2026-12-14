@@ -209,3 +209,55 @@ export function batchLeft(b: Batch, entries: Entry[]): number {
   const eaten = entries.filter((e) => e.batch_id === b.id).reduce((a, e) => a + (e.grams ?? 0), 0);
   return Math.max(0, Math.round(b.cooked_weight_g - eaten));
 }
+
+// ---------------------------------------------------------------- copy, what fits, party days
+
+/** Entries copied to another day (and meal, or each keeps its own), as new rows eaten now. */
+export function copyEntries(src: Entry[], date: string, meal: string | null, now: string, newId: () => string): Entry[] {
+  return src.map((e, i) => ({ ...e, id: newId(), date, meal: meal ?? e.meal, eaten_at: new Date(Date.parse(now) + i).toISOString() }));
+}
+
+/** Earlier days (newest first, within `days`) that have entries, optionally only in one meal. */
+export function copySources(entries: Entry[], before: string, meal: string | null, days = 14): { date: string; entries: Entry[]; kcal: number }[] {
+  const by = new Map<string, Entry[]>();
+  for (const e of entries) {
+    if (e.date >= before || (meal && e.meal !== meal)) continue;
+    by.set(e.date, [...(by.get(e.date) ?? []), e]);
+  }
+  return [...by.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, days)
+    .map(([date, es]) => ({ date, entries: es.sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? '')), kcal: r1(es.reduce((s, e) => s + e.kcal, 0)) }));
+}
+
+export interface Fit { food: Food; grams: number; serving_name: string | null; serving_qty: number | null; kcal: number; protein: number }
+
+/**
+ * Foods you've eaten recently, at the amount you last had, that fit in the calories left.
+ * While protein is still short, the most protein per calorie comes first; otherwise the
+ * biggest that still fits.
+ */
+export function whatFits(foods: Food[], entries: Entry[], kcalLeft: number, proteinLeft: number, limit = 6): Fit[] {
+  if (kcalLeft <= 0) return [];
+  const byId = new Map(foods.map((f) => [f.id, f]));
+  const seen = new Set<string>();
+  const out: Fit[] = [];
+  const sorted = [...entries].sort((a, b) => (b.date + (b.eaten_at ?? '')).localeCompare(a.date + (a.eaten_at ?? '')));
+  for (const e of sorted) {
+    if (!e.food_id || !e.grams || seen.has(e.food_id)) continue;
+    seen.add(e.food_id);
+    const f = byId.get(e.food_id);
+    if (!f || f.kind !== 'food' || f.kcal === null) continue;
+    const t = scale(f as Nutrients, e.grams);
+    if (t.kcal <= 0 || t.kcal > kcalLeft) continue;
+    out.push({ food: f, grams: e.grams, serving_name: e.serving_name, serving_qty: e.serving_qty, kcal: t.kcal, protein: t.protein });
+  }
+  out.sort(proteinLeft > 0 ? (a, b) => b.protein / b.kcal - a.protein / a.kcal : (a, b) => b.kcal - a.kcal);
+  return out.slice(0, limit);
+}
+
+/** What a day's logged food says about its party-day row: alcohol in grams and the day's calories. */
+export function partyFromEntries(dayEntries: Entry[]): { alcohol_g: number; kcal: number } {
+  return {
+    alcohol_g: r1(dayEntries.reduce((s, e) => s + (e.alcohol_g ?? 0), 0)),
+    kcal: Math.round(dayEntries.reduce((s, e) => s + e.kcal, 0)),
+  };
+}
