@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0 (2026-12-14)
+Phase 2 (food), step 3: basic foods from USDA.
+- Search now also finds about 7,300 basic foods (meat, fish, eggs, dairy, grains, fruit, vegetables, oils) from USDA FoodData Central, shipped inside the app (`public/usda-foods.json`), so it works offline and needs no key. Public domain; credited in the search list.
+- Net carbs for USDA foods = carbohydrate minus fibre; salt = sodium x 2.5. Household servings ("1 large", "1 cup") come with them.
+- A USDA food you log is copied into your foods (marked USDA), so it shows in recents next time.
+- Search ranks plain foods first ("Bananas, raw" before banana powder) and matches plurals.
+- `scripts/build_usda.py` rebuilds the list from the USDA downloads (fast-food, restaurant and baby foods left out).
+- The app's offline cache now includes the food list (about 260 KB compressed, downloaded once per update).
+
+## 0.10.0 (2026-12-14)
+Phase 2 (food), step 2: the Food tab.
+- Food tab (between Train and Body): one day at a time with arrows; calories, protein, net carbs and fat as bars against the target (shaded = allowed band, line = target), what is left, and the last 7 days' average.
+- Meals breakfast, lunch, dinner, snacks (setting `nutrition.meals`); "Add food" picks the meal from the time of day.
+- Add: your foods, recent ones for that meal first, search by name; amount in grams or a saved serving ("1 scoop"); change amount, move to another meal, remove (soft delete).
+- New food typed from the label (per 100 g, with fibre, sugars, saturates, salt, alcohol and one serving); warns when the macros don't add up to the calories. Marked as your own food.
+- Quick add (calories and macros without a food), and "Estimate day" (calories + protein, "vague guess" adds 15%) that replaces the logged entries for that day.
+- Day status: a past day with entries counts as logged unless you tap "Meals missing"; estimated days count as off target.
+- Today: calories and protein left, and a Creatine tick with its streak.
+- Works offline: entries are saved on the phone first, like sets.
+- Rules in `src/rules/nutrition.ts`, with tests.
+
 ## 0.9.0 (2026-12-14)
 Phase 2 (food), step 1: database only, nothing new on screen yet.
 - Migration 0007: tables foods (own, Open Food Facts and USDA copies, recipes; nutrients per 100 g, room for micronutrients in `extra`), recipe_items, recipe_batches (a cooked pot: cooked weight, per-100 g values, what is left), food_entries (totals copied onto each entry, so editing a food never changes history), nutrition_days (logged / estimated / partly, estimated totals, creatine tick) and nutrition_targets (versions with reason). Same RLS, soft delete and edit history as every table. The weekly backup and the app's export include them. Adds tables and replaces one function; deletes nothing.

@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest';
+import { DEFAULTS } from '../config/defaults';
+import {
+  scale, gramsFor, defaultMeal, targetFor, dayTotals, onTarget, weekAverage, creatineStreak, recentFoods, searchFoods,
+  kcalFromMacros, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
+} from './nutrition';
+
+const N = DEFAULTS.nutrition;
+const per100: Nutrients = { kcal: 370, protein: 13, net_carbs: 60, fat: 7, fibre: 10, sugar: 1, salt: 0.02, sat_fat: 1.2, alcohol_g: null };
+const target: Target = { id: 't', start_date: '2026-10-28', kcal: 2724, kcal_low: 2574, kcal_high: 2874, protein: 180, protein_floor: 170, net_carbs: 320, fat: 80, fat_low: 70, fat_high: 85, reason: null };
+const entry = (date: string, kcal: number, protein: number, extra: Partial<Entry> = {}): Entry => ({
+  id: `${date}-${kcal}`, date, meal: 'lunch', eaten_at: null, food_id: null, name: 'x', grams: 100, serving_name: null, serving_qty: null,
+  kcal, protein, net_carbs: 0, fat: 0, fibre: null, sugar: null, salt: null, sat_fat: null, alcohol_g: null, ...extra,
+});
+const day = (date: string, x: Partial<NutritionDay>): NutritionDay => ({
+  id: date, date, status: null, kcal: null, protein: null, carbs: null, fat: null, carbs_are_total: false, vague: false, creatine: null, source: 'app', ...x,
+});
+
+describe('nutrition rules', () => {
+  it('scales per-100 g values, unknown optional nutrients stay null', () => {
+    const n = scale(per100, 80);
+    expect(n.kcal).toBe(296);
+    expect(n.protein).toBe(10.4);
+    expect(n.salt).toBe(0.02);
+    expect(n.alcohol_g).toBeNull();
+  });
+  it('converts servings to grams', () => {
+    expect(gramsFor({ servings: [{ name: '1 scoop', grams: 30 }] }, 2, '1 scoop')).toBe(60);
+    expect(gramsFor({ servings: [] }, 150, 'g')).toBe(150);
+  });
+  it('kcal from macros counts alcohol at 7 kcal/g', () => {
+    expect(kcalFromMacros({ protein: 0, net_carbs: 3.6, fat: 0, fibre: 0, alcohol_g: 4 }, 7)).toBe(42);
+  });
+  it('picks the meal by hour', () => {
+    expect(defaultMeal(7, N.meals)).toBe('breakfast');
+    expect(defaultMeal(13, N.meals)).toBe('lunch');
+    expect(defaultMeal(21, N.meals)).toBe('dinner');
+  });
+  it('uses the latest target that has started', () => {
+    const later = { ...target, id: 'u', start_date: '2026-12-23', kcal: 2874 };
+    expect(targetFor('2026-12-20', [target, later])?.id).toBe('t');
+    expect(targetFor('2026-12-23', [target, later])?.id).toBe('u');
+    expect(targetFor('2026-10-01', [target])).toBeNull();
+  });
+  it('sums entries; a past day with entries is logged, today is open', () => {
+    const es = [entry('2026-12-13', 1500, 100), entry('2026-12-13', 1200, 80)];
+    const t = dayTotals('2026-12-13', '2026-12-14', es, null, N);
+    expect([t.kcal, t.protein, t.status]).toEqual([2700, 180, 'logged']);
+    expect(onTarget(t, target)).toBe(true);
+    expect(dayTotals('2026-12-14', '2026-12-14', [entry('2026-12-14', 500, 30)], null, N).status).toBe('open');
+  });
+  it('a day marked partly is left out of on-target', () => {
+    const t = dayTotals('2026-12-13', '2026-12-14', [entry('2026-12-13', 2700, 180)], day('2026-12-13', { status: 'partly' }), N);
+    expect(t.status).toBe('partly');
+    expect(onTarget(t, target)).toBeNull();
+  });
+  it('an estimate replaces entries, vague adds 15%, and never counts as on target', () => {
+    const d = day('2026-12-13', { status: 'estimated', kcal: 2600, protein: 175, vague: true });
+    const t = dayTotals('2026-12-13', '2026-12-14', [entry('2026-12-13', 100, 5)], d, N);
+    expect([t.kcal, t.protein, t.basis]).toEqual([2990, 175, 'estimate']);
+    expect(onTarget(t, target)).toBe(false);
+  });
+  it('imported totals are used when a day has no entries', () => {
+    const d = day('2026-11-01', { status: 'logged', kcal: 2579.8, protein: 193, carbs: 244.5, fat: 82.6, carbs_are_total: true, source: 'import' });
+    const t = dayTotals('2026-11-01', '2026-12-14', [], d, N);
+    expect([t.basis, t.kcal, t.carbsAreTotal]).toEqual(['import', 2579.8, true]);
+  });
+  it('protein under the floor is off target', () => {
+    const t = dayTotals('2026-12-13', '2026-12-14', [entry('2026-12-13', 2700, 160)], null, N);
+    expect(onTarget(t, target)).toBe(false);
+  });
+  it('week average skips empty and open days', () => {
+    const es = [entry('2026-12-13', 2600, 180), entry('2026-12-12', 2800, 190), entry('2026-12-14', 900, 50)];
+    expect(weekAverage('2026-12-14', '2026-12-14', es, [], N)).toEqual({ n: 2, kcal: 2700, protein: 185 });
+  });
+  it('creatine streak counts back from today or yesterday', () => {
+    const ds = ['2026-12-11', '2026-12-12', '2026-12-13'].map((d) => day(d, { creatine: true }));
+    expect(creatineStreak('2026-12-14', ds)).toBe(3);
+    expect(creatineStreak('2026-12-14', [...ds, day('2026-12-14', { creatine: true })])).toBe(4);
+    expect(creatineStreak('2026-12-15', ds)).toBe(0);
+  });
+  it('recent foods: this meal first, then other meals, then favourites', () => {
+    const f = (id: string, fav = false): Food => ({ id, kind: 'food', name: id, brand: null, barcode: null, source: 'own', servings: [], favourite: fav, ...per100 });
+    const foods = [f('oats'), f('rice'), f('skyr', true)];
+    const es = [entry('2026-12-13', 1, 1, { food_id: 'rice', meal: 'dinner' }), entry('2026-12-12', 1, 1, { food_id: 'oats', meal: 'breakfast' })];
+    expect(recentFoods(foods, es, 'breakfast').map((x) => x.id)).toEqual(['oats', 'rice', 'skyr']);
+    expect(searchFoods(foods, 'sky').map((x) => x.id)).toEqual(['skyr']);
+  });
+  it('search ranks plain foods before dried or powdered ones', () => {
+    const mk = (name: string): Food => ({ id: name, kind: 'food', name, brand: null, barcode: null, source: 'usda', servings: [], favourite: false, ...per100 });
+    const foods = ['Bananas, dehydrated, or banana powder', 'Bananas, raw', 'Banana chips'].map(mk);
+    expect(searchFoods(foods, 'banana')[0].name).toBe('Bananas, raw');
+  });
+});

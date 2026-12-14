@@ -1,0 +1,184 @@
+// Food rules: pure functions, no database. Numbers come from settings and the target table.
+import type { Settings } from '../config/defaults';
+import { addDays } from '../lib/dates';
+
+export const NUTRIENTS = ['kcal', 'protein', 'net_carbs', 'fat', 'fibre', 'sugar', 'salt', 'sat_fat', 'alcohol_g'] as const;
+export type Nutrient = (typeof NUTRIENTS)[number];
+export type Nutrients = Record<Nutrient, number | null>;
+/** Nutrients where the four main ones are always known (entries and scaled amounts). */
+export type Totals = Nutrients & { kcal: number; protein: number; net_carbs: number; fat: number };
+
+export interface Serving { name: string; grams: number }
+export interface Food extends Nutrients {
+  id: string; kind: 'food' | 'recipe'; name: string; brand: string | null; barcode: string | null;
+  source: 'own' | 'off' | 'usda' | 'import'; source_ref?: string | null; servings: Serving[]; favourite: boolean;
+}
+export interface Entry extends Totals {
+  id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null;
+  name: string; grams: number | null; serving_name: string | null; serving_qty: number | null;
+}
+export type DayStatus = 'logged' | 'estimated' | 'partly';
+export interface NutritionDay {
+  id: string; date: string; status: DayStatus | null;
+  kcal: number | null; protein: number | null; carbs: number | null; fat: number | null;
+  carbs_are_total: boolean; vague: boolean; creatine: boolean | null; source: 'app' | 'import';
+}
+export interface Target {
+  id: string; start_date: string; kcal: number; kcal_low: number; kcal_high: number;
+  protein: number; protein_floor: number; net_carbs: number | null; fat: number | null;
+  fat_low: number | null; fat_high: number | null; reason: string | null;
+}
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Nutrients for `grams` of a food whose values are per 100 g. Optional nutrients stay null when unknown. */
+export function scale(per100: Nutrients, grams: number): Totals {
+  const out = {} as Totals;
+  for (const k of NUTRIENTS) {
+    const v = per100[k];
+    (out as Nutrients)[k] = v === null || v === undefined ? (k === 'kcal' || k === 'protein' || k === 'net_carbs' || k === 'fat' ? 0 : null) : r1((Number(v) * grams) / 100);
+  }
+  // Salt is small: keep two decimals.
+  if (per100.salt !== null && per100.salt !== undefined) out.salt = Math.round(Number(per100.salt) * grams) / 100;
+  return out;
+}
+
+/** kcal from macros (4/4/9, alcohol from settings), used to sanity-check a typed food. */
+export function kcalFromMacros(n: Pick<Nutrients, 'protein' | 'net_carbs' | 'fat' | 'alcohol_g' | 'fibre'>, alcoholKcalPerG: number): number {
+  return Math.round(4 * (n.protein ?? 0) + 4 * (n.net_carbs ?? 0) + 2 * (n.fibre ?? 0) + 9 * (n.fat ?? 0) + alcoholKcalPerG * (n.alcohol_g ?? 0));
+}
+
+/** Grams for an amount typed in a unit: 'g' or the name of one of the food's servings. */
+export function gramsFor(food: Pick<Food, 'servings'>, qty: number, unit: string): number {
+  if (unit === 'g') return qty;
+  const s = food.servings.find((x) => x.name === unit);
+  return s ? qty * s.grams : qty;
+}
+
+/** The meal to preselect at this hour: the last meal whose start hour has passed. */
+export function defaultMeal(hour: number, meals: Settings['nutrition']['meals']): string {
+  let pick = meals[0]?.key ?? 'snacks';
+  for (const m of meals) if (m.fromHour <= hour) pick = m.key;
+  return pick;
+}
+
+/** The target in force on a date: the latest version starting on or before it. */
+export function targetFor(date: string, targets: Target[]): Target | null {
+  let best: Target | null = null;
+  for (const t of targets) if (t.start_date <= date && (!best || t.start_date > best.start_date)) best = t;
+  return best;
+}
+
+export interface DayTotals {
+  kcal: number; protein: number; carbs: number; fat: number;
+  fibre: number | null; sugar: number | null; salt: number | null; sat_fat: number | null; alcohol_g: number;
+  /** Where the numbers come from: entries, a typed estimate, an imported total, or nothing. */
+  basis: 'entries' | 'estimate' | 'import' | 'none';
+  /** Final status: estimated / partly as marked; days with entries count as logged unless marked partly. */
+  status: DayStatus | 'open' | 'empty';
+  carbsAreTotal: boolean;
+}
+
+/** One day's totals. An estimate replaces entries; the vague switch adds settings.vagueUpliftPct. */
+export function dayTotals(date: string, today: string, entries: Entry[], day: NutritionDay | null, s: Settings['nutrition']): DayTotals {
+  const es = entries.filter((e) => e.date === date);
+  if (day?.status === 'estimated' && day.kcal !== null) {
+    const up = day.vague ? 1 + s.vagueUpliftPct / 100 : 1;
+    return {
+      kcal: Math.round(day.kcal * up), protein: day.protein ?? 0, carbs: day.carbs ?? 0, fat: day.fat ?? 0,
+      fibre: null, sugar: null, salt: null, sat_fat: null, alcohol_g: 0,
+      basis: 'estimate', status: 'estimated', carbsAreTotal: day.carbs_are_total,
+    };
+  }
+  if (!es.length && day && day.kcal !== null) {
+    return {
+      kcal: day.kcal, protein: day.protein ?? 0, carbs: day.carbs ?? 0, fat: day.fat ?? 0,
+      fibre: null, sugar: null, salt: null, sat_fat: null, alcohol_g: 0,
+      basis: 'import', status: day.status ?? 'logged', carbsAreTotal: day.carbs_are_total,
+    };
+  }
+  const sum = (k: Nutrient) => r1(es.reduce((a, e) => a + (Number(e[k]) || 0), 0));
+  const sumOpt = (k: Nutrient) => (es.some((e) => e[k] !== null && e[k] !== undefined) ? sum(k) : null);
+  const status: DayTotals['status'] = !es.length ? 'empty' : day?.status === 'partly' ? 'partly' : date >= today && day?.status !== 'logged' ? 'open' : 'logged';
+  return {
+    kcal: Math.round(sum('kcal')), protein: sum('protein'), carbs: sum('net_carbs'), fat: sum('fat'),
+    fibre: sumOpt('fibre'), sugar: sumOpt('sugar'), salt: sumOpt('salt'), sat_fat: sumOpt('sat_fat'), alcohol_g: sum('alcohol_g'),
+    basis: es.length ? 'entries' : 'none', status, carbsAreTotal: false,
+  };
+}
+
+/** On target: logged day inside the kcal band and at or over the protein floor. Estimated days never count. */
+export function onTarget(t: DayTotals, target: Target | null): boolean | null {
+  if (!target || t.status === 'empty' || t.status === 'open' || t.status === 'partly') return null;
+  if (t.status === 'estimated') return false;
+  return t.kcal >= target.kcal_low && t.kcal <= target.kcal_high && t.protein >= target.protein_floor;
+}
+
+/** Average kcal and protein over the 7 days before `date` (not counting it), complete days only. */
+export function weekAverage(date: string, today: string, entries: Entry[], days: NutritionDay[], s: Settings['nutrition']) {
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  let n = 0, kcal = 0, protein = 0;
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(date, -i);
+    const t = dayTotals(d, today, entries, byDate.get(d) ?? null, s);
+    if (t.status === 'logged' || t.status === 'estimated') { n++; kcal += t.kcal; protein += t.protein; }
+  }
+  return n ? { n, kcal: Math.round(kcal / n), protein: Math.round(protein / n) } : null;
+}
+
+/** Days in a row with creatine ticked, ending today (or yesterday, if today is not ticked yet). */
+export function creatineStreak(today: string, days: NutritionDay[]): number {
+  const on = new Set(days.filter((d) => d.creatine).map((d) => d.date));
+  let d = on.has(today) ? today : addDays(today, -1);
+  let n = 0;
+  while (on.has(d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+
+/** Foods most recently eaten at this meal first, then other recent foods, then favourites. */
+export function recentFoods(foods: Food[], entries: Entry[], meal: string, limit = 12): Food[] {
+  const byId = new Map(foods.map((f) => [f.id, f]));
+  const seen = new Set<string>();
+  const out: Food[] = [];
+  const sorted = [...entries].sort((a, b) => (b.date + (b.eaten_at ?? '')).localeCompare(a.date + (a.eaten_at ?? '')));
+  for (const pass of [true, false]) {
+    for (const e of sorted) {
+      if (!e.food_id || seen.has(e.food_id) || (pass && e.meal !== meal)) continue;
+      const f = byId.get(e.food_id);
+      if (f) { seen.add(f.id); out.push(f); }
+      if (out.length >= limit) return out;
+    }
+  }
+  for (const f of foods) if (f.favourite && !seen.has(f.id) && out.length < limit) { seen.add(f.id); out.push(f); }
+  return out;
+}
+
+const PLAIN = new Set(['raw', 'cooked', 'boiled', 'whole', 'fresh']);
+const PROCESSED = new Set(['dried', 'dry', 'dehydrated', 'powder', 'mix', 'flour', 'canned', 'frozen']);
+
+/**
+ * Search: every word of the query must appear in name or brand. Ranking: favourites, then names that
+ * start with the first word, then whole-word matches, then shorter names ("Rice, white, cooked" before
+ * "Rice crackers, ...").
+ */
+export function searchFoods(foods: Food[], q: string, limit = 30): Food[] {
+  const words = q.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (!words.length) return [];
+  const score = (f: Food) => {
+    const name = f.name.toLowerCase();
+    const tokens = name.split(/[\s,()]+/);
+    let s = f.favourite ? 1000 : 0;
+    if (name.startsWith(words[0])) s += 100;
+    s += 20 * words.filter((w) => tokens.includes(w) || tokens.includes(w + 's')).length;
+    // Plain foods first: "raw"/"cooked" up, dried or powdered forms down (unless asked for).
+    if (tokens.some((t) => PLAIN.has(t))) s += 15;
+    if (tokens.some((t) => PROCESSED.has(t) && !words.includes(t))) s -= 25;
+    return s - name.length / 10;
+  };
+  return foods
+    .filter((f) => { const t = `${f.name} ${f.brand ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })
+    .map((f) => [score(f), f] as const)
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, limit)
+    .map(([, f]) => f);
+}

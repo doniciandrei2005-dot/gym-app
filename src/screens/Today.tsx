@@ -11,6 +11,8 @@ import { localDate } from '../lib/dates';
 import { go } from '../lib/route';
 import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
+import { useFood, saveDay } from '../data/food';
+import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -73,6 +75,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       </section>
 
       <CheckIn d={d} row={row} update={update} />
+      <FoodCard s={s} />
 
       {next && (
         <section class="card next">
@@ -138,6 +141,32 @@ function CheckIn({ d, row, update }: { d: BodyData; row: RecoveryRow | null; upd
         <input type="range" min={0} max={10} step={1} value={sore ?? 0} onChange={(e) => set({ soreness: Number((e.target as HTMLInputElement).value) })} aria-label="Soreness from 0 to 10" />
         <strong>{sore === null ? <span class="muted small">not set</span> : sore}</strong>
       </div>
+    </section>
+  );
+}
+
+/** Calories and protein left today, and the creatine tick with its streak. */
+function FoodCard({ s }: { s: Settings }) {
+  const [f, , update] = useFood();
+  if (!f) return null;
+  const today = localDate();
+  const day = f.days.find((x) => x.date === today) ?? null;
+  const t = dayTotals(today, today, f.entries, day, s.nutrition);
+  const target = targetFor(today, f.targets);
+  const streak = creatineStreak(today, f.days);
+  const took = !!day?.creatine;
+  const kcalLeft = target ? target.kcal - t.kcal : null;
+  const pLeft = target ? Math.max(0, Math.ceil(target.protein_floor - t.protein)) : null;
+  return (
+    <section class="card next">
+      <div onClick={() => go('food')}>
+        <div class="muted small">Food today</div>
+        <div class="next-day">{kcalLeft === null ? `${Math.round(t.kcal)} kcal` : kcalLeft >= 0 ? `${kcalLeft.toLocaleString('en-GB')} kcal left` : `${(-kcalLeft).toLocaleString('en-GB')} kcal over`}</div>
+        <div class="muted small">{pLeft === null ? '' : pLeft > 0 ? `${pLeft} g protein to go` : 'Protein floor reached'}</div>
+      </div>
+      <button class={took ? 'toggle on' : 'toggle'} aria-pressed={took} onClick={async () => update(await saveDay(f, today, { creatine: !took }))}>
+        {took ? 'Creatine taken' : 'Creatine'}{streak > 1 ? ` · ${streak} days` : ''}
+      </button>
     </section>
   );
 }

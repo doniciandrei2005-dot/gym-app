@@ -24,6 +24,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // usda-foods.json (the raw-food list, ~1.2 MB, ~260 KB compressed) is precached so search works offline.
+        globPatterns: ['**/*.{js,css,html,png,svg,json}'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
         // Never cache API calls: data always comes live from Supabase (offline queue comes in step 4).
         navigateFallbackDenylist: [/^\/api/],

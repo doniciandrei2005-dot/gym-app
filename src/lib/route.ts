@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
-export type Route = 'today' | 'train' | 'body' | 'stats' | 'settings' | 'program';
-const ROUTES: Route[] = ['today', 'train', 'body', 'stats', 'settings', 'program'];
+export type Route = 'today' | 'train' | 'food' | 'body' | 'stats' | 'settings' | 'program';
+const ROUTES: Route[] = ['today', 'train', 'food', 'body', 'stats', 'settings', 'program'];
 
 function read(): Route {
   const h = location.hash.replace(/^#\/?/, '') as Route;
