@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 (2026-12-14)
+Phase 2 (food), step 7: nutrition stats and the target check.
+- Stats > Food: adherence % (days inside the calorie band and over the protein floor; estimated days count as off target), calories and protein per day for 14, 28 or 56 days, the current target, estimated maintenance and the target history with reasons.
+- Target check every 14 days (first one on the next 14-day date from the current target's start, saved once to your settings). It uses only clean weigh-ins (at least 4 in each of the two weeks, else skipped), their trend with a 95% interval, and fully logged days for intake. Maintenance = intake − trend × 7,700 ÷ 7. Proposes +150 kcal if losing faster than 0.4 kg a week or a lift has been stalled for 2 weeks, −150 kcal only if gaining with the interval above 0; the change goes into carbs. Accept or keep with one tap; either way a target row with the reason is stored. Today shows when a check is waiting.
+- Party days: calories and alcohol, then weight on the next 3 mornings vs the week before and sleep vs your normal.
+- Copy my week now includes each day's food (kcal, protein, carbs, fat, status), the target and adherence, and flags protein misses.
+- Charts with large numbers (calories) get readable axis steps.
+
 ## 0.14.2 (2026-12-14)
 - Typing in a panel: the area behind the see-through iPhone keyboard and its bar is now filled with the panel's colour, so the page behind no longer shows through in a gap under the panel.
 

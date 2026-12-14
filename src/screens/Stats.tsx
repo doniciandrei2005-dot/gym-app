@@ -13,9 +13,10 @@ import type { Exercise } from '../rules/types';
 import { Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
 import { MuscleFigure } from './stats/figure';
+import { NutritionStats } from './stats/nutrition';
 
-type Tab = 'strength' | 'sets' | 'weight' | 'recovery';
-const TABS: [Tab, string][] = [['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['recovery', 'Recovery']];
+type Tab = 'strength' | 'sets' | 'weight' | 'food' | 'recovery';
+const TABS: [Tab, string][] = [['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['food', 'Food'], ['recovery', 'Recovery']];
 const pctText = (p: number) => `${p > 0 ? '+' : ''}${(p * 100).toFixed(1)}%`;
 
 export function Stats() {
@@ -33,6 +34,7 @@ export function Stats() {
       {tab === 'strength' && <Strength t={t} s={s} />}
       {tab === 'sets' && <Sets t={t} s={s} />}
       {tab === 'weight' && (b ? <Weight b={b} s={s} /> : <Loading />)}
+      {tab === 'food' && <NutritionStats s={s} b={b} t={t} />}
       {tab === 'recovery' && (b ? <Recovery b={b} s={s} /> : <Loading />)}
     </>
   );

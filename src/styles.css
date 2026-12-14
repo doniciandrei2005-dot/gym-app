@@ -441,3 +441,10 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .link-row { flex: 1; text-align: left; background: none; border: 0; padding: 0; color: var(--text); font: inherit; }
 .ingredient { display: grid; grid-template-columns: 1fr 5rem auto auto; align-items: center; gap: 0.4rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); font-size: 0.9375rem; }
 .ingredient input { margin: 0; padding: 0.5rem 0.6rem; text-align: right; }
+.sub-title { font-size: 0.9375rem; margin: 0.9rem 0 0.2rem; }
+.history-row { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.history-row:last-of-type { border-bottom: 0; }
+.history-row p { margin: 0.15rem 0 0; }
+.facts-list { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+.facts-list li { margin: 0.15rem 0; }
+.check-card { border: 2px solid var(--accent); }

@@ -48,7 +48,7 @@ export async function loadFood(): Promise<FoodData> {
     sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').limit(5000),
     sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').limit(5000),
     sb.from('nutrition_days').select('id,date,status,kcal,protein,carbs,fat,carbs_are_total,vague,creatine,source').is('deleted_at', null).gte('date', since).order('date').limit(1000),
-    sb.from('nutrition_targets').select('id,start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,fat_low,fat_high,reason').is('deleted_at', null).order('start_date').limit(500),
+    sb.from('nutrition_targets').select('id,start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,fat_low,fat_high,maintenance,reason').is('deleted_at', null).order('start_date').limit(500),
     sb.from('recipe_items').select('id,recipe_id,food_id,grams,position').is('deleted_at', null).order('position').limit(5000),
     sb.from('recipe_batches').select('id,recipe_id,cooked_on,cooked_weight_g,per100,finished_at').is('deleted_at', null).gte('cooked_on', since).order('cooked_on').limit(1000),
     sb.from('party_days').select('id,date,alcohol_g,est_kcal,note').is('deleted_at', null).gte('date', since).order('date').limit(1000),
@@ -182,6 +182,12 @@ export function saveRecipe(d: FoodData, recipe: Food, items: RecipeItem[]): Food
   for (const i of items) save('recipe_items', { ...i });
   out = { ...out, recipeItems: [...out.recipeItems.filter((i) => i.recipe_id !== recipe.id), ...items] };
   return out;
+}
+
+/** A new target row (targets are never edited: each change is a new row with its reason). */
+export function saveTarget(d: FoodData, t: Target): FoodData {
+  save('nutrition_targets', { ...t });
+  return { ...d, targets: [...d.targets, t].sort((a, b) => a.start_date.localeCompare(b.start_date)) };
 }
 
 export function saveBatch(d: FoodData, b: Batch): FoodData {

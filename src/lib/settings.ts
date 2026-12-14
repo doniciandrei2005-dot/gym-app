@@ -17,3 +17,13 @@ export function useSettings(): Settings | null {
   }, []);
   return s;
 }
+
+/** Saves a change to this user's settings (merged into what is stored). Needs a connection. */
+export async function saveSettings(change: Record<string, unknown>): Promise<void> {
+  const sb = supabase!;
+  const { data, error } = await sb.from('user_settings').select('id,settings').is('deleted_at', null).maybeSingle();
+  if (error) throw error;
+  const settings = deepMerge((data?.settings ?? {}) as Record<string, unknown>, change);
+  const res = data ? await sb.from('user_settings').update({ settings }).eq('id', data.id) : await sb.from('user_settings').insert({ settings });
+  if (res.error) throw res.error;
+}

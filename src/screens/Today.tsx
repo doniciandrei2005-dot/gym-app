@@ -1,3 +1,4 @@
+import { checkSchedule } from '../rules/target';
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
@@ -158,7 +159,7 @@ function FoodCard({ s }: { s: Settings }) {
   const kcalLeft = target ? target.kcal - t.kcal : null;
   const pLeft = target ? Math.max(0, Math.ceil(target.protein_floor - t.protein)) : null;
   return (
-    <section class="card next">
+    <section class="card next" style="flex-wrap:wrap">
       <div onClick={() => go('food')}>
         <div class="muted small">Food today</div>
         <div class="next-day">{kcalLeft === null ? `${Math.round(t.kcal)} kcal` : kcalLeft >= 0 ? `${kcalLeft.toLocaleString('en-GB')} kcal left` : `${(-kcalLeft).toLocaleString('en-GB')} kcal over`}</div>
@@ -167,6 +168,9 @@ function FoodCard({ s }: { s: Settings }) {
       <button class={took ? 'toggle on' : 'toggle'} aria-pressed={took} onClick={async () => update(await saveDay(f, today, { creatine: !took }))}>
         {took ? 'Creatine taken' : 'Creatine'}{streak > 1 ? ` · ${streak} days` : ''}
       </button>
+      {checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && (
+        <button class="link" style="width:100%;text-align:left" onClick={() => go('stats')}>Target check ready: see Stats › Food</button>
+      )}
     </section>
   );
 }
