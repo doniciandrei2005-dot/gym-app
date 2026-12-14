@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dev-dist/
+.env
+.env.*
+!.env.example
+# Personal data never goes into the repo
+data/
+*.local.*
+.DS_Store
