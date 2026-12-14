@@ -422,3 +422,4 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .meal .link { margin-top: 0.25rem; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .add-row select { width: auto; flex: 1.4; min-width: 0; margin: 0; }
+.nowrap { white-space: nowrap; }

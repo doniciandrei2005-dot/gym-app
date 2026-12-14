@@ -26,7 +26,7 @@ export function cachedFood(): FoodData | null {
 }
 function store(d: FoodData) { localStorage.setItem(KEY, JSON.stringify(d)); }
 
-const FOOD_COLS = 'id,kind,name,brand,barcode,source,servings,favourite,' + NUTRIENTS.join(',');
+const FOOD_COLS = 'id,kind,name,brand,barcode,source,source_ref,servings,favourite,' + NUTRIENTS.join(',');
 const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,name,grams,serving_name,serving_qty,' + NUTRIENTS.join(',');
 
 export async function loadFood(): Promise<FoodData> {
@@ -85,6 +85,18 @@ export function useFood(): [FoodData | null, string, (d: FoodData) => void] {
 export function saveFood(d: FoodData, f: Food): FoodData {
   save('foods', { ...f });
   return { ...d, foods: [...d.foods.filter((x) => x.id !== f.id), f].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+/**
+ * Makes sure a food picked from the USDA list (id "usda:<fdcId>") is one of your foods, so it shows in
+ * recents and can be favourited. Returns the data and the food's own id.
+ */
+export function ensureOwnCopy(d: FoodData, f: Food): [FoodData, Food] {
+  if (!f.id.startsWith('usda:')) return [d, f];
+  const have = d.foods.find((x) => x.source === 'usda' && x.source_ref === f.source_ref);
+  if (have) return [d, have];
+  const copy: Food = { ...f, id: crypto.randomUUID() };
+  return [saveFood(d, copy), copy];
 }
 
 export function saveEntry(d: FoodData, e: Entry): FoodData {

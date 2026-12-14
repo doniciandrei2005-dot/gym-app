@@ -11,7 +11,7 @@ export type Totals = Nutrients & { kcal: number; protein: number; net_carbs: num
 export interface Serving { name: string; grams: number }
 export interface Food extends Nutrients {
   id: string; kind: 'food' | 'recipe'; name: string; brand: string | null; barcode: string | null;
-  source: 'own' | 'off' | 'usda' | 'import'; servings: Serving[]; favourite: boolean;
+  source: 'own' | 'off' | 'usda' | 'import'; source_ref?: string | null; servings: Serving[]; favourite: boolean;
 }
 export interface Entry extends Totals {
   id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null;
@@ -153,12 +153,32 @@ export function recentFoods(foods: Food[], entries: Entry[], meal: string, limit
   return out;
 }
 
-/** Simple search: every word of the query must appear in name or brand. */
+const PLAIN = new Set(['raw', 'cooked', 'boiled', 'whole', 'fresh']);
+const PROCESSED = new Set(['dried', 'dry', 'dehydrated', 'powder', 'mix', 'flour', 'canned', 'frozen']);
+
+/**
+ * Search: every word of the query must appear in name or brand. Ranking: favourites, then names that
+ * start with the first word, then whole-word matches, then shorter names ("Rice, white, cooked" before
+ * "Rice crackers, ...").
+ */
 export function searchFoods(foods: Food[], q: string, limit = 30): Food[] {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = q.toLowerCase().split(/[\s,]+/).filter(Boolean);
   if (!words.length) return [];
+  const score = (f: Food) => {
+    const name = f.name.toLowerCase();
+    const tokens = name.split(/[\s,()]+/);
+    let s = f.favourite ? 1000 : 0;
+    if (name.startsWith(words[0])) s += 100;
+    s += 20 * words.filter((w) => tokens.includes(w) || tokens.includes(w + 's')).length;
+    // Plain foods first: "raw"/"cooked" up, dried or powdered forms down (unless asked for).
+    if (tokens.some((t) => PLAIN.has(t))) s += 15;
+    if (tokens.some((t) => PROCESSED.has(t) && !words.includes(t))) s -= 25;
+    return s - name.length / 10;
+  };
   return foods
     .filter((f) => { const t = `${f.name} ${f.brand ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })
-    .sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.length - b.name.length)
-    .slice(0, limit);
+    .map((f) => [score(f), f] as const)
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, limit)
+    .map(([, f]) => f);
 }

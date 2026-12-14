@@ -86,4 +86,9 @@ describe('nutrition rules', () => {
     expect(recentFoods(foods, es, 'breakfast').map((x) => x.id)).toEqual(['oats', 'rice', 'skyr']);
     expect(searchFoods(foods, 'sky').map((x) => x.id)).toEqual(['skyr']);
   });
+  it('search ranks plain foods before dried or powdered ones', () => {
+    const mk = (name: string): Food => ({ id: name, kind: 'food', name, brand: null, barcode: null, source: 'usda', servings: [], favourite: false, ...per100 });
+    const foods = ['Bananas, dehydrated, or banana powder', 'Bananas, raw', 'Banana chips'].map(mk);
+    expect(searchFoods(foods, 'banana')[0].name).toBe('Bananas, raw');
+  });
 });

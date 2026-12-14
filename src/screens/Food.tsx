@@ -1,7 +1,8 @@
 // Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
-import { useFood, saveFood, saveEntry, deleteEntry, saveDay, type FoodData } from '../data/food';
+import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, type FoodData } from '../data/food';
+import { useUsda } from '../data/usda';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
   type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients,
@@ -98,7 +99,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
       )}
       {open?.kind === 'amount' && (
         <AmountSheet food={open.food} meal={open.meal} entry={open.entry} s={s} onClose={close} onSave={(e) => {
-          update(saveEntry(d, { ...e, date: open.entry?.date ?? date }));
+          const [d2, own] = ensureOwnCopy(d, open.food);
+          update(saveEntry(d2, { ...e, food_id: own.id, date: open.entry?.date ?? date }));
           close();
         }} />
       )}
@@ -179,20 +181,31 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick }: {
   d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void;
 }) {
   const [q, setQ] = useState('');
+  const usda = useUsda();
   const recents = useMemo(() => recentFoods(d.foods, d.entries, meal), [d, meal]);
   const results = q.trim() ? searchFoods(d.foods, q) : recents;
+  // USDA matches you have not already copied into your foods.
+  const mine = new Set(d.foods.filter((f) => f.source === 'usda').map((f) => f.source_ref));
+  const raw = q.trim().length >= 2 && usda ? searchFoods(usda.filter((f) => !mine.has(f.source_ref)), q, 25) : [];
   const label = s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
   return (
     <Sheet title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
-      <input type="search" placeholder="Search your foods" aria-label="Search your foods" value={q} autoFocus onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+      <input type="search" placeholder="Search foods" aria-label="Search foods" value={q} autoFocus onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
       {!q.trim() && recents.length > 0 && <p class="muted small" style="margin-top:0.5rem">Recent</p>}
       {results.map((f) => (
         <button class="list-row" onClick={() => onPick(f)}>
           <span>{f.favourite ? '★ ' : ''}{f.name}{f.brand && <small class="muted block">{f.brand}</small>}</span>
-          <span class="muted small">{fmt(f.kcal ?? 0)} kcal / 100 g</span>
+          <span class="muted small nowrap">{fmt(f.kcal ?? 0)} kcal</span>
         </button>
       ))}
-      {q.trim() && !results.length && <p class="muted">No saved food matches. Add it as a new food below.</p>}
+      {raw.length > 0 && <p class="muted small" style="margin-top:0.75rem">Basic foods (USDA), kcal per 100 g</p>}
+      {raw.map((f) => (
+        <button class="list-row" onClick={() => onPick(f)}>
+          <span>{f.name}</span>
+          <span class="muted small nowrap">{fmt(f.kcal ?? 0)} kcal</span>
+        </button>
+      ))}
+      {q.trim() && !results.length && !raw.length && <p class="muted">Nothing matches. Add it as a new food below.</p>}
       {!q.trim() && !recents.length && <p class="muted">Your foods appear here once you have added a few. Start with a new food or a quick add.</p>}
       <div class="row-gap" style="margin-top:0.75rem">
         <button class="secondary" onClick={() => onNew(q.trim())}>New food</button>

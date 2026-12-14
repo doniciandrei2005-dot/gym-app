@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 (2026-12-14)
+Phase 2 (food), step 3: basic foods from USDA.
+- Search now also finds about 7,300 basic foods (meat, fish, eggs, dairy, grains, fruit, vegetables, oils) from USDA FoodData Central, shipped inside the app (`public/usda-foods.json`), so it works offline and needs no key. Public domain; credited in the search list.
+- Net carbs for USDA foods = carbohydrate minus fibre; salt = sodium x 2.5. Household servings ("1 large", "1 cup") come with them.
+- A USDA food you log is copied into your foods (marked USDA), so it shows in recents next time.
+- Search ranks plain foods first ("Bananas, raw" before banana powder) and matches plurals.
+- `scripts/build_usda.py` rebuilds the list from the USDA downloads (fast-food, restaurant and baby foods left out).
+- The app's offline cache now includes the food list (about 260 KB compressed, downloaded once per update).
+
 ## 0.10.0 (2026-12-14)
 Phase 2 (food), step 2: the Food tab.
 - Food tab (between Train and Body): one day at a time with arrows; calories, protein, net carbs and fat as bars against the target (shaded = allowed band, line = target), what is left, and the last 7 days' average.
