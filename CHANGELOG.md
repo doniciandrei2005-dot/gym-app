@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0 (2026-12-14)
+Phase 3, step 4: progress photos.
+- Body > Progress photos: Take photos opens one row per pose (front, side and back, relaxed and flexed, abs flexed). Each pose: Camera or Library.
+- Camera: full screen, back or front camera, last time's photo of the same pose shown faintly on top so you can match position and distance, and a 10 s timer with a beep. Retake or Use photo.
+- Every photo is redrawn at most 1600 px on the long side as JPEG before upload, which also removes location and all other metadata. Saved to the private bucket; the check-in of that day is marked "photos taken" (or created).
+- Photos are blurred until tapped. Compare: pick a pose and two dates, drag the slider to wipe between them.
+- Download all: every photo in one ZIP, saved through the share sheet (Save to Files).
+- Photos need a connection to save (no offline queue for images).
+
 ## 0.18.0 (2026-12-14)
 Phase 3, step 3: tape check-ins.
 - Body > Check-ins: New check-in with date, height, fasted, and every tape site from settings (limbs on the left side); the waist is typed 3 times and the middle reading counts. Leave out what you didn't measure (partial check-in).

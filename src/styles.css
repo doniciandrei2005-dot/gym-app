@@ -479,3 +479,41 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .tape-table td:first-child, .tape-table th:first-child { text-align: left; }
 .warn-card { border-color: var(--yellow); }
 .tape-row > input, .tape-triple input { min-height: 2.6rem; padding: 0.4rem 0.6rem; }
+
+/* Body > Progress photos */
+.photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.thumb { position: relative; padding: 0; border: 0; background: var(--sunk); border-radius: var(--r-sm); overflow: hidden; aspect-ratio: 3 / 4; display: flex; flex-direction: column; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; transition: filter 0.2s; }
+.thumb small { position: absolute; left: 0; right: 0; bottom: 0; font-size: 0.625rem; padding: 0.15rem 0.25rem; background: rgba(0, 0, 0, 0.5); color: #fff; }
+.thumb-empty { margin: auto; color: var(--muted); font-size: 0.75rem; }
+img.blur { filter: blur(18px); }
+.pose-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.pose-row .row-gap { flex: none; }
+.pose-row .file-btn { display: inline-block; min-height: 0; margin: 0; padding: 0.3rem 0.8rem; font-size: 0.8125rem; border-radius: 999px; background: var(--sunk); }
+.file-btn.disabled { opacity: 0.5; pointer-events: none; }
+.camera { position: fixed; inset: 0; z-index: 20; background: #000; color: #fff; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.camera-top { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 1rem; }
+.camera-top .ghost { color: #fff; width: auto; }
+.camera-view { position: relative; flex: 1; overflow: hidden; }
+.camera-view video, .camera-view > img { width: 100%; height: 100%; object-fit: contain; }
+.camera-view video.mirror, .camera-view video.mirror + .ghost-img { transform: scaleX(-1); }
+.ghost-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.35; pointer-events: none; }
+.countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 7rem; font-weight: 800; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+.camera-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; }
+.camera-bar .toggle { flex: 1; background: rgba(255, 255, 255, 0.12); color: #fff; border-color: transparent; }
+.camera-bar .toggle.on { background: #fff; color: #000; }
+.camera-bar > .primary, .camera-bar > .secondary { flex: 1; }
+.shutter { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 50%; border: 4px solid #fff; background: rgba(255, 255, 255, 0.85); box-shadow: inset 0 0 0 3px #000; }
+.shutter:disabled { opacity: 0.4; }
+.compare { position: relative; aspect-ratio: 3 / 4; background: var(--sunk); border-radius: var(--r-sm); overflow: hidden; margin: 0.5rem 0; }
+.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.compare-line { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); pointer-events: none; }
+.compare-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.55); color: #fff; padding: 0.3rem 0.8rem; border-radius: 999px; font-size: 0.875rem; }
+.compare + input[type=range] { width: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+.chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8125rem; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pose-row .row-gap > * { width: auto; flex: none; }
+.compare-line, .compare-hint { z-index: 2; }
+.pose-row .small-btn, .pose-row .file-btn { display: inline-flex; align-items: center; justify-content: center; height: 2.4rem; min-height: 0; padding: 0 0.9rem; margin: 0; }
+.camera-bar .secondary { background: rgba(255, 255, 255, 0.15); color: #fff; }
