@@ -7,13 +7,16 @@ import { flagWeighIns, cleanAverage, trend } from '../rules/weight';
 import { verdictFor, VERDICT_LABEL } from '../rules/recovery';
 import { stallStatus } from '../rules/stats';
 import { byExercise } from './stats';
+import { cachedFood, type FoodData } from './food';
+import { dayTotals, targetFor, onTarget } from '../rules/nutrition';
+import { adherence } from '../rules/target';
 
 const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const n1 = (x: number) => (Math.round(x * 100) / 100).toString();
 const sgn = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
 const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
-export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today: string): string {
+export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today: string, food: FoodData | null = cachedFood()): string {
   const from = addDays(today, -6);
   const L: string[] = [`My week ${fmtDay(from, false)} to ${fmtDay(today, false)} (from my gym app)`, ''];
 
@@ -62,6 +65,28 @@ export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today
     if (short) flags.push(`Sleep under ${s.recovery.shortSleepH} h on ${short} morning${short === 1 ? '' : 's'}`);
     const month = today.slice(0, 7);
     flags.push(`Party days this month: ${b.partyDates.filter((x) => x.startsWith(month)).length} of ${s.lifestyle.partyDaysPerMonth}`);
+  }
+
+  if (food) {
+    L.push('', 'Food (kcal, protein, net carbs, fat):');
+    const byDate = new Map(food.days.map((x) => [x.date, x]));
+    const rows = [];
+    for (let d = from; d <= today; d = addDays(d, 1)) rows.push({ date: d, t: dayTotals(d, today, food.entries, byDate.get(d) ?? null, s.nutrition) });
+    for (const r of rows) {
+      if (r.t.status === 'empty') { L.push(`- ${fmtDay(r.date, false)}: nothing logged`); continue; }
+      const o = onTarget(r.t, targetFor(r.date, food.targets));
+      const st = r.t.status === 'estimated' ? 'estimated' : r.t.status === 'partly' ? 'meals missing' : r.t.status === 'open' ? 'so far' : o ? 'on target' : 'off target';
+      const macros = r.t.basis === 'estimate' ? `${Math.round(r.t.kcal)} kcal, ${Math.round(r.t.protein)} g P` : `${Math.round(r.t.kcal)} kcal, ${Math.round(r.t.protein)} P, ${Math.round(r.t.carbs)} C, ${Math.round(r.t.fat)} F`;
+      L.push(`- ${fmtDay(r.date, false)}: ${macros}${r.t.alcohol_g ? `, ${Math.round(r.t.alcohol_g)} g alcohol` : ''} (${st})`);
+    }
+    const tg = targetFor(today, food.targets);
+    const a = adherence(rows, (x) => targetFor(x, food.targets));
+    if (tg) L.push(`- Target ${tg.kcal} kcal (${tg.kcal_low}-${tg.kcal_high}), protein floor ${tg.protein_floor} g`);
+    if (a.pct !== null) {
+      L.push(`- Adherence: ${a.on} of ${a.n} days on target (${Math.round(a.pct * 100)}%)`);
+      const pMiss = rows.filter((r) => tg && (r.t.status === 'logged') && r.t.protein < tg.protein_floor).length;
+      if (pMiss) flags.push(`Protein under the floor on ${pMiss} logged day${pMiss === 1 ? '' : 's'}`);
+    }
   }
 
   L.push('', 'Flags:');

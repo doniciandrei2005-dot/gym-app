@@ -1,0 +1,113 @@
+// The 14-day target check, adherence and maintenance. Pure functions: no database, no clock.
+import { addDays } from '../lib/dates';
+import type { Settings } from '../config/defaults';
+import { clean, trend, type FlaggedWeighIn } from './weight';
+import { onTarget, type DayTotals, type Target } from './nutrition';
+
+type Check = Settings['nutrition']['targetCheck'];
+export interface DayRow { date: string; t: DayTotals }
+
+/** Days inside the calorie band and over the protein floor ÷ days with a status; estimated days count as off target. */
+export function adherence(days: DayRow[], targets: (date: string) => Target | null): { on: number; n: number; pct: number | null } {
+  let on = 0, n = 0;
+  for (const d of days) {
+    const r = onTarget(d.t, targets(d.date));
+    if (r === null) continue;
+    n++;
+    if (r) on++;
+  }
+  return { on, n, pct: n ? on / n : null };
+}
+
+/** Check dates run every `everyDays` from `startDate`. The open check is the latest one due that no target answered yet. */
+export function checkSchedule(today: string, c: Check, targets: Target[]): { open: string | null; next: string } | null {
+  if (!c.startDate) return null;
+  let d = c.startDate;
+  let lastDue: string | null = null;
+  while (d <= today) { lastDue = d; d = addDays(d, c.everyDays); }
+  const answered = lastDue !== null && targets.some((t) => t.start_date >= lastDue!);
+  return { open: lastDue && !answered ? lastDue : null, next: d };
+}
+
+/** First check date on or after `today`, counting every `everyDays` from `anchor` (the current target's start). */
+export function nextCheckFrom(anchor: string, today: string, everyDays: number): string {
+  let d = anchor;
+  while (d < today) d = addDays(d, everyDays);
+  return d;
+}
+
+export interface CheckResult {
+  /** 'skip': not enough clean weigh-ins; otherwise the proposal. */
+  action: 'skip' | 'keep' | 'raise' | 'lower';
+  reasons: string[];
+  trend: { perWeek: number; low: number; high: number; n: number } | null;
+  cleanPerWeek: [number, number];
+  intake: { kcal: number; days: number } | null;
+  maintenance: number | null;
+  proposed: Omit<Target, 'id' | 'start_date' | 'reason'> | null;
+}
+
+const r0 = (x: number) => Math.round(x);
+const f2 = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
+
+/**
+ * The check on `date`: clean weigh-ins of the last windowDays (at least minCleanPerWeek in each week, else skipped),
+ * their trend with a 95% interval, maintenance from fully logged days only, then +stepKcal if losing faster than
+ * raiseIfTrendBelow or a lift has been stalled for raiseIfStallWeeks, −stepKcal only if gaining with the interval
+ * above 0. The kcal change goes into carbs (4 kcal per g), as `absorbInto` says.
+ */
+export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayRow[], current: Target, stalledLifts: string[], c: Check): CheckResult {
+  const end = addDays(date, -1);
+  const from = addDays(end, -(c.windowDays - 1));
+  const mid = addDays(from, 7);
+  const cl = weighIns.filter((w) => clean(w) && w.date >= from && w.date <= end);
+  const perWeek: [number, number] = [cl.filter((w) => w.date < mid).length, cl.filter((w) => w.date >= mid).length];
+  const tr = trend(weighIns, end, c.windowDays);
+  const logged = days.filter((d) => d.date >= from && d.date <= end && d.t.status === 'logged' && d.t.basis !== 'estimate');
+  const intake = logged.length ? { kcal: r0(logged.reduce((s, d) => s + d.t.kcal, 0) / logged.length), days: logged.length } : null;
+  const maintenance = intake && tr ? r0(intake.kcal - (tr.perWeek * c.kcalPerKg) / 7) : null;
+  const base = { trend: tr, cleanPerWeek: perWeek, intake, maintenance };
+
+  if (perWeek[0] < c.minCleanPerWeek || perWeek[1] < c.minCleanPerWeek || !tr) {
+    return { ...base, action: 'skip', proposed: null,
+      reasons: [`Only ${perWeek[0]} and ${perWeek[1]} clean weigh-ins in the two weeks (need ${c.minCleanPerWeek} each): too few to judge, target kept.`] };
+  }
+  const raise: string[] = [];
+  if (tr.perWeek < c.raiseIfTrendBelow) raise.push(`losing ${f2(tr.perWeek)} kg/week, faster than ${c.raiseIfTrendBelow}`);
+  if (stalledLifts.length) raise.push(`stalled for ${c.raiseIfStallWeeks} weeks: ${stalledLifts.join(', ')}`);
+  const lower = tr.low > 0 ? [`gaining ${f2(tr.perWeek)} kg/week (likely ${f2(tr.low)} to ${f2(tr.high)}, above 0)`] : [];
+
+  let action: CheckResult['action'] = 'keep';
+  let reasons: string[];
+  if (raise.length && lower.length) reasons = [`Mixed signals, target kept: ${[...raise, ...lower].join('; ')}.`];
+  else if (raise.length) { action = 'raise'; reasons = [`+${c.stepKcal} kcal: ${raise.join('; ')}.`]; }
+  else if (lower.length) { action = 'lower'; reasons = [`−${c.stepKcal} kcal: ${lower.join('; ')}.`]; }
+  else reasons = [`Target kept: trend ${f2(tr.perWeek)} kg/week (likely ${f2(tr.low)} to ${f2(tr.high)}), no lift stalled for ${c.raiseIfStallWeeks} weeks.`];
+
+  const step = action === 'raise' ? c.stepKcal : action === 'lower' ? -c.stepKcal : 0;
+  const { id: _i, start_date: _s, reason: _r, ...keep } = current;
+  const proposed = {
+    ...keep,
+    kcal: current.kcal + step, kcal_low: current.kcal_low + step, kcal_high: current.kcal_high + step,
+    net_carbs: current.net_carbs !== null ? r0(current.net_carbs + step / 4) : current.net_carbs,
+    maintenance,
+  };
+  return { ...base, action, reasons, proposed };
+}
+
+/** After a party day: weight on the next 3 mornings vs the clean 7-day average before, and sleep vs the 30 nights before. */
+export function partyEffect(date: string, weighIns: FlaggedWeighIn[], sleep: { date: string; sleep_h: number | null }[], partyDates: string[], days = 3) {
+  const after = (d: string) => d > date && d <= addDays(date, days);
+  const before = weighIns.filter((w) => clean(w) && w.date <= date && w.date > addDays(date, -7)).map((w) => w.weight_kg);
+  const next = weighIns.filter((w) => after(w.date)).map((w) => w.weight_kg);
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  // A morning is affected by a party on any of the `days` nights before it.
+  const affected = (d: string) => partyDates.some((p) => d > p && d <= addDays(p, days));
+  const normal = sleep.filter((r) => r.sleep_h !== null && r.date <= date && r.date > addDays(date, -30) && !affected(r.date)).map((r) => r.sleep_h!);
+  const nights = sleep.filter((r) => r.sleep_h !== null && after(r.date)).map((r) => r.sleep_h!);
+  const wb = mean(before), wn = mean(next), sn = mean(normal), sa = mean(nights);
+  return {
+    weightChange: wb !== null && wn !== null ? Math.round((wn - wb) * 10) / 10 : null,
+    sleepChange: sn !== null && sa !== null ? Math.round((sa - sn) * 10) / 10 : null,
+  };
+}

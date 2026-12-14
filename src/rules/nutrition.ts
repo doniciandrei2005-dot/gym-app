@@ -27,6 +27,8 @@ export interface Target {
   id: string; start_date: string; kcal: number; kcal_low: number; kcal_high: number;
   protein: number; protein_floor: number; net_carbs: number | null; fat: number | null;
   fat_low: number | null; fat_high: number | null; reason: string | null;
+  /** Estimated maintenance when this target was set. */
+  maintenance?: number | null;
 }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;

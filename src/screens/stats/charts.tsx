@@ -9,7 +9,7 @@ export interface Pt { date: string; y: number; hollow?: boolean; note?: string }
 
 function niceTicks(lo: number, hi: number): number[] {
   const span = hi - lo || 1;
-  const step = [0.1, 0.2, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100].find((s) => span / s <= 4) ?? 100;
+  const step = [0.1, 0.2, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find((s) => span / s <= 4) ?? 10000;
   const out: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
   return out;
