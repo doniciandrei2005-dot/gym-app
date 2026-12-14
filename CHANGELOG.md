@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.20.0 (2026-12-14)
+Phase 3, step 6a: Cardio tab.
+- New bottom tab Cardio, next to Train. Today card: whether today suits the 4x4 and the plan (warm-up, 4 × 4 min at the next watts, HR band, easy between, cool-down). Log 4x4 (hard and easy watts, per interval peak HR, arm help, done or not) and Log other (easy, sprints, other).
+- Watts rule: +5 W after a clean 4x4 (all intervals, no arm help), otherwise the same watts.
+- 4x4 advice: once a week, on a day off lifting, not when the next session is legs, never on a rest or go-lighter verdict. Today shows a 4x4 card on such days.
+- Recommendations: the watts reason, peak HR above or below the band, sprint reps, VO2max change, and any 4x4 on or before legs in the last 4 weeks.
+- Stats: this week's 4x4 and sprints, cardio minutes for 8 weeks (green = week with a 4x4), hard watts over time (hollow = not clean), VO2max latest, change and chart, Add reading.
+- History with a clean/held badge and a clash flag (same day as legs, day before legs). Tap to edit or delete.
+- Sprint finisher after push or pull (when switched on): shown on the session summary with a sprint/rest timer and beep, Done or Skip. Reps start at 4 and add 1 for each earlier week with sprints, up to 6. Hidden on rest and go-lighter days.
+- Cardio settings: start watts, step, HR band, sprint finisher on/off.
+
 ## 0.19.1 (2026-12-14)
 - Settings > Import also takes a photo import file (format "gym-app-photos": date, pose, note and the image). Each photo is redrawn (metadata removed), uploaded to your private bucket and linked to that day's check-in. Photos already imported for a date and pose are skipped, so running it twice adds nothing. Used once for the old dashboard's 13 photos (file kept with the personal data, not in this repo).
 

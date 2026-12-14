@@ -517,3 +517,14 @@ img.blur { filter: blur(18px); }
 .compare-line, .compare-hint { z-index: 2; }
 .pose-row .small-btn, .pose-row .file-btn { display: inline-flex; align-items: center; justify-content: center; height: 2.4rem; min-height: 0; padding: 0 0.9rem; margin: 0; }
 .camera-bar .secondary { background: rgba(255, 255, 255, 0.15); color: #fff; }
+
+/* Cardio */
+.plan-line { margin: 0.4rem 0 0.75rem; line-height: 1.45; }
+.interval-row { display: grid; grid-template-columns: 1.2rem 1fr auto auto; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
+.interval-row input { min-width: 0; }
+.interval-row.off strong { color: var(--muted); }
+.toggle:disabled { opacity: 0.45; }
+.tab span { white-space: nowrap; }
+.sprint-timer { text-align: center; }
+.sprint-timer .big-stat.go { color: var(--accent); }
+.row-gap > .secondary { margin-top: 0; }
