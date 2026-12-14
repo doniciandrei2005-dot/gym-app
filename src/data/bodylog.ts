@@ -1,0 +1,83 @@
+// Loads phase 3 data (check-ins, tape, photo rows, cardio, VO2max, weekly actions) and keeps a copy on the phone.
+import { useEffect, useState } from 'preact/hooks';
+import { supabase } from '../lib/supabase';
+import { save } from './outbox';
+import type { CheckinRow } from '../rules/checkin';
+
+export interface Checkin extends CheckinRow {
+  tape: 'full' | 'partial' | 'none' | null; photos_taken: boolean | null; fasted: boolean | null;
+  height_cm: number | null; navy_bf: number | null; weight_kg: number | null; note: string | null;
+}
+export interface Measurement { id: string; checkin_id: string; date: string; site: string; side: string | null; reading: number; value_cm: number }
+export interface PhotoRow { id: string; checkin_id: string | null; date: string; pose: string; path: string; note: string | null }
+export interface Interval { n: number; watts: number | null; peak_hr: number | null; arm_help: boolean }
+export interface Cardio {
+  id: string; date: string; kind: '4x4' | 'sprint' | 'easy' | 'other'; minutes: number | null;
+  hard_watts: number | null; easy_watts: number | null; intervals: Interval[]; hr_avg: number | null; hr_peak: number | null;
+  started_at: string | null; session_id: string | null; source: string; note: string | null;
+}
+export interface Vo2 { id: string; date: string; value: number; exact: boolean; source: string }
+export interface WeekAction { id: string; week_start: string; position: number; text: string; origin: 'typed' | 'rule'; done: boolean | null }
+
+export interface BodyLog {
+  loadedAt: number;
+  /** False until migration 0008 has been run. */
+  ready: boolean;
+  checkins: Checkin[];
+  measurements: Measurement[];
+  photos: PhotoRow[];
+  cardio: Cardio[];
+  vo2: Vo2[];
+  actions: WeekAction[];
+}
+
+const KEY = 'gym:bodylog-cache';
+const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+const EMPTY: BodyLog = { loadedAt: 0, ready: false, checkins: [], measurements: [], photos: [], cardio: [], vo2: [], actions: [] };
+
+export function cachedBodyLog(): BodyLog | null {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+}
+function store(d: BodyLog) { localStorage.setItem(KEY, JSON.stringify(d)); }
+
+export async function loadBodyLog(): Promise<BodyLog> {
+  const sb = supabase!;
+  const [c, m, p, ca, v, a] = await Promise.all([
+    sb.from('checkins').select('id,date,tape,photos_taken,skipped,fasted,height_cm,navy_bf,weight_kg,note').is('deleted_at', null).order('date').limit(1000),
+    sb.from('measurements').select('id,checkin_id,date,site,side,reading,value_cm').is('deleted_at', null).order('date').limit(5000),
+    sb.from('photos').select('id,checkin_id,date,pose,path,note').is('deleted_at', null).order('date').limit(5000),
+    sb.from('cardio_sessions').select('id,date,kind,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,session_id,source,note').is('deleted_at', null).order('date').limit(2000),
+    sb.from('vo2max').select('id,date,value,exact,source').is('deleted_at', null).order('date').limit(2000),
+    sb.from('week_actions').select('id,week_start,position,text,origin,done').is('deleted_at', null).order('week_start').limit(2000),
+  ]);
+  // Before migration 0008 the tables don't exist: show the screens empty instead of failing.
+  if (c.error && /checkins|relation|schema cache/i.test(c.error.message)) { store(EMPTY); return EMPTY; }
+  for (const x of [c, m, p, ca, v, a]) if (x.error) throw new Error(x.error.message);
+  const d: BodyLog = {
+    loadedAt: Date.now(), ready: true,
+    checkins: (c.data ?? []).map((x) => ({ ...x, height_cm: num(x.height_cm), navy_bf: num(x.navy_bf), weight_kg: num(x.weight_kg) })),
+    measurements: (m.data ?? []).map((x) => ({ ...x, value_cm: Number(x.value_cm) })),
+    photos: p.data ?? [],
+    cardio: (ca.data ?? []).map((x) => ({ ...x, minutes: num(x.minutes), hard_watts: num(x.hard_watts), easy_watts: num(x.easy_watts), intervals: x.intervals ?? [] })),
+    vo2: (v.data ?? []).map((x) => ({ ...x, value: Number(x.value) })),
+    actions: a.data ?? [],
+  };
+  store(d);
+  return d;
+}
+
+export function useBodyLog(): [BodyLog | null, string, (d: BodyLog) => void] {
+  const [d, setD] = useState<BodyLog | null>(cachedBodyLog());
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    loadBodyLog().then((x) => { setD(x); setErr(''); })
+      .catch((e) => { setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.'); setD((y) => y ?? EMPTY); });
+  }, []);
+  const update = (x: BodyLog) => { store(x); setD(x); };
+  return [d, err, update];
+}
+
+export function saveAction(d: BodyLog, a: WeekAction): BodyLog {
+  save('week_actions', { ...a });
+  return { ...d, actions: [...d.actions.filter((x) => x.id !== a.id), a] };
+}

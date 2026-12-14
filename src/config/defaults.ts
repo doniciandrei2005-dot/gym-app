@@ -77,7 +77,7 @@ export interface Settings {
     };
   };
   scorecard: {
-    /** Lifting sessions planned per Monday-Sunday week. Filled per user. */
+    /** Lifting sessions planned per week. null = the average of the 4 weeks before, rounded. */
     plannedSessionsPerWeek: number | null;
     /** How many actions you can type for a week. */
     maxTypedActions: number;

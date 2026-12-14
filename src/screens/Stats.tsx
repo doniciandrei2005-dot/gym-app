@@ -14,23 +14,25 @@ import { Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
 import { MuscleFigure } from './stats/figure';
 import { NutritionStats } from './stats/nutrition';
+import { WeekScorecard } from './stats/scorecard';
 
-type Tab = 'strength' | 'sets' | 'weight' | 'food' | 'recovery';
-const TABS: [Tab, string][] = [['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['food', 'Food'], ['recovery', 'Recovery']];
+type Tab = 'week' | 'strength' | 'sets' | 'weight' | 'food' | 'recovery';
+const TABS: [Tab, string][] = [['week', 'Week'], ['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['food', 'Food'], ['recovery', 'Recovery']];
 const pctText = (p: number) => `${p > 0 ? '+' : ''}${(p * 100).toFixed(1)}%`;
 
 export function Stats() {
   const s = useSettings();
   const [t, err] = useTraining();
   const [b] = useBody();
-  const [tab, setTab] = useState<Tab>('strength');
+  const [tab, setTab] = useState<Tab>('week');
   if (!s || !t) return <Loading err={err} />;
   return (
     <>
       <CopyWeek t={t} b={b} s={s} />
-      <div class="segmented" role="tablist">
+      <div class="segmented small-seg" role="tablist">
         {TABS.map(([k, l]) => <button role="tab" aria-selected={k === tab} class={k === tab ? 'seg on' : 'seg'} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {tab === 'week' && <WeekScorecard s={s} b={b} t={t} />}
       {tab === 'strength' && <Strength t={t} s={s} />}
       {tab === 'sets' && <Sets t={t} s={s} />}
       {tab === 'weight' && (b ? <Weight b={b} s={s} /> : <Loading />)}
