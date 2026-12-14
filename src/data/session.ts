@@ -17,7 +17,7 @@ export interface SessionItem {
 export interface ActiveSession {
   id: string; date: string; dayType: string; startedAt: string; programVersionId: string | null;
   bodyweight: number | null; readiness: Readiness | null; goHome: boolean; stopped: boolean; stopReason: string | null;
-  excludedReason: string | null; restEndsAt: number | null; items: SessionItem[]; finishedAt?: string;
+  excludedReason: string | null; recoveryMode?: 'normal' | 'stop_short' | 'reduced'; restEndsAt: number | null; items: SessionItem[]; finishedAt?: string;
 }
 
 const KEY = 'gym:active-session';

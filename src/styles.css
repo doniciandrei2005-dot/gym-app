@@ -338,3 +338,6 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .login .lead { color: var(--muted); margin: 0 0 1.25rem; }
 .secondary:disabled, .icon-sm:disabled, .toggle:disabled { opacity: 0.4; }
 .party .small { font-size: 0.75rem; }
+.adjust { background: var(--yellow-soft); border-color: transparent; }
+.adjust.rest { background: var(--red-soft); }
+.adjust p { margin: 0; font-size: 0.9375rem; }

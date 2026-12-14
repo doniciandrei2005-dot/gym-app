@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { flagWeighIns, cleanAverage, trend, type WeighInRow, type BodyRules } from './weight';
-import { verdictFor, score, baseline, type RecoveryDay, type RecoveryRules } from './recovery';
+import { verdictFor, score, baseline, sessionAdjust, STOP_SHORT_PREFIX, type RecoveryDay, type RecoveryRules, type DayVerdict } from './recovery';
+import { DEFAULTS } from '../config/defaults';
 import { addDays } from '../lib/dates';
 
 const BR: BodyRules = { noiseMedianDeltaKg: 0.5, noiseMedianWindowDays: 7, noiseMedianMode: 'trailing', postTripNoisyWeighIns: 2, avgWindowDays: 7, minCleanForConfidence: 4, startDate: '2026-10-28' };
@@ -90,5 +91,33 @@ describe('recovery', () => {
   it('no data yet', () => {
     expect(verdictFor(normal('2026-12-14'), '2026-12-14', ctx, RR).verdict).toBe('unknown');
     expect(score(day('x', 80, 48), { n: 0, lnHrv: null, rhr: null, sleepSd: 0.75 }, RR).value).toBeNull();
+  });
+});
+
+describe('session adjust from recovery (decided 14 Dec: fewer sets or stop short, same weights)', () => {
+  const R = DEFAULTS.recovery;
+  const v = (verdict: DayVerdict['verdict'], score: number | null) => ({ verdict, score } as DayVerdict);
+  it('reduce verdict: fewer sets, excluded', () => {
+    const a = sessionAdjust(v('reduce', 45), 7.5, R);
+    expect(a.mode).toBe('reduced'); expect(a.exclude).toBe('Recovery: reduce'); expect(a.rest).toBe(false);
+  });
+  it('rest verdict: fewer sets and a rest warning', () => {
+    expect(sessionAdjust(v('rest', 30), 8, R)).toMatchObject({ mode: 'reduced', rest: true });
+  });
+  it('short sleep: stop 2 short', () => {
+    const a = sessionAdjust(v('train_excluded', 55), 6.4, R);
+    expect(a.mode).toBe('stop_short'); expect(a.exclude!.startsWith(STOP_SHORT_PREFIX)).toBe(true); expect(a.reason).toContain('6h24');
+  });
+  it('low score with good sleep: stop 2 short', () => {
+    expect(sessionAdjust(v('train', 35), 8, R).mode).toBe('stop_short');
+  });
+  it('score 40 and 7 h sleep: normal', () => {
+    expect(sessionAdjust(v('train', 40), 7, R)).toMatchObject({ mode: 'normal', exclude: null });
+  });
+  it('cold: normal plan but excluded', () => {
+    expect(sessionAdjust(v('train_excluded', 60), 8, R)).toMatchObject({ mode: 'normal', exclude: 'Recovery: cold' });
+  });
+  it('no data: normal', () => {
+    expect(sessionAdjust(v('unknown', null), null, R).mode).toBe('normal');
   });
 });

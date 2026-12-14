@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 (2026-12-14)
+- The session plan now follows the morning (decided 14 Dec: fewer sets or stop short, weights unchanged):
+  - Reduce or rest morning: 2 sets per exercise (setting `training.reducedSessionSets`); a rest morning also warns.
+  - Sleep under 7 h or score under 40 (setting `recovery.stopShortBelowScore`): every rep target is 2 lower.
+  - A switch on the Train screen turns the adjustment off; the time estimate follows the plan.
+  - Adjusted sessions are left out of the stall rule, and a stop-short session is never the base for next time's reps.
+
 ## 0.7.2 (2026-12-14)
 - Friendlier look on every screen: one set of colours, sizes and controls in light and dark.
 - Today: recovery score on a red to yellow to green bar, with your normal marked; sleep, HRV and resting HR tiles against your normal; one-tap morning check-in that saves straight away.

@@ -15,6 +15,9 @@ import { platesPerSide } from '../rules/plates';
 import type { Exercise } from '../rules/types';
 import { uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
+import { useBody } from '../data/body';
+import { verdictFor, sessionAdjust } from '../rules/recovery';
+import { localDate } from '../lib/dates';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
 
@@ -60,7 +63,16 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const ab = useMemo(() => absPlan(d, s, day), [d, s, day]);
   const [absOn, setAbsOn] = useState(!!ab.suggested);
   useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
-  const preview = useMemo(() => buildSession(d, s, day, absOn), [d, s, day, absOn]);
+  const [body] = useBody();
+  const adj = useMemo(() => {
+    if (!body) return null;
+    const today = localDate();
+    const v = verdictFor(body.recovery, today, { trips: body.trips, partyDates: body.partyDates }, s.recovery);
+    return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery);
+  }, [body, s]);
+  const [adjOn, setAdjOn] = useState(true);
+  const effective = !adj ? undefined : adjOn ? adj : { mode: 'normal' as const, exclude: adj.exclude === 'Recovery: 2 short (low score)' ? null : adj.exclude?.replace('2 short (short sleep)', 'short sleep') ?? null };
+  const preview = useMemo(() => buildSession(d, s, day, absOn, effective), [d, s, day, absOn, adj, adjOn]);
   const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
   const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
@@ -75,6 +87,13 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
       {err && <p class="note">{err}</p>}
       {sug.inARow >= s.training.maxSessionsInARow && (
         <div class="banner warn">{sug.inARow} sessions in a row. A rest day is due.</div>
+      )}
+      {adj && adj.reason && (
+        <section class={'card adjust' + (adj.rest ? ' rest' : '')}>
+          <p>{adj.reason}</p>
+          <Switch label={adj.mode === 'reduced' ? `Fewer sets (${s.training.reducedSessionSets} per exercise)` : 'Stop 2 reps short'}
+            hint={adjOn ? 'On. The plan below already includes it' : 'Off. Full session as planned'} checked={adjOn} onChange={setAdjOn} />
+        </section>
       )}
       <div class="segmented" role="group" aria-label="Session">
         {s.training.rotation.map((t) => (
@@ -101,7 +120,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             hint={ab.suggested ? 'Due this session' : day === 'legs' ? 'Off on leg days' : 'Not due, done last session'} />
         )}
       </section>
-      <button class="primary big" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day, absOn)); }}>Start {DAY_LABEL[day] ?? day}</button>
+      <button class="primary big" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day, absOn, effective)); }}>Start {DAY_LABEL[day] ?? day}</button>
       {perSet !== null && <p class="hint center-text">Time based on your pace: {perSet.toFixed(1)} min per working set.</p>}
       <button class="link center-link" onClick={() => go('program')}>Edit program and exercises</button>
       <section class="card">
@@ -199,7 +218,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       // Keep the phone's copy current so the next plan works offline.
       const c = cached();
       if (c) {
-        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null });
+        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason });
         for (const i of done.items) for (const x of i.logged) c.sets.push({ session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
         storeCache(c);
       }
@@ -223,6 +242,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
         </div>
       )}
+      {a.recoveryMode === 'stop_short' && <div class="banner warn">Recovery: targets are 2 reps under normal today. Weights stay the same.</div>}
+      {a.recoveryMode === 'reduced' && a.readiness !== 'reduced' && <div class="banner warn">Recovery: {s.training.reducedSessionSets} sets per exercise today.</div>}
       {a.readiness === 'reduced' && <div class="banner warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</div>}
       {a.readiness === 'all_sets_2_short' && <div class="banner warn">Stop every set 2 reps short today.</div>}
       {a.readiness === 'full' && <div class="banner ok">Readiness check passed. Full session.</div>}

@@ -18,6 +18,7 @@ export interface RecoveryRules {
   reduceRestingHrAboveMean: number;
   reduceClearRestingHrWithin: number;
   restAfterReduceMornings: number;
+  stopShortBelowScore?: number;
 }
 /** Extra context: trip dates (away) and party days (alcohol the night before). */
 export interface RecoveryContext { trips: { start_date: string; end_date: string }[]; partyDates: string[] }
@@ -169,3 +170,23 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
 export const VERDICT_LABEL: Record<Verdict, string> = {
   train: 'Train', train_excluded: 'Train (not counted for stalls)', reduce: 'Reduce', rest: 'Rest', unknown: 'No data yet',
 };
+
+/** How the morning changes today's session (decided 14 Dec: fewer sets or stop short, weights unchanged). */
+export type SessionMode = 'normal' | 'stop_short' | 'reduced';
+export interface SessionAdjust { mode: SessionMode; rest: boolean; reason: string | null; exclude: string | null }
+
+export function sessionAdjust(v: DayVerdict, sleepH: number | null, r: RecoveryRules): SessionAdjust {
+  const low = r.stopShortBelowScore ?? 40;
+  if (v.verdict === 'rest') return { mode: 'reduced', rest: true, reason: 'Recovery says rest today. If you train anyway, keep it short.', exclude: 'Recovery: rest day' };
+  if (v.verdict === 'reduce') return { mode: 'reduced', rest: false, reason: 'HRV is down and resting HR is up, so fewer sets today.', exclude: 'Recovery: reduce' };
+  const short = sleepH !== null && sleepH < r.shortSleepH;
+  if (short || (v.score !== null && v.score < low)) {
+    const why = short ? `You slept ${Math.floor(sleepH!)}h${String(Math.round((sleepH! % 1) * 60)).padStart(2, '0')}` : `Recovery score is ${v.score}`;
+    return { mode: 'stop_short', rest: false, reason: `${why}, so every set stops 2 reps short. Weights stay the same.`, exclude: short ? 'Recovery: 2 short (short sleep)' : 'Recovery: 2 short (low score)' };
+  }
+  if (v.verdict === 'train_excluded') return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: cold' };
+  return { mode: 'normal', rest: false, reason: null, exclude: null };
+}
+
+/** Sessions that stopped 2 short on purpose are not a base for next time's reps. */
+export const STOP_SHORT_PREFIX = 'Recovery: 2 short';

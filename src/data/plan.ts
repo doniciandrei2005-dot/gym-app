@@ -1,6 +1,7 @@
 import type { Settings } from '../config/defaults';
 import { addDays, localDate, uuid } from '../lib/dates';
 import { recommend } from '../rules/recommend';
+import { STOP_SHORT_PREFIX } from '../rules/recovery';
 import { absToday, daysInARow, nextDayType } from '../rules/rotation';
 import { bodyweightToday, historyFor, type TrainingData } from './training';
 import type { ActiveSession, SessionItem } from './session';
@@ -18,7 +19,9 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
   bw: number | null, position: number, isAbs = false): SessionItem {
   const ex = d.exercises.find((e) => e.id === exerciseId)!;
   const r = recommend({
-    exercise: ex, history: historyFor(d, exerciseId), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
+    exercise: ex,
+    // A session that stopped 2 short on purpose (recovery) is skipped as the base for reps.
+    history: historyFor({ ...d, sessions: d.sessions.filter((x) => !x.exclude_reason?.startsWith(STOP_SHORT_PREFIX)) }, exerciseId), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
     startWeight: slot?.start_weight ?? null, maxRepsForProjection: s.training.maxRepsForProjection,
     windowStart: addDays(localDate(), -s.training.e1rmWindowDays),
   });
@@ -37,7 +40,9 @@ export function absPlan(d: TrainingData, s: Settings, dayType: string): { sugges
   return { suggested, next };
 }
 
-export function buildSession(d: TrainingData, s: Settings, dayType: string, absOn?: boolean): ActiveSession {
+/** adjust: how recovery changes the session (fewer sets or stop 2 short; weights never change). */
+export function buildSession(d: TrainingData, s: Settings, dayType: string, absOn?: boolean,
+  adjust?: { mode: 'normal' | 'stop_short' | 'reduced'; exclude: string | null }): ActiveSession {
   const bw = bodyweightToday(d);
   const main = d.slots.filter((x) => x.day_type === dayType && !x.backup_for).sort((a, b) => a.position - b.position);
   const items = main.map((slot, i) => planItem(d, s, dayType, slot.exercise_id, slot, bw, i));
@@ -50,6 +55,11 @@ export function buildSession(d: TrainingData, s: Settings, dayType: string, absO
   }
   return {
     id: uuid(), date: localDate(), dayType, startedAt: new Date().toISOString(), programVersionId: d.programVersionId,
-    bodyweight: bw, readiness: null, goHome: false, stopped: false, stopReason: null, excludedReason: null, restEndsAt: null, items,
+    bodyweight: bw, readiness: null, goHome: false, stopped: false, stopReason: null,
+    excludedReason: adjust?.exclude ?? null,
+    recoveryMode: adjust?.mode ?? 'normal', restEndsAt: null,
+    items: adjust?.mode === 'reduced' ? items.map((it) => ({ ...it, plan: it.plan.slice(0, s.training.reducedSessionSets) }))
+      : adjust?.mode === 'stop_short' ? items.map((it) => ({ ...it, plan: it.plan.map((p) => ({ ...p, reps: Math.max(1, p.reps - 2), min: false })) }))
+      : items,
   };
 }
