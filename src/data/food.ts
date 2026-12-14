@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
-import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target, type RecipeItem, type Batch } from '../rules/nutrition';
+import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target, type RecipeItem, type Batch, partyFromEntries } from '../rules/nutrition';
+import { uuid } from '../lib/dates';
 import { save } from './outbox';
 import { dayId } from './body';
 
@@ -17,7 +18,10 @@ export interface FoodData {
   recipeItems: RecipeItem[];
   /** Cooked pots from the last 60 days (finished ones included, for history). */
   batches: Batch[];
+  /** Party days from the last 60 days; logged alcohol keeps them filled in. */
+  parties: Party[];
 }
+export interface Party { id: string; date: string; alcohol_g: number | null; est_kcal: number | null; note?: string | null }
 
 const KEY = 'gym:food-cache';
 const DAYS = 60;
@@ -28,7 +32,7 @@ export function cachedFood(): FoodData | null {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     // A copy from an older version with a different shape is ignored (it reloads from the database).
-    return d && [d.foods, d.entries, d.days, d.targets].every(Array.isArray) ? { recipeItems: [], batches: [], ...d } : null;
+    return d && [d.foods, d.entries, d.days, d.targets].every(Array.isArray) ? { recipeItems: [], batches: [], parties: [], ...d } : null;
   } catch { return null; }
 }
 function store(d: FoodData) { localStorage.setItem(KEY, JSON.stringify(d)); }
@@ -40,15 +44,16 @@ export async function loadFood(): Promise<FoodData> {
   const sb = supabase!;
   const since = addDays(localDate(), -DAYS);
   const { data: u } = await sb.auth.getUser();
-  const [f, e, d, t, ri, rb] = await Promise.all([
+  const [f, e, d, t, ri, rb, pd] = await Promise.all([
     sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').limit(5000),
     sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').limit(5000),
     sb.from('nutrition_days').select('id,date,status,kcal,protein,carbs,fat,carbs_are_total,vague,creatine,source').is('deleted_at', null).gte('date', since).order('date').limit(1000),
     sb.from('nutrition_targets').select('id,start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,fat_low,fat_high,reason').is('deleted_at', null).order('start_date').limit(500),
     sb.from('recipe_items').select('id,recipe_id,food_id,grams,position').is('deleted_at', null).order('position').limit(5000),
     sb.from('recipe_batches').select('id,recipe_id,cooked_on,cooked_weight_g,per100,finished_at').is('deleted_at', null).gte('cooked_on', since).order('cooked_on').limit(1000),
+    sb.from('party_days').select('id,date,alcohol_g,est_kcal,note').is('deleted_at', null).gte('date', since).order('date').limit(1000),
   ]);
-  for (const x of [f, e, d, t, ri, rb]) if (x.error) throw new Error(x.error.message);
+  for (const x of [f, e, d, t, ri, rb, pd]) if (x.error) throw new Error(x.error.message);
   const out: FoodData = {
     loadedAt: Date.now(),
     userId: u.user?.id ?? '',
@@ -58,6 +63,7 @@ export async function loadFood(): Promise<FoodData> {
     targets: (t.data ?? []) as Target[],
     recipeItems: (ri.data ?? []).map((x) => ({ ...x, grams: Number(x.grams) })) as RecipeItem[],
     batches: (rb.data ?? []).map((x) => ({ ...x, cooked_weight_g: Number(x.cooked_weight_g) })) as Batch[],
+    parties: (pd.data ?? []).map((x) => ({ ...x, alcohol_g: num(x.alcohol_g), est_kcal: num(x.est_kcal) })) as Party[],
   };
   // Keep rows written on this phone that the database hasn't got yet (offline).
   const old = cachedFood();
@@ -69,6 +75,7 @@ export async function loadFood(): Promise<FoodData> {
     out.days = keep(out.days, old.days, pend);
     out.recipeItems = keep(out.recipeItems, old.recipeItems ?? [], pend);
     out.batches = keep(out.batches, old.batches ?? [], pend);
+    out.parties = keep(out.parties, old.parties ?? [], pend);
   }
   store(out);
   return out;
@@ -115,12 +122,40 @@ export function ensureOwnCopy(d: FoodData, f: Food): [FoodData, Food] {
 
 export function saveEntry(d: FoodData, e: Entry): FoodData {
   save('food_entries', { ...e });
-  return { ...d, entries: [...d.entries.filter((x) => x.id !== e.id), e] };
+  const old = d.entries.find((x) => x.id === e.id);
+  let out = { ...d, entries: [...d.entries.filter((x) => x.id !== e.id), e] };
+  if (old && old.date !== e.date) out = syncParty(out, old.date);
+  return syncParty(out, e.date);
 }
 
 export function deleteEntry(d: FoodData, id: string): FoodData {
-  save('food_entries', { ...d.entries.find((x) => x.id === id)!, deleted_at: new Date().toISOString() });
-  return { ...d, entries: d.entries.filter((x) => x.id !== id) };
+  const e = d.entries.find((x) => x.id === id)!;
+  save('food_entries', { ...e, deleted_at: new Date().toISOString() });
+  return syncParty({ ...d, entries: d.entries.filter((x) => x.id !== id) }, e.date);
+}
+
+/**
+ * Alcohol logged as food makes the day a party day: the party row (made here if missing) gets the
+ * logged alcohol and the day's calories. A party day you marked yourself gets its calories once you
+ * log food that day. Party rows are never removed here.
+ */
+export function syncParty(d: FoodData, date: string): FoodData {
+  const es = d.entries.filter((x) => x.date === date);
+  const p = partyFromEntries(es);
+  const old = d.parties.find((x) => x.date === date);
+  if (!old && p.alcohol_g <= 0) return d;
+  if (old && !es.length) return d;
+  const row: Party = { ...(old ?? { id: uuid(), date, note: null }), alcohol_g: p.alcohol_g > 0 ? p.alcohol_g : old?.alcohol_g ?? null, est_kcal: p.kcal };
+  if (old && old.alcohol_g === row.alcohol_g && old.est_kcal === row.est_kcal) return d;
+  save('party_days', { id: row.id, date: row.date, alcohol_g: row.alcohol_g, est_kcal: row.est_kcal });
+  return { ...d, parties: [...d.parties.filter((x) => x.id !== row.id), row] };
+}
+
+/** Copies entries (a meal or a whole day) onto a date. */
+export function copyInto(d: FoodData, copies: Entry[]): FoodData {
+  let out = d;
+  for (const e of copies) { save('food_entries', { ...e }); out = { ...out, entries: [...out.entries, e] }; }
+  return copies.length ? syncParty(out, copies[0].date) : out;
 }
 
 /** Writes the day row (one per date, same id as the database would give it). */

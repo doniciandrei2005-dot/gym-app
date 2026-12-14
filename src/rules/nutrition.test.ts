@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, onTarget, weekAverage, creatineStreak, recentFoods, searchFoods,
-  kcalFromMacros, recipePer100, batchLeft, rawWeight, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
+  kcalFromMacros, recipePer100, batchLeft, rawWeight, copyEntries, copySources, whatFits, partyFromEntries, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
 } from './nutrition';
 
 const N = DEFAULTS.nutrition;
@@ -103,5 +103,25 @@ describe('nutrition rules', () => {
     expect(p.sugar).toBeNull();
     const b = { id: 'b', recipe_id: 'r', cooked_on: '2026-12-13', cooked_weight_g: 2400, per100: p, finished_at: null };
     expect(batchLeft(b, [entry('2026-12-13', 1, 1, { batch_id: 'b', grams: 450 }), entry('2026-12-14', 1, 1, { batch_id: 'x', grams: 300 })])).toBe(1950);
+  });
+  it('copies a meal to another day as new rows', () => {
+    const src = [entry('2026-12-13', 300, 20, { meal: 'breakfast', food_id: 'oats' }), entry('2026-12-13', 200, 40, { meal: 'breakfast', id: 'w' })];
+    let n = 0;
+    const out = copyEntries(src, '2026-12-14', null, '2026-12-14T07:00:00.000Z', () => `new${n++}`);
+    expect(out.map((e) => [e.id, e.date, e.meal, e.kcal])).toEqual([['new0', '2026-12-14', 'breakfast', 300], ['new1', '2026-12-14', 'breakfast', 200]]);
+    expect(out[0].eaten_at! < out[1].eaten_at!).toBe(true);
+    const days = copySources([...src, entry('2026-12-12', 500, 30, { meal: 'lunch' }), entry('2026-12-14', 100, 1, { meal: 'breakfast' })], '2026-12-14', 'breakfast');
+    expect(days.map((x) => [x.date, x.kcal])).toEqual([['2026-12-13', 500]]);
+  });
+  it('suggests what fits: last amount, under the calories left, protein-dense first while short', () => {
+    const f = (id: string, kcal: number, protein: number): Food => ({ id, kind: 'food', name: id, brand: null, barcode: null, source: 'own', servings: [], favourite: false, ...per100, kcal, protein });
+    const foods = [f('skyr', 60, 11), f('nuts', 600, 20), f('rice', 130, 2.7)];
+    const es = [entry('2026-12-13', 0, 0, { food_id: 'skyr', grams: 300 }), entry('2026-12-12', 0, 0, { food_id: 'nuts', grams: 50 }), entry('2026-12-11', 0, 0, { food_id: 'rice', grams: 500 })];
+    expect(whatFits(foods, es, 400, 30).map((x) => [x.food.id, x.kcal])).toEqual([['skyr', 180], ['nuts', 300]]);
+    expect(whatFits(foods, es, 700, 0).map((x) => x.food.id)).toEqual(['rice', 'nuts', 'skyr']);
+    expect(whatFits(foods, es, -10, 30)).toEqual([]);
+  });
+  it('sums alcohol and calories for a party day', () => {
+    expect(partyFromEntries([entry('d', 450, 2, { alcohol_g: 20.5 }), entry('d', 800, 40)])).toEqual({ alcohol_g: 20.5, kcal: 1250 });
   });
 });
