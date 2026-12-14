@@ -16,6 +16,7 @@ import { useFood, saveDay } from '../data/food';
 import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
 import { useBodyLog } from '../data/bodylog';
 import { currentDue } from '../rules/checkin';
+import { suggest4x4, nextWatts } from '../rules/cardio';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -79,6 +80,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
 
       <CheckIn d={d} row={row} update={update} />
       <CheckinDue s={s} />
+      <CardioCard s={s} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
       <FoodCard s={s} />
 
       {next && (
@@ -191,6 +193,27 @@ function CheckinDue({ s }: { s: Settings }) {
         <div class="muted small">Tape and photos</div>
         <div class="next-day">{text}</div>
         <div class="muted small">Morning, fasted, after the toilet{due.state === 'late' ? `. Counts as skipped after ${s.body.checkin.skipAfterDaysLate} days` : ''}</div>
+      </div>
+      <button class="primary pill">Open</button>
+    </section>
+  );
+}
+
+/** The weekly 4x4, shown only on a good day for it (see rules/cardio suggest4x4). */
+function CardioCard({ s, verdict, lifted, nextDay }: { s: Settings; verdict: string; lifted: boolean; nextDay: string | null }) {
+  const [log] = useBodyLog();
+  if (!log?.ready) return null;
+  const today = localDate();
+  const fb = s.cardio.fourByFour;
+  const sug = suggest4x4({ today, verdict, liftedToday: lifted, nextDay, cardio: log.cardio, fb });
+  const w = nextWatts(log.cardio, fb).watts;
+  if (!sug.show || w === null) return null;
+  return (
+    <section class="card next" onClick={() => go('cardio')}>
+      <div>
+        <div class="muted small">Cardio</div>
+        <div class="next-day">4x4 at {w} W</div>
+        <div class="muted small">{sug.text}</div>
       </div>
       <button class="primary pill">Open</button>
     </section>

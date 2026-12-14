@@ -6,7 +6,7 @@ import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type
 import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
 import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
-import { usePending, softDelete } from '../data/outbox';
+import { usePending, softDelete, save } from '../data/outbox';
 import { e1rm } from '../rules/brzycki';
 import { adjustAfterSet, effectiveLoad } from '../rules/recommend';
 import { warmups } from '../rules/warmup';
@@ -20,6 +20,8 @@ import { verdictFor, sessionAdjust } from '../rules/recovery';
 import { localDate } from '../lib/dates';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
+import { useBodyLog, type Cardio as CardioRow } from '../data/bodylog';
+import { sprintDue, sprintReps } from '../rules/cardio';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -466,7 +468,73 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
           {prev && <p class="tiny sets-line">Last time: {prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>}
         </section>
       ))}
+      <SprintFinisher a={s} />
       <button class="primary big" onClick={onClose}>Done</button>
     </>
+  );
+}
+
+/** After push or pull: the sprint finisher, with a sprint/rest timer, Done or Skip. Blocked on rest and go-lighter days. */
+function SprintFinisher({ a }: { a: ActiveSession }) {
+  const st = useSettings();
+  const [b] = useBody();
+  const [log, , update] = useBodyLog();
+  const [state, setState] = useState<'idle' | 'saved' | 'skipped'>('idle');
+  const [timer, setTimer] = useState<{ rep: number; phase: 'go' | 'rest'; left: number } | null>(null);
+  const today = localDate();
+  const sp = st?.cardio.sprint;
+  const reps = sp && log ? sprintReps(log.cardio, today, sp) : 0;
+  const [done, setDone] = useState<number | null>(null);
+  useEffect(() => {
+    if (!timer || !sp) return;
+    const id = setTimeout(() => {
+      if (timer.left > 1) return setTimer({ ...timer, left: timer.left - 1 });
+      beep();
+      if (timer.phase === 'go' && timer.rep < reps) setTimer({ rep: timer.rep, phase: 'rest', left: sp.restSeconds });
+      else if (timer.phase === 'rest') setTimer({ rep: timer.rep + 1, phase: 'go', left: sp.seconds });
+      else { setTimer(null); setDone(reps); }
+    }, 1000);
+    return () => clearTimeout(id);
+  }, [timer]);
+  if (!st || !sp || !b || !log?.ready || a.stopped) return null;
+  const verdict = verdictFor(b.recovery, today, { trips: b.trips, partyDates: b.partyDates }, st.recovery).verdict;
+  if (state === 'idle' && !sprintDue({ dayType: a.dayType, verdict, today, cardio: log.cardio, sp })) return null;
+  if (state !== 'idle') return <section class="card"><p class="muted" style="margin:0">{state === 'saved' ? 'Sprint finisher saved.' : 'Sprint finisher skipped.'}</p></section>;
+  const n = done ?? reps;
+  function saveIt() {
+    const row = { id: uuid(), date: today, kind: 'sprint', minutes: Math.round(((n * sp!.seconds + Math.max(0, n - 1) * sp!.restSeconds) / 60) * 10) / 10,
+      hard_watts: null, easy_watts: null, intervals: [...Array(n).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: null, arm_help: false })),
+      hr_avg: null, hr_peak: null, started_at: null, session_id: a.id, source: 'app', note: null };
+    save('cardio_sessions', row);
+    update({ ...log!, cardio: [...log!.cardio, row as CardioRow] });
+    setState('saved');
+  }
+  return (
+    <section class="card">
+      <h2 class="card-title">Sprint finisher</h2>
+      <p class="plan-line" style="margin-top:0">{reps} × {sp.seconds} s all out on the bike, {sp.restSeconds / 60} min easy between.</p>
+      {timer ? (
+        <div class="sprint-timer">
+          <div class="muted small">{timer.phase === 'go' ? `Sprint ${timer.rep} of ${reps}` : `Easy, then sprint ${timer.rep + 1}`}</div>
+          <div class={'big-stat' + (timer.phase === 'go' ? ' go' : '')}>{timer.left}<small> s</small></div>
+          <button class="secondary" onClick={() => { setTimer(null); setDone(timer.phase === 'go' ? timer.rep - 1 : timer.rep); }}>Stop</button>
+        </div>
+      ) : (
+        <>
+          <div class="row-gap">
+            <button class="secondary" onClick={() => { unlockAudio(); setTimer({ rep: 1, phase: 'go', left: sp.seconds }); }}>Start timer</button>
+          </div>
+          <div class="sore" style="margin:0.6rem 0">
+            <span>Sprints done</span>
+            <input type="range" min={0} max={sp.maxReps} step={1} value={n} onInput={(e) => setDone(Number((e.target as HTMLInputElement).value))} aria-label="Sprints done" />
+            <strong>{n}</strong>
+          </div>
+          <div class="row-gap">
+            <button class="primary" disabled={!n} onClick={saveIt}>Done</button>
+            <button class="secondary" onClick={() => setState('skipped')}>Skip</button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
