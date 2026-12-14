@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.25.0 (2026-12-14)
+- Stats › Strength: the muscle figure is now Andrei's anatomy chart picture, front and back, with every muscle tappable on its own, left and right (each one has an id and data-muscle, such as biceps-brachii-left). Selected muscles are coloured by their group's strength change: green stronger, orange about the same, red weaker, deeper for a bigger change. All muscles with data start selected; tap one to clear or select it, or use All and None. The readout names the last muscle tapped. The chart sits on a white panel in dark mode too.
+
 ## 0.24.0 (2026-12-14)
 Phase 4 (polish), update 4: feel and accessibility.
 - While a screen loads you see grey placeholder cards instead of "Loading…".

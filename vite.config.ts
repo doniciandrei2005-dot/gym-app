@@ -26,7 +26,7 @@ export default defineConfig({
       workbox: {
         // usda-foods.json (~260 KB compressed) and the barcode reader's .wasm (~1 MB) are precached, so search
         // and scanning (of foods already saved) work offline.
-        globPatterns: ['**/*.{js,css,html,png,svg,json,wasm}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,webp,json,wasm}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
         // Never cache API calls: data always comes live from Supabase (offline queue comes in step 4).
