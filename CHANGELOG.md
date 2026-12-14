@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (2026-12-14)
+- A night under 5 h of sleep makes the verdict Rest (decided 14 Dec; setting `recovery.restSleepBelowH`, null turns it off). 5 to 7 h stays train, 2 reps short, not counted.
+- Rule replay against the past 7 weeks done (report kept with the personal data, not in the repo): score tracks the old recovery % (r = 0.92), no stalls, weight averages match.
+
 ## 0.8.0 (2026-12-14)
 Stats screen (step 7).
 - Copy my week: the last 7 days as plain text (sessions with every set, weight, each morning's recovery, flags) for a chat.
