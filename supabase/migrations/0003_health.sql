@@ -195,7 +195,14 @@ begin
     'new_samples', n,
     'days', coalesce(array_length(days, 1), 0),
     'morning', rd.date,
-    'message', coalesce(nullif(msg, ''), 'Synced, no new data'));
+    'message', coalesce(nullif(msg, ''), 'Synced, no new data'),
+    -- What arrived, to check the Shortcut: per key its JSON type, line count and first line.
+    'received', (select jsonb_object_agg(k, jsonb_build_object(
+        'type', jsonb_typeof(p_data -> k),
+        'lines', (select count(*) from regexp_split_to_table(coalesce(p_data ->> k, ''), E'\r?\n') l where trim(l) <> ''),
+        'first', left(split_part(coalesce(p_data ->> k, ''), E'\n', 1), 120)))
+      from unnest(array['hrv','rhr','weight','sleep','steps']) k),
+    'data_type', jsonb_typeof(p_data));
 end $$;
 
 -- Only the entry point is callable from outside, by anyone holding a valid token.
