@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.25.0 (2026-12-14)
-- Stats › Strength: a new, more detailed muscle figure, front and back. Each muscle has its own shape with fibre lines (pecs, delts, biceps and triceps heads, abs, obliques and serratus, the three quads, traps and the muscles over the shoulder blade, lats, glutes, hamstrings, calves). Colour deepens with the size of the change (full colour from 40%), and muscles grow or shrink by up to 12% so they stay in place. Tap a muscle to see its name and change under the figure. Works in dark mode.
+- Stats › Strength: the muscle figure is now an anatomy chart, front and back. The whole body is drawn as muscles in line art on a light body colour (pecs, delts, biceps, triceps, forearms, abs, obliques and serratus, the quads and sartorius, adductors, traps and the muscles over the shoulder blade, lats, lower back, glutes, hamstrings, calves). Each muscle is tinted by its strength change, deeper for a bigger change (full colour from 40%). Muscles no longer change size. Tap a muscle to see its name and change under the figure. Works in dark mode.
 
 ## 0.24.0 (2026-12-14)
 Phase 4 (polish), update 4: feel and accessibility.

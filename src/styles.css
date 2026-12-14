@@ -404,17 +404,17 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .key.up { background: var(--up); } .key.down { background: var(--down); }
 .key.dot { background: var(--muted); } .key.hollow { border: 1.5px solid var(--muted); }
 .key.line { width: 14px; height: 2px; border-radius: 1px; background: var(--accent); vertical-align: 3px; }
-.figure { display: block; width: 100%; max-width: 340px; margin: 0 auto; }
-.figure { --fig-base: #dde6f3; --fig-line: #5d7fb3; }
-@media (prefers-color-scheme: dark) { .figure { --fig-base: #26303f; --fig-line: #7d95c0; } }
-.figure .outline-stroke { fill: none; stroke: var(--fig-line); stroke-width: 2.6; stroke-linejoin: round; }
+.figure { display: block; width: 100%; max-width: 380px; margin: 0 auto; }
+.figure { --fig-base: #d6e2f3; --fig-line: #4f74ad; --fig-up: var(--up); --fig-down: var(--down); }
+@media (prefers-color-scheme: dark) { .figure { --fig-base: #243042; --fig-line: #7f9ccc; } }
+.figure .outline-stroke { fill: none; stroke: var(--fig-line); stroke-width: 2.4; stroke-linejoin: round; }
 .figure .outline-fill { fill: var(--fig-base); stroke: none; }
-.figure .detail { fill: none; stroke: var(--fig-line); stroke-width: 0.9; stroke-linecap: round; opacity: 0.7; }
-.figure .mg { transform-box: fill-box; transform-origin: center; transition: transform 0.3s ease; cursor: pointer; }
-.figure .m { fill: var(--fig-base); stroke: var(--fig-line); stroke-width: 1; stroke-linejoin: round; transition: fill 0.3s ease; }
-.figure .fibre { fill: none; stroke: var(--fig-line); stroke-width: 0.7; stroke-linecap: round; opacity: 0.55; pointer-events: none; }
-.figure .m.flat { fill: color-mix(in srgb, var(--muted) 35%, var(--fig-base)); }
-.figure .mg.sel .m { stroke-width: 2.2; }
+.figure .detail { fill: none; stroke: var(--fig-line); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.figure .mg { cursor: pointer; }
+.figure .m { fill: var(--fig-base); stroke: var(--fig-line); stroke-width: 1.2; stroke-linejoin: round; transition: fill 0.3s ease; }
+.figure .fibre { fill: none; stroke: var(--fig-line); stroke-width: 0.8; stroke-linecap: round; opacity: 0.6; pointer-events: none; }
+.figure .m.flat { fill: color-mix(in srgb, var(--muted) 30%, var(--fig-base)); }
+.figure .mg.sel .m { stroke-width: 2.4; }
 .figure-readout { text-align: center; font-size: 0.875rem; min-height: 1.4em; margin: 0.2rem 0 0.4rem; }
 .figure .axis { fill: var(--muted); font-size: 10px; }
 .slider-row { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; }

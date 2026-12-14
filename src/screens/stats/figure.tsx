@@ -1,69 +1,103 @@
-// Original front and back anatomy figure: each muscle is drawn at its place, grows or shrinks with its strength
-// change, and is coloured by it (stronger / weaker, deeper colour = bigger change). Tap a muscle for its number.
-// Shapes are drawn for one half (x 0-100, body centre at x 100) and mirrored for the other half.
+// Original anatomy-chart figure, front and back: the whole body is divided into muscles drawn as line art on a
+// light body colour, like a textbook chart. Muscles with a strength change are tinted (deeper = bigger change).
+// Tap a muscle for its name and change. Shapes are drawn for one half (x 0-120, body centre at x 120) and mirrored.
 import { useState } from 'preact/hooks';
-import { figureScale } from '../../rules/stats';
 
-/** A muscle: its group key, its outline, and optional inner lines (fibres, heads) that grow with it. */
+/** A muscle: its group key (settings.muscles), its outline, and optional inner lines (fibres, heads). */
 type M = [muscle: string, d: string, lines?: string[]];
 
-/** Body outline, one half: head, neck, arm and hand, torso, leg and foot. */
-const OUTLINE = 'M100 10 C89 10 83 18 83 31 C83 42 87 50 93 55 L92 66 C84 70 74 73 64 75 C51 77 43 87 43 101 C41 119 43 137 47 156 '
-  + 'C43 176 37 200 37 228 C33 236 29 250 31 262 C34 267 41 264 43 257 L45 246 C49 238 50 233 50 228 C54 205 60 182 62 162 '
-  + 'C64 150 66 132 68 118 C68 140 71 164 74 182 C72 194 65 206 63 230 C61 260 63 290 69 322 C69 340 65 362 69 386 '
-  + 'C73 401 77 413 75 424 C75 433 92 435 94 428 C96 418 92 408 92 395 C94 370 96 346 92 325 C96 300 98 272 99 246 L100 242 Z';
+/** Body outline, one half, viewed from the front (the back view uses the same outline). */
+const OUTLINE = [
+  'M120 8 C103 8 95 21 95 38 C95 52 100 64 108 72 L107 86 C96 94 84 98 72 102 C58 106 50 118 50 136',
+  'C48 156 46 178 46 200 C44 214 42 224 40 236 C36 256 32 276 32 292',
+  // hand, palm forward, thumb outward
+  'C27 296 22 302 22 309 C22 314 27 313 29 309 C28 318 28 327 31 334 C34 341 44 343 49 339 C53 335 55 325 55 315 C55 306 55 300 54 294',
+  'C56 280 60 256 62 236 C64 220 66 200 68 176 C68 162 70 150 72 142',
+  // torso
+  'C74 160 76 180 78 200 C80 216 82 228 82 240 C80 252 78 262 76 272 C72 284 70 296 70 310',
+  // leg and foot
+  'C68 340 70 372 74 400 C76 414 78 424 80 436 C76 452 76 470 80 488 C84 506 90 520 94 532',
+  'C94 540 88 548 92 552 C98 556 112 556 114 550 C116 544 112 536 112 530',
+  'C114 512 116 494 114 476 C112 460 112 446 112 436 C114 410 116 380 116 350 C116 330 118 312 120 304 Z',
+].join(' ');
+/** The same half, pushed 3 units past the centre line so the two filled halves overlap without a seam. */
+const OUTLINE_FILL = OUTLINE.replace('M120 8', 'M123 8').replace('120 304 Z', '123 304 L123 8 Z');
+
+const FOREARMS: M[] = [
+  ['forearms', 'M44 222 C40 244 36 266 33 290 L44 293 C46 270 50 246 56 228 C52 222 48 220 44 222 Z', ['M40 250 C42 262 42 276 40 288']],
+  ['forearms', 'M56 228 C50 246 46 270 44 293 L54 294 C56 276 60 252 62 236 C60 230 58 228 56 228 Z'],
+];
 
 const FRONT: M[] = [
-  ['upper_back', 'M90 63 C86 68 78 72 70 75 L94 77 C92 72 91 68 90 63 Z'],
-  ['front_delts', 'M67 77 C58 76 50 81 48 90 C50 97 56 100 63 104 C66 95 68 85 67 77 Z', ['M60 80 C57 88 58 96 61 102', 'M54 82 C52 88 53 94 56 99']],
-  ['side_delts', 'M52 79 C45 84 42 93 44 104 L48 103 C47 96 48 88 55 80 Z'],
-  ['chest', 'M98 82 L71 80 C65 86 64 99 67 110 C75 121 90 123 98 119 Z', ['M70 108 C78 114 88 117 97 116', 'M72 90 C80 92 90 94 97 94', 'M71 99 C80 103 89 106 97 106']],
-  ['biceps', 'M50 106 C46 118 46 136 52 152 C57 151 61 150 64 147 C66 131 65 116 61 106 C57 104 53 104 50 106 Z', ['M56 108 C54 122 55 138 57 150']],
-  ['forearms', 'M50 160 C44 180 40 204 40 227 L48 228 C53 205 59 183 61 163 C57 160 53 159 50 160 Z'],
-  ['abs', 'M71 122 C70 142 72 164 76 184 L84 194 L84 125 C79 125 75 124 71 122 Z', ['M73 136 C77 140 81 141 84 141', 'M74 152 C78 156 81 157 84 157', 'M75 168 C78 172 81 173 84 173']],
-  ['abs', 'M66 106 C65 112 67 118 71 121 L70 112 Z'],
-  ['abs', 'M87 125 L98 125 L98 145 L87 145 Q86 135 87 125 Z'],
-  ['abs', 'M87 148 L98 148 L98 168 L87 168 Q86 158 87 148 Z'],
-  ['abs', 'M87 171 L98 171 L98 192 L88 192 Q86 181 87 171 Z'],
-  ['abs', 'M88 195 L98 195 L98 226 Q92 220 89 210 Z'],
-  ['quads', 'M67 222 C61 250 63 290 72 320 C77 324 84 324 88 320 C92 292 92 258 86 232 C80 228 73 224 67 222 Z', ['M76 230 C78 255 78 290 80 318', 'M88 286 C84 296 82 308 83 320', 'M70 250 C71 275 73 298 76 316']],
-  ['adductors', 'M89 230 C93 250 96 270 97 292 L99 288 L99 238 C96 234 92 232 89 230 Z'],
-  ['calves', 'M70 344 C66 360 67 378 74 393 C77 380 77 360 74 346 C73 343 71 342 70 344 Z'],
-  ['calves', 'M90 338 C95 350 95 370 90 386 C87 372 87 352 90 338 Z'],
+  ['upper_back', 'M107 86 C96 94 84 98 72 102 C82 105 94 105 106 103 C107 97 107 91 107 86 Z'],
+  ['side_delts', 'M72 102 C58 106 50 118 50 136 C50 146 52 154 55 160 C56 146 58 130 64 116 C66 110 69 105 72 102 Z', ['M60 112 C56 124 54 138 54 150']],
+  ['front_delts', 'M72 102 C69 105 66 110 64 116 C58 130 56 146 55 160 L60 163 C64 150 70 136 78 122 C80 114 78 107 72 102 Z', ['M70 112 C66 124 62 138 59 152']],
+  ['chest', 'M118 106 L78 106 C80 113 80 119 78 124 C72 136 68 148 70 160 C80 172 98 178 118 175 Z',
+    ['M76 132 C90 140 104 144 118 144', 'M73 148 C88 156 104 160 118 160', 'M80 118 C92 122 106 124 118 124']],
+  ['triceps', 'M50 140 C46 160 46 184 48 204 C51 207 54 207 56 204 C53 186 54 170 60 160 C56 152 53 146 50 140 Z'],
+  ['biceps', 'M60 162 C54 176 52 196 56 214 C60 218 64 218 66 214 C68 196 70 178 70 158 C66 156 62 157 60 162 Z', ['M62 170 C60 184 60 198 61 210']],
+  ...FOREARMS,
+  ['abs', 'M76 176 C78 200 82 228 80 250 C84 262 92 272 101 281 L101 206 C94 192 86 182 76 176 Z',
+    ['M80 214 C86 220 92 224 100 226', 'M81 236 C87 242 93 246 100 248']],
+  ['abs', 'M75 178 L86 183 L78 189 Z'], ['abs', 'M77 191 L88 196 L80 202 Z'], ['abs', 'M78 204 L89 209 L81 214 Z'],
+  ['abs', 'M101 180 C108 178 114 178 118 179 L118 204 L102 205 C100 196 100 188 101 180 Z'],
+  ['abs', 'M102 208 L118 207 L118 233 L102 234 C101 225 101 216 102 208 Z'],
+  ['abs', 'M102 237 L118 236 L118 262 L103 264 C102 255 102 246 102 237 Z'],
+  ['abs', 'M103 267 L118 266 L118 304 C112 296 106 284 103 267 Z'],
+  ['quads', 'M76 274 C70 296 68 330 70 360 C72 384 76 410 82 426 C86 410 86 380 84 350 C82 322 80 296 76 274 Z', ['M74 320 C76 350 78 380 81 410']],
+  ['quads', 'M84 288 C80 304 82 330 84 352 C86 380 88 404 92 422 C97 404 100 380 100 352 C100 324 94 302 84 288 Z', ['M92 300 C92 340 93 380 93 414']],
+  ['quads', 'M101 372 C98 392 95 410 92 424 C98 430 106 430 110 422 C112 406 110 390 104 376 Z'],
+  ['quads', 'M78 272 C92 300 104 350 109 400 L113 401 C108 350 96 298 84 274 Z'],
+  ['adductors', 'M100 296 C106 318 110 340 113 362 L116 352 C116 332 118 314 120 304 C113 302 106 299 100 296 Z', ['M108 308 C112 324 114 338 115 350']],
+  ['calves', 'M80 446 C75 462 75 482 81 502 C84 488 85 466 81 446 Z'],
+  ['calves', 'M110 446 C116 462 116 484 112 502 C108 488 106 466 110 446 Z'],
 ];
 
 const BACK: M[] = [
-  ['upper_back', 'M100 58 C96 66 88 70 70 76 C80 82 88 92 92 104 C95 114 98 124 100 132 Z', ['M100 76 C92 78 84 80 76 79', 'M99 100 C95 94 90 88 84 84']],
-  ['upper_back', 'M72 86 C67 96 70 106 78 111 C84 107 88 100 87 92 C83 87 77 85 72 86 Z', ['M74 96 C78 100 82 102 86 100']],
-  ['rear_delts', 'M67 77 C57 76 49 83 46 96 C53 99 60 100 66 98 C70 92 70 84 67 77 Z', ['M60 80 C56 86 55 92 56 98', 'M53 84 C51 89 51 93 52 97']],
-  ['triceps', 'M48 104 C45 118 46 137 51 153 C56 152 60 151 63 148 C65 133 63 116 60 104 C56 102 51 102 48 104 Z', ['M54 106 C52 118 53 130 56 138 C58 142 61 142 63 140', 'M50 124 C51 134 53 142 56 146']],
-  ['forearms', 'M50 160 C44 180 40 204 40 227 L48 228 C53 205 59 183 61 163 C57 160 53 159 50 160 Z'],
-  ['lats', 'M70 104 C69 124 73 152 83 178 L97 188 L97 142 C91 128 82 112 70 104 Z', ['M74 120 C80 134 87 148 94 160', 'M76 140 C81 154 87 166 94 176']],
-  ['lower_back', 'M91 150 L99 146 L99 206 L88 206 C86 190 87 168 91 150 Z'],
-  ['glutes', 'M68 212 C63 228 69 248 86 251 C95 252 99 246 99 238 L99 214 C90 208 78 206 68 212 Z', ['M72 224 C80 232 88 236 96 236']],
-  ['hamstrings', 'M69 256 C65 280 68 304 74 324 L90 324 C94 300 96 276 94 257 C86 254 76 254 69 256 Z', ['M82 258 C81 280 81 302 82 322']],
-  ['calves', 'M72 340 C64 355 65 379 75 392 C81 393 88 386 90 373 C92 359 89 346 85 338 C81 335 76 336 72 340 Z', ['M80 340 C79 356 80 372 82 390']],
+  ['upper_back', 'M120 76 L120 222 C112 198 104 172 96 152 C90 138 84 126 78 114 L72 102 C84 98 96 94 107 86 C112 82 116 79 120 76 Z',
+    ['M120 104 C106 106 92 108 80 110', 'M118 150 C110 140 102 130 92 122']],
+  ['rear_delts', 'M72 102 C58 106 50 118 50 136 C52 148 56 156 60 162 C64 148 68 132 76 120 C78 112 76 106 72 102 Z', ['M66 110 C60 122 57 136 56 150', 'M58 112 C54 122 52 134 52 146']],
+  ['upper_back', 'M78 122 C72 136 72 150 79 160 C89 163 97 159 100 151 C96 140 90 130 82 122 Z', ['M80 136 C86 144 92 150 98 152']],
+  ['upper_back', 'M74 160 C72 167 74 173 80 177 C86 174 91 169 93 162 C86 164 80 163 74 160 Z'],
+  ['lats', 'M74 172 C76 200 80 230 84 256 C94 252 106 241 118 233 L118 226 C108 212 100 197 96 184 C89 177 82 173 74 172 Z',
+    ['M80 190 C88 206 98 220 112 230', 'M82 214 C90 228 98 238 106 242']],
+  ['lower_back', 'M106 220 C104 240 104 260 106 282 L118 284 L118 224 C114 221 110 220 106 220 Z', ['M112 228 L112 280']],
+  ['abs', 'M82 238 C81 250 79 262 76 272 C88 274 98 276 105 277 C104 263 104 250 105 238 C97 240 89 240 82 238 Z'],
+  ['triceps', 'M60 156 C50 170 46 190 48 210 C54 216 62 216 68 210 C70 192 70 174 68 156 C66 152 62 152 60 156 Z',
+    ['M64 160 C60 176 58 190 60 200 C62 204 66 204 68 200', 'M54 172 C52 186 52 198 54 208']],
+  ...FOREARMS,
+  ['glutes', 'M76 272 C72 282 70 292 72 300 C80 296 92 290 104 283 C96 278 86 274 76 272 Z'],
+  ['glutes', 'M72 300 C70 318 76 336 92 340 C104 342 116 338 120 332 L120 285 C110 283 100 286 92 292 C84 296 78 298 72 300 Z', ['M80 312 C92 320 106 322 118 318']],
+  ['hamstrings', 'M72 340 C70 370 74 400 82 428 C86 410 88 380 90 350 C84 346 78 343 72 340 Z'],
+  ['hamstrings', 'M90 350 C88 380 88 410 92 432 C100 430 108 428 112 422 C114 400 116 370 116 340 C108 345 98 350 90 350 Z', ['M102 352 C101 380 101 404 102 428']],
+  ['calves', 'M80 442 C74 458 74 480 82 500 C88 498 94 492 98 484 C98 468 95 454 89 443 Z'],
+  ['calves', 'M98 446 C104 443 110 446 112 452 C116 468 116 488 110 504 C104 500 100 494 98 484 C98 470 98 457 98 446 Z'],
 ];
 
-/** Lines for detail only (collarbone, kneecap, elbow, spine), not muscles. */
-const FRONT_LINES = ['M83 28 C79 28 79 38 83 40', 'M75 188 C81 204 89 218 98 228', 'M66 214 C68 220 70 226 70 232', 'M93 71 C84 72 76 74 67 77', 'M91 52 C93 58 95 64 97 72', 'M82 350 C84 370 85 388 86 402', 'M56 168 C51 186 47 206 45 226', 'M80 326 C74 330 74 342 80 346 C86 342 86 330 80 326 Z', 'M100 64 L100 82'];
-const BACK_LINES = ['M83 28 C79 28 79 38 83 40', 'M100 132 L100 212', 'M56 168 C51 186 47 206 45 226', 'M88 384 C86 394 86 404 87 414', 'M74 333 C79 336 86 336 90 333', 'M55 156 C57 158 59 158 61 156'];
+/** Lines for detail only (face side, collarbone, hand, knee, shin, ankle), not muscles. */
+const FRONT_LINES = [
+  'M96 34 C90 32 89 46 96 50', 'M118 104 C104 104 90 104 78 106', 'M80 252 C92 270 104 288 116 300',
+  'M98 428 C90 430 88 446 98 450 C106 446 106 430 98 428 Z', 'M94 452 C97 476 100 502 103 528',
+  'M37 328 L38 337', 'M43 330 L44 339', 'M49 328 L49 336',
+];
+const BACK_LINES = [
+  'M96 34 C90 32 89 46 96 50', 'M84 434 C94 438 104 438 112 434', 'M98 500 C100 512 101 522 101 530',
+  'M37 328 L38 337', 'M43 330 L44 339', 'M49 328 L49 336', 'M120 222 L120 300',
+];
 
-const mirror = 'translate(200 0) scale(-1 1)';
+const mirror = 'translate(240 0) scale(-1 1)';
 
 export function MuscleFigure({ change, labels }: { change: Record<string, number | null>; labels: Record<string, string> }) {
   const [sel, setSel] = useState<string | null>(null);
   const shape = ([m, d, lines]: M) => {
     const pct = change[m];
     const has = pct !== null && pct !== undefined;
-    // Visual growth stays within ±12% so muscles keep their place; the number is in the list below.
-    const k = has ? 1 + (figureScale(pct) - 1) * 0.5 : 1;
     const dir = !has ? 'none' : pct > 0.005 ? 'up' : pct < -0.005 ? 'down' : 'flat';
-    // Deeper colour for a bigger change: 30% of the colour near 0, full colour from a 40% change.
-    const mix = has ? Math.round(30 + Math.min(70, Math.abs(pct) * 175)) : 0;
-    const fill = dir === 'up' || dir === 'down' ? `color-mix(in srgb, var(--${dir}) ${mix}%, var(--fig-base))` : undefined;
+    // Deeper colour for a bigger change: 25% of the colour near 0, full colour from a 40% change.
+    const mix = has ? Math.round(25 + Math.min(75, Math.abs(pct) * 190)) : 0;
+    const fill = dir === 'up' || dir === 'down' ? `color-mix(in srgb, var(--fig-${dir}) ${mix}%, var(--fig-base))` : undefined;
     return (
-      <g class={`mg${sel === m ? ' sel' : ''}`} style={{ transform: `scale(${k})` }} onClick={() => setSel(sel === m ? null : m)}>
+      <g class={`mg${sel === m ? ' sel' : ''}`} onClick={() => setSel(sel === m ? null : m)}>
         <path d={d} class={`m ${dir}`} style={{ fill }}>
           <title>{labels[m] ?? m}: {has ? `${pct > 0 ? '+' : ''}${(pct * 100).toFixed(1)}%` : 'no data'}</title>
         </path>
@@ -75,21 +109,21 @@ export function MuscleFigure({ change, labels }: { change: Record<string, number
     <>
       {/* Outline: stroke both halves first, then fill over them, so only the outer edge shows. */}
       <path class="outline-stroke" d={OUTLINE} /><path class="outline-stroke" d={OUTLINE} transform={mirror} />
-      <path class="outline-fill" d={OUTLINE} /><path class="outline-fill" d={OUTLINE} transform={mirror} />
-      {lines.map((d) => <path class="detail" d={d} />)}
-      <g transform={mirror}>{lines.map((d) => <path class="detail" d={d} />)}</g>
+      <path class="outline-fill" d={OUTLINE_FILL} /><path class="outline-fill" d={OUTLINE_FILL} transform={mirror} />
       {muscles.map(shape)}
       <g transform={mirror}>{muscles.map(shape)}</g>
+      {lines.map((d) => <path class="detail" d={d} />)}
+      <g transform={mirror}>{lines.map((d) => <path class="detail" d={d} />)}</g>
     </>
   );
   const v = sel ? change[sel] : null;
   return (
     <>
-      <svg class="figure" viewBox="0 0 420 452" role="img" aria-label="Muscle figure, front and back. The list below gives each muscle's change.">
+      <svg class="figure" viewBox="0 0 500 578" role="img" aria-label="Muscle figure, front and back. The list below gives each muscle's change.">
         <g>{body(FRONT, FRONT_LINES)}</g>
-        <g transform="translate(220 0)">{body(BACK, BACK_LINES)}</g>
-        <text class="axis" x="100" y="450" text-anchor="middle">Front</text>
-        <text class="axis" x="320" y="450" text-anchor="middle">Back</text>
+        <g transform="translate(260 0)">{body(BACK, BACK_LINES)}</g>
+        <text class="axis" x="120" y="576" text-anchor="middle">Front</text>
+        <text class="axis" x="380" y="576" text-anchor="middle">Back</text>
       </svg>
       <p class="figure-readout" aria-live="polite">
         {sel ? <><strong>{labels[sel] ?? sel}</strong> {v === null || v === undefined ? 'no data yet' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`}</> : <span class="muted">Tap a muscle to see its change.</span>}
