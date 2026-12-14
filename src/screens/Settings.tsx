@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { APP_VERSION } from '../config/app';
 import { exportCsv, exportJson } from '../lib/export';
 import { importFile } from '../lib/import';
+import { HealthLink } from './HealthLink';
 
 export function Settings({ email }: { email: string }) {
   const [busy, setBusy] = useState('');
@@ -48,6 +49,7 @@ export function Settings({ email }: { email: string }) {
           }} />
         </label>
       </section>
+      <HealthLink />
       <section class="card">
         <h2>Account</h2>
         <p>{email}</p>

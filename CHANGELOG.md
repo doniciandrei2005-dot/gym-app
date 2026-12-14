@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-14
+- Apple Health sync: migration 0003 (health_samples, health_ingest RPC called by an iPhone Shortcut with a hashed, revocable key; daily rollup into recovery_days, steps, weigh_ins).
+- Settings > Apple Health: link/revoke iPhone, Sync Health now button.
+- docs/HEALTH_SHORTCUT.md: how to build the Shortcut.
+
 ## 0.5.2 - 2026-12-14
 - Workout time estimate uses your own pace: median minutes per working set over your last 10 timed sessions (falls back to the rest-based formula with fewer than 3).
 

@@ -5,6 +5,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 
+/** Address the iPhone Shortcut posts Health data to. */
+export const healthEndpoint = url ? `${url}/rest/v1/rpc/health_ingest` : '';
+export const publishableKey = key ?? '';
+
 export const supabaseConfigured = Boolean(url && key);
 
 export const supabase: SupabaseClient | null = supabaseConfigured

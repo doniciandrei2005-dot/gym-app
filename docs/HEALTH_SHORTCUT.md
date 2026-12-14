@@ -1,0 +1,103 @@
+# Apple Health sync: setup
+
+The iPhone sends Health data to the app with a Shortcut. It costs nothing and needs no extra app.
+The Shortcut sends:
+- sleep (from the Apple Watch only)
+- HRV (SDNN)
+- resting heart rate
+- weight
+- steps
+
+The database turns those into one row per morning. Each sync shows a notification such as
+"Sleep 7h05 · HRV 68 ms · RHR 52 · 82.4 kg".
+
+## 1. Database (once)
+
+1. Supabase → SQL Editor → New query.
+2. Paste the whole file `supabase/migrations/0003_health.sql`.
+3. Click Run. If Supabase warns you, choose "Run and enable RLS". It should finish with no error.
+
+## 2. Link key (once)
+
+1. In the app, open Settings → Apple Health → **Link iPhone**.
+2. The app shows three values: Address, apikey and Health key. Leave that screen open: you'll copy
+   each one into the Shortcut below with its **Copy** button.
+3. The Health key is shown only once. If you lose it, tap Revoke and link again.
+4. Don't share the Shortcut with anyone, because it contains your key.
+
+## 3. Build the Shortcut
+
+Open the Shortcuts app, tap **+**, and name the Shortcut exactly **Gym Health Sync**. The app's
+"Sync Health now" button opens it by that name. Add these actions in order. Search for each
+action by the name in bold.
+
+**Setup**
+1. **Text**: paste the Health key. Then **Set Variable** → name it `Key`.
+2. **Number**: `2`. Then **Set Variable** → `Days`.
+   For the very first run, set it to `90` to load the last 90 days. After that run, set it back to `2`.
+3. **Adjust Date**: Subtract `Days` days from `Current Date`. Then **Set Variable** → `Since`.
+
+**HRV** (repeat this block for the other types, see the table below)
+4. **Find Health Samples** where *Type* is *Heart Rate Variability* and *Start Date* is after `Since`.
+   Sort by Start Date, Oldest First, with no limit.
+5. **Repeat with Each** item in Health Samples. Inside the repeat:
+   - **Format Date**: *Start Date* of `Repeat Item`. Date Format: **ISO 8601**, with *Include ISO 8601 Time* on.
+   - **Format Date**: *End Date* of `Repeat Item`, in the same format. This one is needed for sleep only.
+   - **Text**: `Formatted Start;Formatted End;Value;Source`. Insert the variables, with semicolons between them:
+     the first Formatted Date, the second Formatted Date, `Repeat Item` → *Value*, and
+     `Repeat Item` → *Source*.
+6. **End Repeat**. Then **Combine Text**: `Repeat Results` with *New Lines*. Then **Set Variable** → `HRV`.
+
+Do the same block for each of these types:
+
+| Find Health Samples type | Variable name | Notes |
+|---|---|---|
+| Heart Rate Variability | `HRV` | as above |
+| Resting Heart Rate | `RHR` | |
+| Weight | `Weight` | |
+| Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
+
+**Steps** (one total per day)
+7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is after `Since`, with **Group By: Day**.
+8. **Repeat with Each**:
+   - **Format Date**: *Start Date* in ISO 8601 format.
+   - **Text**: `Formatted Date;;Value;`
+9. **End Repeat**. Then **Combine Text** with New Lines. Then **Set Variable** → `Steps`.
+
+**Send**
+10. **Get Contents of URL**:
+    - URL: the Address from the app.
+    - Method: **POST**.
+    - Headers: `apikey` = the apikey from the app, and `Content-Type` = `application/json`.
+    - Request Body: **JSON**, with two fields:
+      - `p_token` (Text) = `Key`
+      - `p_data` (Dictionary) with five Text fields: `hrv` = `HRV`, `rhr` = `RHR`,
+        `weight` = `Weight`, `sleep` = `Sleep`, `steps` = `Steps`
+11. **Get Dictionary Value**: `message` from Contents of URL.
+12. **Show Notification**: Dictionary Value.
+
+## 4. First run
+
+1. Set `Days` to 90 and run the Shortcut once from the Shortcuts app.
+2. Allow Health access for every type it asks about.
+3. A notification with your numbers means it worked. Set `Days` back to 2.
+4. If you see an error instead, send a screenshot of it.
+
+## 5. Every morning at 9:00
+
+1. Shortcuts → Automation → **+** → **Time of Day**.
+2. Set 09:00, Daily, and **Run Immediately**.
+3. For the action, choose **Run Shortcut** → *Gym Health Sync*.
+
+You can also sync any time with Settings → **Sync Health now**.
+
+## Notes
+
+- Sending the same days twice is safe: samples the database already has are skipped.
+- A night belongs to the morning it ends on. Any sleep that ends between 18:00 the day before and
+  18:00 counts for that morning.
+- HRV for a morning is the mean of the SDNN samples taken while asleep.
+- Sleep counts only from sources whose name contains "watch". You can change this in settings under
+  `health.sleepSourceContains`.
+- Stage names are read in English. If the phone is in another language and sleep looks wrong,
+  send a screenshot of one line.

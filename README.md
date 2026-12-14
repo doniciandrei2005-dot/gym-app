@@ -20,6 +20,7 @@ No AI inside: every rule is deterministic code. Daily use costs nothing.
 | `src/config/` | App constants and rule defaults (one place for rules) |
 | `supabase/migrations/` | Database changes, numbered, additive only (step 2) |
 | `docs/SETUP.md` | One-time account and hosting setup |
+| `docs/HEALTH_SHORTCUT.md` | Apple Health sync: database step and iPhone Shortcut |
 
 ## Rules for changes
 - Personal numbers and rules are per-user settings in the database; `src/config/` holds only defaults.

@@ -56,6 +56,12 @@ export interface Settings {
     restAfterReduceMornings: number;
   };
   lifestyle: { partyDaysPerMonth: number };
+  health: {
+    /** Name of the iPhone Shortcut that the "Sync now" button runs. */
+    shortcutName: string;
+    /** Sleep counts only from sources whose name contains this (the database uses the same default). */
+    sleepSourceContains: string;
+  };
   /** Muscle groups used for exercises, stats and the body figure: key -> label. */
   muscles: Record<string, string>;
 }
@@ -112,6 +118,7 @@ export const DEFAULTS: Settings = {
     restAfterReduceMornings: 3,
   },
   lifestyle: { partyDaysPerMonth: 3 },
+  health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch' },
   muscles: {
     chest: 'Chest', front_delts: 'Front delts', side_delts: 'Side delts', rear_delts: 'Rear delts',
     triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', upper_back: 'Upper back', lats: 'Lats',
