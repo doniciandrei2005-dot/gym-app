@@ -341,3 +341,9 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .adjust { background: var(--yellow-soft); border-color: transparent; }
 .adjust.rest { background: var(--red-soft); }
 .adjust p { margin: 0; font-size: 0.9375rem; }
+.past { margin-bottom: 0.5rem; }
+.past-ex { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.past-ex:last-child { border-bottom: 0; }
+.past-name { font-weight: 600; margin-bottom: 0.3rem; }
+.past-sets { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.past-sets span { background: var(--sunk); border-radius: 8px; padding: 0.25rem 0.55rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }

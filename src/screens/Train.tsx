@@ -56,7 +56,8 @@ function deleteSession(d: TrainingData, sessionId: string, extraSetIds: string[]
 function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: string; onChange: (d: TrainingData) => void }) {
   const sug = suggestedDay(d, s);
   const [confirm, setConfirm] = useState<string | null>(null);
-  const recent = [...d.sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const [more, setMore] = useState(false);
+  const recent = [...d.sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.started_at ?? '').localeCompare(a.started_at ?? '')).slice(0, more ? 30 : 6);
   const countSets = (id: string) => d.sets.filter((x) => x.session_id === id).length;
   const [day, setDay] = useState(sug.dayType);
   useEffect(() => setDay(sug.dayType), [sug.dayType]);
@@ -132,14 +133,41 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           </button>
         ))}
         {!recent.length && <p class="muted">Your sessions show up here.</p>}
+        {d.sessions.length > 6 && <button class="link center-link" onClick={() => setMore(!more)}>{more ? 'Show fewer' : 'Show older sessions'}</button>}
+        {recent.length > 0 && <p class="hint">Tap a session to see its sets.</p>}
       </section>
       {sel && (
         <Sheet title={`${DAY_LABEL[sel.day_type] ?? sel.day_type}, ${fmtDay(sel.date, false)}`} onClose={() => setConfirm(null)}>
-          <p class="muted">{countSets(sel.id)} sets logged. Deleting removes it from the app and all stats; the database keeps a recoverable copy.</p>
+          <SessionSets d={d} sessionId={sel.id} />
+          <p class="hint">Deleting removes the session from the app and all stats. The database keeps a copy you can recover.</p>
           <button class="secondary danger" onClick={() => { const c = deleteSession(d, sel.id); setConfirm(null); if (c) onChange(c); }}>Delete session</button>
         </Sheet>
       )}
     </>
+  );
+}
+
+/** Every working set of a past session, grouped by exercise in the order they were done. */
+function SessionSets({ d, sessionId }: { d: TrainingData; sessionId: string }) {
+  const sess = d.sessions.find((x) => x.id === sessionId);
+  const groups = new Map<string, { weight: number; reps: number; set_number: number }[]>();
+  for (const x of d.sets) if (x.session_id === sessionId) {
+    if (!groups.has(x.exercise_id)) groups.set(x.exercise_id, []);
+    groups.get(x.exercise_id)!.push(x);
+  }
+  const mins = sess?.started_at && sess?.ended_at ? Math.round((Date.parse(sess.ended_at) - Date.parse(sess.started_at)) / 60000) : null;
+  const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
+  return (
+    <div class="past">
+      <p class="muted small">{total} working sets{mins && mins > 0 && mins < 400 ? `, ${mins} min` : ''}{sess?.exclude_reason ? `. Not counted for stalls (${sess.exclude_reason.toLowerCase()})` : ''}</p>
+      {[...groups.entries()].map(([exId, sets]) => (
+        <div class="past-ex">
+          <div class="past-name">{d.exercises.find((e) => e.id === exId)?.name ?? 'Exercise'}</div>
+          <div class="past-sets">{[...sets].sort((a, b) => a.set_number - b.set_number).map((x) => <span>{fmt(x.weight)} kg × {x.reps}</span>)}</div>
+        </div>
+      ))}
+      {!groups.size && <p class="muted">No sets logged in this session.</p>}
+    </div>
   );
 }
 

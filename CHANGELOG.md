@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.4 (2026-12-14)
+- Recent sessions: tap one to see every set, grouped by exercise, with duration and whether it counts for stalls. "Show older sessions" lists up to 30.
+
 ## 0.7.3 (2026-12-14)
 - The session plan now follows the morning (decided 14 Dec: fewer sets or stop short, weights unchanged):
   - Reduce or rest morning: 2 sets per exercise (setting `training.reducedSessionSets`); a rest morning also warns.
