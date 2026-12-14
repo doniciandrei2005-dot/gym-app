@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 - 2026-12-14
+- Step 4: Train screen. Next day from the rotation (with a rest warning after 3 days in a row), plan preview,
+  recommended weight and reps per set (Brzycki, base e1RM from the last 90 days, double progression from
+  achieved reps), warm-ups, readiness gate and go-home check, set under 5 reps -> next set one step lighter,
+  2 min rest timer (auto start, +30 s, beep in foreground), screen kept on, swap exercise (same muscle),
+  pain stop per exercise, stop-rule button, plate calculator, new-best marker, session summary.
+- Offline-first: every write goes through a queue on the phone and syncs when online; the training data is
+  cached on the phone so a session can start without signal.
+- Rules live in `src/rules/` with unit tests (`npm test`).
+
 ## 0.3.0 - 2026-12-14
 - Step 3: Import in Settings. Loads a file in the export format; existing rows are skipped (re-runnable, never overwrites).
 

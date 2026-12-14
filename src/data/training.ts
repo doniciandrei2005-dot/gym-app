@@ -1,0 +1,99 @@
+// Loads what the Train screen needs and keeps a copy on the phone, so it also works offline.
+import { supabase } from '../lib/supabase';
+import { addDays, localDate } from '../lib/dates';
+import type { Exercise, PastSession } from '../rules/types';
+
+export interface Slot {
+  id: string; day_type: string; position: number; label: string | null; exercise_id: string;
+  sets: number; start_weight: number | null; backup_for: string | null; abs_rotation: boolean;
+}
+export interface SessionRow { id: string; date: string; day_type: string }
+export interface HistSet { session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null }
+export interface WeighIn { date: string; weight_kg: number }
+
+export interface TrainingData {
+  loadedAt: number;
+  exercises: Exercise[];
+  slots: Slot[];
+  programVersionId: string | null;
+  sessions: SessionRow[];
+  sets: HistSet[];
+  weighIns: WeighIn[];
+}
+
+const KEY = 'gym:training-cache';
+const HISTORY_DAYS = 400; // enough for the e1RM window and abs/rotation history
+
+export function cached(): TrainingData | null {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+}
+export function storeCache(d: TrainingData) {
+  localStorage.setItem(KEY, JSON.stringify(d));
+}
+
+async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await q(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+export async function loadTraining(): Promise<TrainingData> {
+  const sb = supabase!;
+  const since = addDays(localDate(), -HISTORY_DAYS);
+  const [exercises, pv, sessions, weighIns] = await Promise.all([
+    all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,day_type,rep_min,rep_max,weight_step,loading,active').is('deleted_at', null).order('name').range(a, b)),
+    sb.from('program_versions').select('id').eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1),
+    all<SessionRow>((a, b) => sb.from('sessions').select('id,date,day_type').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
+    all<WeighIn>((a, b) => sb.from('weigh_ins').select('date,weight_kg').is('deleted_at', null).gte('date', addDays(localDate(), -30)).order('date').range(a, b)),
+  ]);
+  const programVersionId = pv.data?.[0]?.id ?? null;
+  const slots = programVersionId
+    ? await all<Slot>((a, b) => sb.from('template_slots').select('id,day_type,position,label,exercise_id,sets,start_weight,backup_for,abs_rotation')
+        .eq('program_version_id', programVersionId).is('deleted_at', null).order('position').range(a, b))
+    : [];
+  const ids = new Set(sessions.map((s) => s.id));
+  const sets = (await all<HistSet & { kind: string }>((a, b) => sb.from('sets')
+      .select('session_id,exercise_id,set_number,weight,reps,bodyweight,kind,sessions!inner(date)')
+      .is('deleted_at', null).eq('kind', 'working').gte('sessions.date', since).order('logged_at').range(a, b)))
+    .filter((s) => ids.has(s.session_id))
+    .map(({ session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight === null ? null : Number(bodyweight) }));
+  const d: TrainingData = {
+    loadedAt: Date.now(),
+    exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step) })),
+    slots: slots.map((s) => ({ ...s, start_weight: s.start_weight === null ? null : Number(s.start_weight) })),
+    programVersionId, sessions, sets,
+    weighIns: weighIns.map((w) => ({ date: w.date, weight_kg: Number(w.weight_kg) })),
+  };
+  storeCache(d);
+  return d;
+}
+
+/** Past sessions of one exercise, oldest first, for the rules. */
+export function historyFor(d: TrainingData, exerciseId: string): PastSession[] {
+  const byId = new Map(d.sessions.map((s) => [s.id, s]));
+  const grouped = new Map<string, PastSession>();
+  for (const s of d.sets) {
+    if (s.exercise_id !== exerciseId) continue;
+    const sess = byId.get(s.session_id);
+    if (!sess) continue;
+    let g = grouped.get(sess.id);
+    if (!g) { g = { date: sess.date, day_type: sess.day_type, sets: [] }; grouped.set(sess.id, g); }
+    g.sets.push({ set_number: s.set_number, weight: s.weight, reps: s.reps, bodyweight: s.bodyweight });
+  }
+  return [...grouped.values()].map((g) => ({ ...g, sets: g.sets.sort((a, b) => a.set_number - b.set_number) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Bodyweight for today: this morning's weigh-in, else the 7-day average, else the latest known. */
+export function bodyweightToday(d: TrainingData): number | null {
+  const today = localDate();
+  const t = d.weighIns.filter((w) => w.date === today);
+  if (t.length) return t[t.length - 1].weight_kg;
+  const week = d.weighIns.filter((w) => w.date >= addDays(today, -6));
+  if (week.length) return Math.round((week.reduce((a, w) => a + w.weight_kg, 0) / week.length) * 10) / 10;
+  return d.weighIns.length ? d.weighIns[d.weighIns.length - 1].weight_kg : null;
+}

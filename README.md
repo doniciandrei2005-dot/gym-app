@@ -14,7 +14,9 @@ No AI inside: every rule is deterministic code. Daily use costs nothing.
 | --- | --- |
 | `src/app.tsx` | App shell, tabs, login gate |
 | `src/screens/` | One file per screen |
-| `src/lib/` | Supabase client, auth, router |
+| `src/rules/` | Pure, tested training rules (recommendation, gate, rotation, warm-ups, plates) |
+| `src/data/` | Loading, phone cache, offline write queue, active session |
+| `src/lib/` | Supabase client, auth, router, export/import |
 | `src/config/` | App constants and rule defaults (one place for rules) |
 | `supabase/migrations/` | Database changes, numbered, additive only (step 2) |
 | `docs/SETUP.md` | One-time account and hosting setup |

@@ -12,6 +12,10 @@ export interface Settings {
     highRepRange: { min: number; max: number };
     /** Sets of more reps than this are never used to project e1RM. */
     maxRepsForProjection: number;
+    /** Only sets from the last N days count for the base e1RM used by recommendations. */
+    e1rmWindowDays: number;
+    /** Plate sizes available, kg, for the plate calculator. */
+    plates: number[];
     /** A working set below this many reps makes the next set one step lighter. */
     dropStepBelowReps: number;
     /** Warm-up for the first N exercises of the day: [reps, fraction of working weight]. */
@@ -67,6 +71,8 @@ export const DEFAULTS: Settings = {
     repRange: { min: 5, max: 10 },
     highRepRange: { min: 10, max: 15 },
     maxRepsForProjection: 10,
+    e1rmWindowDays: 90,
+    plates: [25, 20, 15, 10, 5, 2.5, 1.25],
     dropStepBelowReps: 5,
     warmupFirstExercises: { count: 2, sets: [[12, 0.25], [8, 0.5], [3, 0.9]] },
     warmupOtherExercises: [[8, 0.5]],

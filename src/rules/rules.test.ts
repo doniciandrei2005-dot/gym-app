@@ -1,0 +1,130 @@
+import { describe, it, expect } from 'vitest';
+import { e1rm, projectedReps, roundToStep } from './brzycki';
+import { recommend, adjustAfterSet, baseE1rm } from './recommend';
+import { warmups } from './warmup';
+import { gateVerdict, goHome } from './gate';
+import { nextDayType, daysInARow, absToday } from './rotation';
+import { platesPerSide } from './plates';
+import type { Exercise } from './types';
+import { DEFAULTS } from '../config/defaults';
+
+const ex = (o: Partial<Exercise>): Exercise => ({
+  id: 'x', name: 'x', muscle: 'chest', day_type: 'push', rep_min: 5, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true, ...o,
+});
+const base = { dayType: 'push', sets: 3, bodyweight: 86, startWeight: null, maxRepsForProjection: 10, windowStart: '2026-09-01' };
+
+describe('brzycki', () => {
+  it('e1rm and projection are inverse', () => {
+    const E = e1rm(100, 8);
+    expect(E).toBeCloseTo(124.14, 2);
+    expect(projectedReps(100, E)).toBe(8);
+    expect(projectedReps(105, E)).toBe(6);
+  });
+  it('rounds to the step', () => {
+    expect(roundToStep(103.7, 2.5)).toBe(102.5);
+    expect(roundToStep(17.6, 2)).toBe(18);
+    expect(roundToStep(18.9, 1.25)).toBe(18.75);
+  });
+});
+
+describe('recommend (real cases from Dec 2026)', () => {
+  it('chest press 102.5 x 11 on set 1 -> +2.5 kg, projected minimum reps', () => {
+    const r = recommend({ ...base, exercise: ex({}), history: [
+      { date: '2026-12-10', day_type: 'push', sets: [{ set_number: 1, weight: 102.5, reps: 11 }, { set_number: 2, weight: 102.5, reps: 9 }] }] });
+    expect(r.sets[0].weight).toBe(105);
+    expect(r.sets[0].min).toBe(true);
+    // base = 102.5 x 9 (11-rep set not used): E = 36*102.5/28 = 131.8 -> at 105: floor(37 - 28.68) = 8
+    expect(r.sets.map((s) => s.reps)).toEqual([8, 8, 8]);
+  });
+  it('pull-ups +5 x 9,8,6 -> keep +5, last achieved + 1', () => {
+    const r = recommend({ ...base, dayType: 'pull', exercise: ex({ loading: 'bodyweight_plus_load', day_type: 'pull' }), history: [
+      { date: '2026-12-11', day_type: 'pull', sets: [{ set_number: 1, weight: 5, reps: 9 }, { set_number: 2, weight: 5, reps: 8 }, { set_number: 3, weight: 5, reps: 6 }] }] });
+    expect(r.sets).toEqual([{ weight: 5, reps: 10, min: false }, { weight: 5, reps: 9, min: false }, { weight: 5, reps: 7, min: false }]);
+  });
+  it('uses the last session of the same day type (laterals 18 on push, 16 on pull)', () => {
+    const lat = ex({ rep_min: 10, rep_max: 15, weight_step: 2, loading: 'dumbbell' });
+    const history = [
+      { date: '2026-12-10', day_type: 'push', sets: [{ set_number: 1, weight: 18, reps: 12 }] },
+      { date: '2026-12-11', day_type: 'pull', sets: [{ set_number: 1, weight: 16, reps: 12 }] },
+    ];
+    expect(recommend({ ...base, exercise: lat, history }).sets[0].weight).toBe(18);
+    expect(recommend({ ...base, dayType: 'pull', exercise: lat, history }).sets[0].weight).toBe(16);
+  });
+  it('reduced last time (2 sets): set 3 target reuses the last set', () => {
+    const r = recommend({ ...base, exercise: ex({}), history: [
+      { date: '2026-12-10', day_type: 'push', sets: [{ set_number: 1, weight: 55, reps: 10 }, { set_number: 2, weight: 55, reps: 8 }] }] });
+    expect(r.sets.map((s) => s.reps)).toEqual([11, 9, 9]);
+  });
+  it('only 11+ rep sets: best counted as 10 reps', () => {
+    const E = baseE1rm(ex({}), [{ date: '2026-12-01', day_type: 'push', sets: [{ set_number: 1, weight: 50, reps: 14 }] }], null, 10, '2026-09-01');
+    expect(E).toBeCloseTo(e1rm(50, 10), 6);
+  });
+  it('ignores sets outside the window', () => {
+    const E = baseE1rm(ex({}), [{ date: '2025-01-01', day_type: 'push', sets: [{ set_number: 1, weight: 200, reps: 5 }] }], null, 10, '2026-09-01');
+    expect(E).toBeNull();
+  });
+  it('no history: template start weight', () => {
+    const r = recommend({ ...base, exercise: ex({}), history: [], startWeight: 35 });
+    expect(r.sets[0]).toEqual({ weight: 35, reps: 5, min: false });
+  });
+  it('a set under 5 reps -> next set one step lighter', () => {
+    const n = adjustAfterSet(ex({}), { weight: 105, reps: 4 }, { weight: 105, reps: 8, min: false }, 131.8, null, 5);
+    expect(n.weight).toBe(102.5);
+    expect(n.min).toBe(true);
+    expect(adjustAfterSet(ex({}), { weight: 105, reps: 5 }, { weight: 105, reps: 8, min: false }, 131.8, null, 5).weight).toBe(105);
+  });
+});
+
+describe('warm-ups', () => {
+  const t = DEFAULTS.training;
+  it('first 2 exercises: 12@25, 8@50, 3@90; others 8@50', () => {
+    expect(warmups(0, 105, 2.5, t.warmupFirstExercises, t.warmupOtherExercises)).toEqual([
+      { reps: 12, weight: 27.5 }, { reps: 8, weight: 52.5 }, { reps: 3, weight: 95 }]);
+    expect(warmups(2, 27.5, 1.25, t.warmupFirstExercises, t.warmupOtherExercises)).toEqual([{ reps: 8, weight: 13.75 }]);
+  });
+});
+
+describe('gates', () => {
+  const push = { exercise: 'Machine Chest Press', mode: 'relative' as const, full: 1,
+    goHome: { exercise: 'One hand machine shoulder press', mode: 'relative' as const, threshold: 3 } };
+  const legs = { exercise: 'Machine Lying Leg Curl', mode: 'absolute' as const, full: 8, allSetsTwoShort: 6,
+    goHome: { exercise: 'Smith Machine Squat', mode: 'absolute' as const, threshold: 6 } };
+  it('push: on target or 1 short = full, 2+ short = reduced', () => {
+    expect(gateVerdict(push, 8, 8)).toBe('full');
+    expect(gateVerdict(push, 7, 8)).toBe('full');
+    expect(gateVerdict(push, 6, 8)).toBe('reduced');
+    expect(goHome(push.goHome, 8, 11)).toBe(true);
+    expect(goHome(push.goHome, 9, 11)).toBe(false);
+  });
+  it('legs: >=8 full, 6-7 all sets 2 short, <6 reduced; Smith <6 go home', () => {
+    expect(gateVerdict(legs, 9, 10)).toBe('full');
+    expect(gateVerdict(legs, 7, 10)).toBe('all_sets_2_short');
+    expect(gateVerdict(legs, 5, 10)).toBe('reduced');
+    expect(goHome(legs.goHome, 5, 8)).toBe(true);
+  });
+});
+
+describe('rotation and abs', () => {
+  it('push -> pull -> legs, never resets', () => {
+    expect(nextDayType(['push', 'pull', 'legs'], ['push', 'pull', 'legs'])).toBe('push');
+    expect(nextDayType(['push', 'pull', 'legs'], ['legs', 'other', 'push'])).toBe('pull');
+    expect(nextDayType(['push', 'pull', 'legs'], [])).toBe('push');
+  });
+  it('counts days in a row', () => {
+    expect(daysInARow(['2026-12-11', '2026-12-12', '2026-12-13'], '2026-12-14')).toBe(3);
+    expect(daysInARow(['2026-12-11', '2026-12-13'], '2026-12-14')).toBe(1);
+  });
+  it('abs every other non-leg session, alternating', () => {
+    const abs = ['Hanging Straight Leg-Hip Raise', 'Weighted Incline Sit-Up'];
+    expect(absToday('legs', [null], abs)).toBeNull();
+    expect(absToday('push', ['Weighted Incline Sit-Up'], abs)).toBeNull();
+    expect(absToday('push', ['Weighted Incline Sit-Up', null], abs)).toBe('Hanging Straight Leg-Hip Raise');
+  });
+});
+
+describe('plates', () => {
+  it('per side breakdown', () => {
+    expect(platesPerSide(42.5, [25, 20, 15, 10, 5, 2.5, 1.25])).toEqual([25, 15, 2.5]);
+    expect(platesPerSide(1, [25, 20, 1.25])).toBeNull();
+  });
+});
