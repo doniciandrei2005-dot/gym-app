@@ -96,3 +96,11 @@ export function waistPair(d: BodyLog | null, date: string): { now: number; prev:
     .map((c) => ({ date: c.date, w: siteValues(d.measurements, c.id).get('waist') })).filter((x) => x.w !== undefined);
   return xs.length >= 2 ? { now: xs[0].w!, prev: xs[1].w!, date: xs[0].date } : null;
 }
+
+/** Health heart rate readings (100 bpm and up, from migration 0009) since a date. Empty if not there yet. */
+export async function loadHr(since: string): Promise<{ t: string; v: number }[]> {
+  const { data, error } = await supabase!.from('health_samples').select('start_at,value').eq('kind', 'hr').is('deleted_at', null)
+    .gte('start_at', since + 'T00:00:00Z').order('start_at').limit(20000);
+  if (error) return [];
+  return (data ?? []).map((x) => ({ t: x.start_at as string, v: Number(x.value) }));
+}

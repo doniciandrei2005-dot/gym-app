@@ -87,3 +87,40 @@ export function vo2Trend(vo2: { date: string; value: number }[]): { latest: { da
   const base = [...xs].filter((v) => v.date <= back).pop() ?? (xs[0] !== latest ? xs[0] : null);
   return { latest, change: base ? Math.round((latest.value - base.value) * 10) / 10 : null, since: base?.date ?? null };
 }
+
+export interface HrSample { t: string; v: number }
+export interface Effort { date: string; startedAt: string; endedAt: string; peaks: number[]; ref: string }
+
+/** Hard efforts in Health heart rate: runs of readings at or above (band min - 15) bpm, split where
+ *  readings stop for over 45 s; runs starting within hard + easy + 3 min of the last form one effort; 2+ runs needed. */
+export function detectEfforts(samples: HrSample[], fb: FourByFour): Effort[] {
+  const thr = (fb.hrBand?.min ?? 160) - 15;
+  const hi = samples.filter((s) => s.v >= thr).map((s) => ({ ms: Date.parse(s.t), v: s.v, t: s.t })).sort((a, b) => a.ms - b.ms);
+  const bursts: { start: typeof hi[number]; end: typeof hi[number]; peak: number }[] = [];
+  for (const s of hi) {
+    const b = bursts[bursts.length - 1];
+    if (b && s.ms - b.end.ms <= 45_000) { b.end = s; b.peak = Math.max(b.peak, s.v); }
+    else bursts.push({ start: s, end: s, peak: s.v });
+  }
+  const out: Effort[] = [];
+  let cur: typeof bursts = [];
+  const flush = () => {
+    if (cur.length >= 2) out.push({
+      date: localDateOf(cur[0].start.ms), startedAt: cur[0].start.t, endedAt: cur[cur.length - 1].end.t,
+      peaks: cur.map((b) => Math.round(b.peak)), ref: 'hr:' + new Date(cur[0].start.ms).toISOString(),
+    });
+    cur = [];
+  };
+  for (const b of bursts) {
+    const prev = cur[cur.length - 1];
+    if (prev && b.start.ms - prev.start.ms > (fb.hardMin + fb.easyMin + 3) * 60_000) flush();
+    cur.push(b);
+  }
+  flush();
+  return out;
+}
+
+function localDateOf(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

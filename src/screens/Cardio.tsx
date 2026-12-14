@@ -1,15 +1,15 @@
 // Cardio tab: today's advice (4x4 and sprint finisher), the next 4x4 plan, logging, weekly stats,
 // hard-watts and VO2max charts, history with the legs clash flag, and the cardio settings.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import { useSettings, saveSettings } from '../lib/settings';
-import { useBodyLog, type BodyLog, type Cardio as CardioRow, type Interval } from '../data/bodylog';
+import { useBodyLog, loadHr, type BodyLog, type Cardio as CardioRow, type Interval } from '../data/bodylog';
 import { useTraining, type TrainingData } from '../data/training';
 import { useBody } from '../data/body';
 import { suggestedDay } from '../data/plan';
 import { save, patch, softDelete } from '../data/outbox';
 import { verdictFor } from '../rules/recovery';
-import { nextWatts, hrCheck, clash, suggest4x4, sprintReps, vo2Trend, last4x4, isClean } from '../rules/cardio';
+import { nextWatts, hrCheck, clash, suggest4x4, sprintReps, vo2Trend, last4x4, isClean, detectEfforts, type Effort } from '../rules/cardio';
 import { weekStart } from '../rules/stats';
 import { addDays, localDate, fmtDay, uuid } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
@@ -43,7 +43,10 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
   const sug = suggest4x4({ today, verdict, liftedToday: sessions.some((x) => x.date === today), nextDay: next, cardio: log.cardio, fb });
   const last = last4x4(log.cardio);
   const hr = last ? hrCheck(last, fb) : null;
-  const [form, setForm] = useState<{ kind: string; row?: CardioRow } | null>(null);
+  const [form, setForm] = useState<{ kind: string; row?: CardioRow; effort?: Effort } | null>(null);
+  const [efforts, setEfforts] = useState<Effort[]>([]);
+  useEffect(() => { loadHr(addDays(today, -21)).then((hr) => setEfforts(detectEfforts(hr, fb))).catch(() => {}); }, []);
+  const unlogged = efforts.filter((e) => !log.cardio.some((c) => c.kind === '4x4' && c.date === e.date));
   const [sel, setSel] = useState<CardioRow | null>(null);
   const [vo2Open, setVo2Open] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
@@ -55,7 +58,7 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
   if (hr === 'high') recs.push(`Peak HR went over ${fb.hrBand!.max} in the last interval: keep the watts, ease the cadence if you fade.`);
   const wk = weekStart(today);
   const sprintsThisWeek = log.cardio.filter((c) => c.kind === 'sprint' && c.date >= wk).length;
-  if (sp.enabled) recs.push(`Sprint finisher after ${sp.afterDays.join(' or ')}: ${sprintReps(log.cardio, today, sp)} × ${sp.seconds} s, ${sp.restSeconds / 60} min easy between.${sprintsThisWeek ? ` ${sprintsThisWeek} done this week.` : ''}`);
+  if (sp.enabled) recs.push(`Sprint finisher after ${sp.afterDays.join(' or ')}: ${sprintReps(log.cardio, today, sp)} × ${sp.seconds}\u00a0s, ${sp.restSeconds / 60} min easy between.${sprintsThisWeek ? ` ${sprintsThisWeek} done this week.` : ''}`);
   const v = vo2Trend(log.vo2);
   if (v.latest && v.change !== null) recs.push(`VO2max ${v.change > 0 ? 'up' : v.change < 0 ? 'down' : 'flat'} ${Math.abs(v.change)} since ${fmtDay(v.since!, false)}${v.change <= 0 ? ': keep the weekly 4x4 going' : ''}.`);
   const clashes = log.cardio.filter((c) => c.date >= addDays(today, -28) && clash(c, sessions, fb));
@@ -81,6 +84,21 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
           <button class="secondary" onClick={() => setForm({ kind: 'easy' })}>Log other</button>
         </div>
       </section>
+
+      {unlogged.length > 0 && (
+        <section class="card">
+          <h2 class="card-title">Found in Health</h2>
+          {unlogged.map((e) => (
+            <div class="list-row">
+              <span><strong>Hard effort</strong> <span class="muted">{fmtDay(e.date)}, {new Date(e.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+                <small class="muted block">{e.peaks.length} intervals, peaks {e.peaks.join('/')}</small>
+              </span>
+              <button class="primary pill" onClick={() => setForm({ kind: '4x4', effort: e })}>Log</button>
+            </div>
+          ))}
+          <p class="hint">From your watch's heart rate. Add the watts and arm help, then save.</p>
+        </section>
+      )}
 
       <section class="card">
         <h2 class="card-title">Recommendations</h2>
@@ -131,7 +149,7 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
         {log.cardio.length > 8 && <button class="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
       </section>
 
-      {form && <LogSheet s={s} log={log} update={update} kind={form.kind} row={form.row} watts={nw.watts} onClose={() => setForm(null)} />}
+      {form && <LogSheet s={s} log={log} update={update} kind={form.kind} row={form.row} effort={form.effort} watts={nw.watts} onClose={() => setForm(null)} />}
       {sel && (
         <Sheet title={`${KIND[sel.kind] ?? sel.kind}, ${fmtDay(sel.date, false)}`} onClose={() => setSel(null)}>
           <p>{line(sel)}</p>
@@ -186,20 +204,21 @@ function WeekStats({ log, today }: { log: BodyLog; today: string }) {
   );
 }
 
-function LogSheet({ s, log, update, kind: k0, row, watts, onClose }: {
-  s: Settings; log: BodyLog; update: (d: BodyLog) => void; kind: string; row?: CardioRow; watts: number | null; onClose: () => void;
+function LogSheet({ s, log, update, kind: k0, row, effort, watts, onClose }: {
+  s: Settings; log: BodyLog; update: (d: BodyLog) => void; kind: string; row?: CardioRow; effort?: Effort; watts: number | null; onClose: () => void;
 }) {
   const fb = s.cardio.fourByFour;
   const [kind, setKind] = useState(row?.kind ?? k0);
-  const [date, setDate] = useState(row?.date ?? localDate());
+  const [date, setDate] = useState(row?.date ?? effort?.date ?? localDate());
   const [hard, setHard] = useState(str(row?.hard_watts ?? watts));
   const [easy, setEasy] = useState(str(row?.easy_watts));
   const defMin = fb.warmupMin + fb.intervals * fb.hardMin + (fb.intervals - 1) * fb.easyMin + fb.cooldownMin;
   const [minutes, setMinutes] = useState(str(row?.minutes ?? (k0 === '4x4' ? defMin : null)));
   const [avg, setAvg] = useState(str(row?.hr_avg));
   const [note, setNote] = useState(row?.note ?? '');
-  const init: Interval[] = row?.kind === '4x4' && row.intervals.length ? row.intervals : [...Array(fb.intervals).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: null, arm_help: false }));
-  const [ivs, setIvs] = useState(init.map((i) => ({ ...i, done: true, hr: str(i.peak_hr) })));
+  const init: Interval[] = row?.kind === '4x4' && row.intervals.length ? row.intervals
+    : [...Array(Math.max(fb.intervals, effort?.peaks.length ?? 0)).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: effort?.peaks[i] ?? null, arm_help: false }));
+  const [ivs, setIvs] = useState(init.map((i) => ({ ...i, done: !effort || i.peak_hr !== null, hr: str(i.peak_hr) })));
   const [reps, setReps] = useState(row?.kind === 'sprint' ? row.intervals.length : sprintReps(log.cardio, localDate(), s.cardio.sprint));
   const setIv = (n: number, ch: Partial<(typeof ivs)[number]>) => setIvs(ivs.map((x) => (x.n === n ? { ...x, ...ch } : x)));
 
@@ -217,7 +236,7 @@ function LogSheet({ s, log, update, kind: k0, row, watts, onClose }: {
       patch('cardio_sessions', row.id, fields);
       update({ ...log, cardio: log.cardio.map((x) => (x.id === row.id ? { ...x, ...fields } as CardioRow : x)) });
     } else {
-      const r = { id: uuid(), ...fields, source: 'app', started_at: null, session_id: null };
+      const r = { id: uuid(), ...fields, source: effort ? 'health' : 'app', started_at: effort?.startedAt ?? null, ended_at: effort?.endedAt ?? null, health_ref: effort?.ref ?? null, session_id: null };
       save('cardio_sessions', r);
       update({ ...log, cardio: [...log.cardio, r as CardioRow].sort((a, b) => a.date.localeCompare(b.date)) });
     }

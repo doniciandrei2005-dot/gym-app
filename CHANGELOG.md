@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 (2026-12-14)
+Phase 3, step 6b: cardio from Apple Health. Needs migration 0009 and two new blocks in the Health Shortcut (docs/HEALTH_SHORTCUT.md, last section).
+- The Shortcut can send heart rate (from 100 bpm up) and VO2max. VO2max readings go straight into the VO2max chart (one per day; a value you typed is never replaced).
+- Cardio tab, "Found in Health": hard efforts in your heart rate over the last 3 weeks that aren't logged yet, with the peak of each interval. Log opens the 4x4 form with the date and peaks filled in; add the watts and arm help.
+- Monday's sync notification ends with "Scorecard ready".
+
 ## 0.20.0 (2026-12-14)
 Phase 3, step 6a: Cardio tab.
 - New bottom tab Cardio, next to Train. Today card: whether today suits the 4x4 and the plan (warm-up, 4 × 4 min at the next watts, HR band, easy between, cool-down). Log 4x4 (hard and easy watts, per interval peak HR, arm help, done or not) and Log other (easy, sprints, other).
