@@ -25,7 +25,7 @@ export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinis
     .filter((x) => x.left > 0)
     .reverse();
   return (
-    <Sheet title="Recipes" onClose={onClose} closeLabel="Cancel">
+    <Sheet full title="Recipes" onClose={onClose} closeLabel="Cancel">
       {open.length > 0 && <p class="muted small">In the fridge</p>}
       {open.map(({ b, r, left }) => (
         <div class="list-row">
@@ -94,7 +94,7 @@ export function RecipeEditor({ d, recipe, onClose, onSaved }: {
   }
 
   return (
-    <Sheet title={recipe ? 'Edit recipe' : 'New recipe'} onClose={onClose} closeLabel="Cancel">
+    <Sheet full title={recipe ? 'Edit recipe' : 'New recipe'} onClose={onClose} closeLabel="Cancel">
       <div class="form">
         <label>Name<input type="text" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label>
         <p class="muted small">Ingredients, raw, as you weigh them</p>
