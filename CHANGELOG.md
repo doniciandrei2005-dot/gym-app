@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4 (2026-12-14)
+- Weekly backup to iCloud Drive: Settings > Backup > "Set up weekly backup" creates a read-only backup key (shown once, revocable). An iPhone Shortcut calls `backup_export` every Sunday and saves the full export as `gym-backup-<date>.json`; guide in `docs/BACKUP_SHORTCUT.md`.
+- Migration 0006: adds `scope` ('health' or 'backup') to Shortcut keys and the `backup_export` function. Adds a column and a function only; nothing is deleted.
+- Exports (app and Shortcut) never include key hashes, also not inside edit history.
 ## 0.8.3 (2026-12-14)
 - Today: "Update now" is always on the recovery card, with the time of the last update. It runs the Health sync Shortcut; when you come back to the app it refreshes (again after 4 s and 12 s while the sync finishes). Coming back to the app always refreshes Today and Body.
 

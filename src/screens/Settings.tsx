@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { APP_VERSION } from '../config/app';
 import { exportCsv, exportJson } from '../lib/export';
 import { importFile } from '../lib/import';
-import { HealthLink } from './HealthLink';
+import { HealthLink, BackupLink } from './HealthLink';
 
 export function Settings({ email }: { email: string }) {
   const [busy, setBusy] = useState('');
@@ -36,6 +36,7 @@ export function Settings({ email }: { email: string }) {
             {busy === 'CSV export' ? 'Exporting…' : 'Export CSV'}
           </button>
         </div>
+        <BackupLink />
       </section>
       <section class="card">
         <h2 class="card-title">Import</h2>

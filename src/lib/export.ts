@@ -20,6 +20,8 @@ export async function fetchAll(): Promise<Record<string, Record<string, unknown>
   }
   // Never export token hashes.
   out.health_tokens = out.health_tokens.map(({ token_hash: _h, ...r }) => r);
+  const strip = (j: unknown) => { if (j && typeof j === 'object') { const { token_hash: _t, ...r } = j as Record<string, unknown>; return r; } return j; };
+  out.edit_history = out.edit_history.map((r) => ({ ...r, old_row: strip(r.old_row), new_row: strip(r.new_row) }));
   return out;
 }
 
