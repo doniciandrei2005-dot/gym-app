@@ -3,6 +3,8 @@ import { useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, type FoodData } from '../data/food';
 import { useUsda } from '../data/usda';
+import { lookupBarcode } from '../data/off';
+import { ScanSheet } from './Scan';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
   type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients,
@@ -11,6 +13,7 @@ import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
 import type { Settings } from '../config/defaults';
 
+const SOURCE: Record<string, string> = { own: '', off: 'Open Food Facts', usda: 'USDA', import: '' };
 const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
 const parse = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n; };
 
@@ -25,7 +28,9 @@ type Open =
   | { kind: 'add'; meal: string }
   | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry }
   | { kind: 'entry'; entry: Entry }
-  | { kind: 'new'; meal: string; name: string }
+  | { kind: 'new'; meal: string; name: string; barcode?: string; note?: string }
+  | { kind: 'scan'; meal: string }
+  | { kind: 'looking'; meal: string; code: string }
   | { kind: 'quick'; meal: string }
   | { kind: 'estimate' }
   | null;
@@ -40,6 +45,16 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   const week = useMemo(() => weekAverage(date, today, d.entries, d.days, s.nutrition), [d, date, s]);
   const entries = d.entries.filter((e) => e.date === date).sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? ''));
   const close = () => setOpen(null);
+
+  /** Your own foods first (typed or scanned before), then Open Food Facts; not found = type it in. */
+  async function onBarcode(meal: string, code: string) {
+    const mine = d.foods.find((f) => f.barcode === code);
+    if (mine) { setOpen({ kind: 'amount', meal, food: mine }); return; }
+    setOpen({ kind: 'looking', meal, code });
+    const r = await lookupBarcode(code);
+    if ('found' in r && r.found) setOpen({ kind: 'amount', meal, food: r.food });
+    else setOpen({ kind: 'new', meal, name: '', barcode: code, note: 'error' in r ? `${r.error} Type it in from the label; it stays saved for next time.` : 'Not in Open Food Facts. Type it in from the label once; next time the scan finds it.' });
+  }
   const setDay = async (changes: Parameters<typeof saveDay>[2]) => update(await saveDay(d, date, changes));
 
   return (
@@ -95,8 +110,11 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         <AddSheet d={d} s={s} meal={open.meal} onClose={close}
           onPick={(food) => setOpen({ kind: 'amount', meal: open.meal, food })}
           onNew={(name) => setOpen({ kind: 'new', meal: open.meal, name })}
-          onQuick={() => setOpen({ kind: 'quick', meal: open.meal })} />
+          onQuick={() => setOpen({ kind: 'quick', meal: open.meal })}
+          onScan={() => setOpen({ kind: 'scan', meal: open.meal })} />
       )}
+      {open?.kind === 'scan' && <ScanSheet onClose={close} onCode={(code) => onBarcode(open.meal, code)} />}
+      {open?.kind === 'looking' && <Sheet title="Looking it up…" onClose={close} closeLabel="Cancel"><p class="muted">Barcode {open.code}</p></Sheet>}
       {open?.kind === 'amount' && (
         <AmountSheet food={open.food} meal={open.meal} entry={open.entry} s={s} onClose={close} onSave={(e) => {
           const [d2, own] = ensureOwnCopy(d, open.food);
@@ -111,7 +129,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           onDelete={() => { update(deleteEntry(d, open.entry.id)); close(); }} />
       )}
       {open?.kind === 'new' && (
-        <NewFoodSheet name={open.name} s={s} onClose={close} onSave={(f) => {
+        <NewFoodSheet name={open.name} barcode={open.barcode} note={open.note} s={s} onClose={close} onSave={(f) => {
           update(saveFood(d, f));
           setOpen({ kind: 'amount', meal: open.meal, food: f });
         }} />
@@ -177,8 +195,8 @@ function amountText(e: Entry): string {
 
 // ---------------------------------------------------------------- add: search and recents
 
-function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick }: {
-  d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void;
+function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan }: {
+  d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void;
 }) {
   const [q, setQ] = useState('');
   const usda = useUsda();
@@ -190,11 +208,14 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick }: {
   const label = s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
   return (
     <Sheet title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
-      <input type="search" placeholder="Search foods" aria-label="Search foods" value={q} autoFocus onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+      <div class="add-row" style="margin-top:0">
+        <input type="search" placeholder="Search foods" aria-label="Search foods" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+        <button class="primary" onClick={onScan}>Scan</button>
+      </div>
       {!q.trim() && recents.length > 0 && <p class="muted small" style="margin-top:0.5rem">Recent</p>}
       {results.map((f) => (
         <button class="list-row" onClick={() => onPick(f)}>
-          <span>{f.favourite ? '★ ' : ''}{f.name}{f.brand && <small class="muted block">{f.brand}</small>}</span>
+          <span>{f.favourite ? '★ ' : ''}{f.name}{(f.brand || f.source !== 'own') && <small class="muted block">{[f.brand, SOURCE[f.source]].filter(Boolean).join(' · ')}</small>}</span>
           <span class="muted small nowrap">{fmt(f.kcal ?? 0)} kcal</span>
         </button>
       ))}
@@ -229,6 +250,7 @@ function AmountSheet({ food, meal, entry, s, onClose, onSave }: {
   return (
     <Sheet title={food.name} onClose={onClose} closeLabel="Cancel">
       {food.brand && <p class="muted small">{food.brand}</p>}
+      {food.source === 'off' && <p class="muted small">Data from Open Food Facts (ODbL), entered by volunteers: check it against the label.</p>}
       <div class="add-row">
         <input type="text" inputMode="decimal" aria-label="Amount" placeholder={unit === 'g' ? 'Grams' : 'How many'} value={qty} autoFocus onInput={(e) => setQty((e.target as HTMLInputElement).value)} />
         <select aria-label="Unit" value={unit} onChange={(e) => { const u = (e.target as HTMLSelectElement).value; setUnit(u); if (u !== 'g' && !qty) setQty('1'); }}>
@@ -288,8 +310,8 @@ const FIELDS: { k: keyof Nutrients; label: string; required?: boolean }[] = [
   { k: 'salt', label: 'Salt, g' }, { k: 'alcohol_g', label: 'Alcohol, g' },
 ];
 
-function NewFoodSheet({ name, s, onClose, onSave }: { name: string; s: Settings; onClose: () => void; onSave: (f: FoodRow) => void }) {
-  const [v, setV] = useState<Record<string, string>>({ name, brand: '', barcode: '', servName: '', servGrams: '' });
+function NewFoodSheet({ name, barcode, note, s, onClose, onSave }: { name: string; barcode?: string; note?: string; s: Settings; onClose: () => void; onSave: (f: FoodRow) => void }) {
+  const [v, setV] = useState<Record<string, string>>({ name, brand: '', barcode: barcode ?? '', servName: '', servGrams: '' });
   const set = (k: string, x: string) => setV({ ...v, [k]: x });
   const n = Object.fromEntries(FIELDS.map((f) => [f.k, parse(v[f.k] ?? '')])) as Nutrients;
   const ok = v.name.trim() && FIELDS.every((f) => !f.required || n[f.k] !== null);
@@ -298,6 +320,7 @@ function NewFoodSheet({ name, s, onClose, onSave }: { name: string; s: Settings;
   const sg = parse(v.servGrams);
   return (
     <Sheet title="New food" onClose={onClose} closeLabel="Cancel">
+      {note && <p class="note">{note}</p>}
       <div class="form">
         <label>Name<input type="text" value={v.name} onInput={(e) => set('name', (e.target as HTMLInputElement).value)} /></label>
         <label>Brand (optional)<input type="text" value={v.brand} onInput={(e) => set('brand', (e.target as HTMLInputElement).value)} /></label>

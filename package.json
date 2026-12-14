@@ -1,6 +1,6 @@
 {
   "name": "gym-app",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Personal training, body and recovery tracker (PWA)",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "barcode-detector": "^3.2.6",
     "preact": "^11.3.0"
   },
   "devDependencies": {

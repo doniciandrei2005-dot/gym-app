@@ -88,12 +88,13 @@ export function saveFood(d: FoodData, f: Food): FoodData {
 }
 
 /**
- * Makes sure a food picked from the USDA list (id "usda:<fdcId>") is one of your foods, so it shows in
+ * Makes sure a food picked from the USDA list (id "usda:<fdcId>") or scanned from Open Food Facts
+ * (id "off:<barcode>") is one of your foods, so it shows in
  * recents and can be favourited. Returns the data and the food's own id.
  */
 export function ensureOwnCopy(d: FoodData, f: Food): [FoodData, Food] {
-  if (!f.id.startsWith('usda:')) return [d, f];
-  const have = d.foods.find((x) => x.source === 'usda' && x.source_ref === f.source_ref);
+  if (!f.id.startsWith('usda:') && !f.id.startsWith('off:')) return [d, f];
+  const have = d.foods.find((x) => (x.source === f.source && x.source_ref === f.source_ref) || (f.barcode && x.barcode === f.barcode));
   if (have) return [d, have];
   const copy: Food = { ...f, id: crypto.randomUUID() };
   return [saveFood(d, copy), copy];
