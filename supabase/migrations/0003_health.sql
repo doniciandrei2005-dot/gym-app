@@ -135,8 +135,15 @@ end $$;
 -- ---------------------------------------------------------------- entry point for the Shortcut
 -- p_data keys (all optional, text, one sample per line "start;end;value;source"):
 --   hrv, sleep (value = stage name), rhr, weight, steps (one line per day: "day start;;steps;").
-create or replace function public.health_ingest(p_token text, p_data jsonb) returns jsonb
+-- Older two-argument version (replaced by the one below). Dropping a function removes no data.
+drop function if exists public.health_ingest(text, jsonb);
+-- The Shortcut sends each type as its own top-level Text field (hrv, rhr, weight, sleep, steps).
+-- p_data (a dictionary holding the same keys) is still accepted.
+create or replace function public.health_ingest(
+  p_token text, hrv text default null, rhr text default null, weight text default null,
+  sleep text default null, steps text default null, p_data jsonb default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
 declare
   uid uuid; tok uuid;
   n int := 0; c int;
@@ -147,6 +154,7 @@ declare
   msg text;
   raw text;
 begin
+  p_data := coalesce(p_data, '{}'::jsonb);
   select id, user_id into tok, uid from health_tokens
    where token_hash = health_token_hash(coalesce(p_token, ''))
      and revoked_at is null and deleted_at is null;
@@ -162,6 +170,8 @@ begin
       p_data := health_unwrap_text(p_data #>> '{}');
     end;
   end if;
+  if jsonb_typeof(p_data) <> 'object' then p_data := '{}'; end if;
+  p_data := p_data || jsonb_strip_nulls(jsonb_build_object('hrv', health_ingest.hrv, 'rhr', health_ingest.rhr, 'weight', health_ingest.weight, 'sleep', health_ingest.sleep, 'steps', health_ingest.steps));
   if not exists (select 1 from jsonb_object_keys(coalesce(p_data, '{}')) k where k in ('hrv','rhr','weight','sleep','steps')) then
     raw := left(p_data #>> '{}', 300);
   end if;
@@ -215,10 +225,13 @@ begin
 
   -- Short summary for the phone's notification.
   select * into rd from recovery_days
-   where user_id = uid and deleted_at is null order by date desc limit 1;
+   where user_id = uid and deleted_at is null
+     and (sleep_h is not null or hrv_ms is not null or resting_hr is not null)
+   order by date desc limit 1;
   select weight_kg into w from weigh_ins
    where user_id = uid and deleted_at is null order by measured_at desc limit 1;
   msg := concat_ws(' · ',
+    case when rd.date is not null and rd.date <> current_date then to_char(rd.date, 'DD Mon') end,
     case when rd.sleep_h is not null then format('Sleep %sh%s', floor(rd.sleep_h), lpad(round((rd.sleep_h % 1) * 60)::text, 2, '0')) end,
     case when rd.hrv_ms is not null then format('HRV %s ms', round(rd.hrv_ms)) end,
     case when rd.resting_hr is not null then format('RHR %s', round(rd.resting_hr)) end,
@@ -241,7 +254,7 @@ begin
 end $$;
 
 -- Only the entry point is callable from outside, by anyone holding a valid token.
-revoke all on function public.health_ingest(text, jsonb) from public;
+revoke all on function public.health_ingest(text, text, text, text, text, text, jsonb) from public;
 revoke all on function public.health_rollup(uuid, date) from public;
-grant execute on function public.health_ingest(text, jsonb) to anon, authenticated;
+grant execute on function public.health_ingest(text, text, text, text, text, text, jsonb) to anon, authenticated;
 grant execute on function public.health_token_hash(text) to authenticated;

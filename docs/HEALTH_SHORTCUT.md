@@ -69,10 +69,8 @@ Do the same block for each of these types:
     - URL: the Address from the app.
     - Method: **POST**.
     - Headers: `apikey` = the apikey from the app, and `Content-Type` = `application/json`.
-    - Request Body: **JSON**, with two fields:
-      - `p_token` (Text) = `Key`
-      - `p_data` (Dictionary) with five Text fields: `hrv` = `HRV`, `rhr` = `RHR`,
-        `weight` = `Weight`, `sleep` = `Sleep`, `steps` = `Steps`
+    - Request Body: **JSON**, with six **Text** fields at the top level (no Dictionary):
+      `p_token` = `Key`, `hrv` = `HRV`, `rhr` = `RHR`, `weight` = `Weight`, `sleep` = `Sleep`, `steps` = `Steps`.
 11. **Get Dictionary Value**: `message` from Contents of URL.
 12. **Show Notification**: Dictionary Value.
 
