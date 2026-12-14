@@ -8,7 +8,7 @@ export interface Slot {
   sets: number; start_weight: number | null; backup_for: string | null; abs_rotation: boolean;
 }
 export interface SessionRow { id: string; date: string; day_type: string }
-export interface HistSet { session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null }
+export interface HistSet { id?: string; session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null }
 export interface WeighIn { date: string; weight_kg: number }
 
 export interface TrainingData {
@@ -57,10 +57,10 @@ export async function loadTraining(): Promise<TrainingData> {
     : [];
   const ids = new Set(sessions.map((s) => s.id));
   const sets = (await all<HistSet & { kind: string }>((a, b) => sb.from('sets')
-      .select('session_id,exercise_id,set_number,weight,reps,bodyweight,kind,sessions!inner(date)')
+      .select('id,session_id,exercise_id,set_number,weight,reps,bodyweight,kind,sessions!inner(date)')
       .is('deleted_at', null).eq('kind', 'working').gte('sessions.date', since).order('logged_at').range(a, b)))
     .filter((s) => ids.has(s.session_id))
-    .map(({ session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight === null ? null : Number(bodyweight) }));
+    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight === null ? null : Number(bodyweight) }));
   const d: TrainingData = {
     loadedAt: Date.now(),
     exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step) })),
@@ -96,4 +96,14 @@ export function bodyweightToday(d: TrainingData): number | null {
   const week = d.weighIns.filter((w) => w.date >= addDays(today, -6));
   if (week.length) return Math.round((week.reduce((a, w) => a + w.weight_kg, 0) / week.length) * 10) / 10;
   return d.weighIns.length ? d.weighIns[d.weighIns.length - 1].weight_kg : null;
+}
+
+/** Removes a session from the phone's copy (after a soft delete). */
+export function dropSessionFromCache(sessionId: string): TrainingData | null {
+  const c = cached();
+  if (!c) return null;
+  c.sessions = c.sessions.filter((s) => s.id !== sessionId);
+  c.sets = c.sets.filter((s) => s.session_id !== sessionId);
+  storeCache(c);
+  return c;
 }

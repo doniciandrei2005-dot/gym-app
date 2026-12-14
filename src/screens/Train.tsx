@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
-import { cached, loadTraining, historyFor, storeCache, type TrainingData } from '../data/training';
+import { cached, loadTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData } from '../data/training';
 import { buildSession, planItem, suggestedDay } from '../data/plan';
 import { useActive, setActive, saveSessionRow, saveSetRow, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
-import { usePending } from '../data/outbox';
+import { usePending, softDelete } from '../data/outbox';
 import { e1rm } from '../rules/brzycki';
 import { adjustAfterSet, effectiveLoad } from '../rules/recommend';
 import { warmups } from '../rules/warmup';
@@ -18,30 +18,42 @@ import { beep, unlockAudio } from '../lib/beep';
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 
-function useTraining(): [TrainingData | null, string, () => void] {
+function useTraining(): [TrainingData | null, string, () => void, (d: TrainingData) => void] {
   const [d, setD] = useState<TrainingData | null>(cached());
   const [err, setErr] = useState('');
   const reload = () => { loadTraining().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
   useEffect(reload, []);
-  return [d, err, reload];
+  return [d, err, reload, setD];
 }
 
 export function Train() {
   const settings = useSettings();
-  const [data, err, reload] = useTraining();
+  const [data, err, reload, setData] = useTraining();
   const active = useActive();
   const [summary, setSummary] = useState<{ s: ActiveSession; d: TrainingData } | null>(null);
   useWakeLock(!!active);
 
   if (!settings || !data) return <section class="card muted">{err || 'Loading…'}</section>;
   if (summary) return <Summary s={summary.s} d={summary.d} onClose={() => { setSummary(null); reload(); }} />;
-  if (!active) return <Start d={data} s={settings} err={err} />;
+  if (!active) return <Start d={data} s={settings} err={err} onChange={setData} />;
   return <SessionView a={active} d={data} s={settings} onFinish={(s) => setSummary({ s, d: data })} />;
 }
 
-function Start({ d, s, err }: { d: TrainingData; s: Settings; err: string }) {
+/** Soft-deletes a session and its sets (kept in the database with history, hidden everywhere). */
+function deleteSession(d: TrainingData, sessionId: string, extraSetIds: string[] = []) {
+  const ids = new Set([...d.sets.filter((x) => x.session_id === sessionId && x.id).map((x) => x.id!), ...extraSetIds]);
+  ids.forEach((id) => softDelete('sets', id));
+  softDelete('sessions', sessionId);
+  return dropSessionFromCache(sessionId);
+}
+
+function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: string; onChange: (d: TrainingData) => void }) {
   const sug = suggestedDay(d, s);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const recent = [...d.sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const countSets = (id: string) => d.sets.filter((x) => x.session_id === id).length;
   const [day, setDay] = useState(sug.dayType);
+  useEffect(() => setDay(sug.dayType), [sug.dayType]);
   const preview = useMemo(() => buildSession(d, s, day), [d, s, day]);
   const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
   if (!d.slots.length) return <section class="card"><p class="muted">No program found. Import your data in Settings first.</p></section>;
@@ -67,13 +79,29 @@ function Start({ d, s, err }: { d: TrainingData; s: Settings; err: string }) {
         ))}
       </section>
       <button class="primary" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day)); }}>Start {DAY_LABEL[day] ?? day}</button>
+      <section class="card" style="margin-top:1rem">
+        <h2>Recent sessions</h2>
+        {recent.map((x) => (
+          <div class="row-between">
+            <span>{x.date} · {DAY_LABEL[x.day_type] ?? x.day_type} <span class="muted">· {countSets(x.id)} sets</span></span>
+            <button class="link danger-text" onClick={() => setConfirm(x.id)}>Delete</button>
+          </div>
+        ))}
+      </section>
+      {confirm && (
+        <Sheet onClose={() => setConfirm(null)}>
+          <h2>Delete this session?</h2>
+          <p class="muted">It disappears from the app and from all stats. It stays recoverable in the database history.</p>
+          <button class="primary danger" onClick={() => { const c = deleteSession(d, confirm); setConfirm(null); if (c) onChange(c); }}>Delete session</button>
+        </Sheet>
+      )}
     </>
   );
 }
 
 function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData; s: Settings; onFinish: (s: ActiveSession) => void }) {
   const pending = usePending();
-  const [sheet, setSheet] = useState<null | 'stop' | { swap: string }>(null);
+  const [sheet, setSheet] = useState<null | 'stop' | 'discard' | { swap: string }>(null);
   const exOf = (id: string) => d.exercises.find((e) => e.id === id)!;
   const needsBw = a.items.some((i) => exOf(i.exerciseId).loading === 'bodyweight_plus_load') && a.bodyweight === null;
   const anyLogged = a.items.some((i) => i.logged.length);
@@ -182,6 +210,17 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       ))}
       <button class="primary" onClick={() => finish()}>{anyLogged ? 'Finish session' : 'Cancel session'}</button>
       <button class="danger-link" onClick={() => setSheet('stop')}>Stop rule: I feel unwell</button>
+      {anyLogged && <button class="danger-link muted" onClick={() => setSheet('discard')}>Discard this session</button>}
+      {sheet === 'discard' && (
+        <Sheet onClose={() => setSheet(null)}>
+          <h2>Discard this session?</h2>
+          <p class="muted">All sets logged in it are removed from the app and the stats.</p>
+          <button class="primary danger" onClick={() => {
+            deleteSession(d, a.id, a.items.flatMap((i) => i.logged.map((x) => x.id)));
+            setSheet(null); setActive(null);
+          }}>Discard session</button>
+        </Sheet>
+      )}
 
       {sheet === 'stop' && (
         <Sheet onClose={() => setSheet(null)}>

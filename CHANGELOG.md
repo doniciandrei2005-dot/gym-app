@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1 - 2026-12-14
+- Delete a session: "Recent sessions" on the Train screen, and "Discard this session" during one. Soft delete (rows hidden, kept with history).
+
 ## 0.4.0 - 2026-12-14
 - Step 4: Train screen. Next day from the rotation (with a rest warning after 3 days in a row), plan preview,
   recommended weight and reps per set (Brzycki, base e1RM from the last 90 days, double progression from

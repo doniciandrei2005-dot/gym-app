@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 
-interface Item { table: string; row: Record<string, unknown>; queuedAt: number }
+interface Item { table: string; row: Record<string, unknown>; queuedAt: number; op?: 'upsert' | 'update' }
 const KEY = 'gym:outbox';
 const listeners = new Set<(n: number) => void>();
 
@@ -15,12 +15,23 @@ function write(items: Item[]) {
   listeners.forEach((l) => l(items.length));
 }
 
-/** Queue a row (insert or full update) and try to send it right away. */
+/** Queue a full row (insert or full update) and try to send it right away. */
 export function save(table: string, row: Record<string, unknown>) {
-  const items = read().filter((i) => !(i.table === table && i.row.id === row.id)); // keep only the latest version
-  items.push({ table, row, queuedAt: Date.now() });
+  const items = read().filter((i) => !(i.table === table && i.row.id === row.id && i.op !== 'update')); // keep only the latest version
+  items.push({ table, row, queuedAt: Date.now(), op: 'upsert' });
   write(items);
   void flush();
+}
+
+/** Queue a partial change to an existing row (e.g. a soft delete). */
+export function patch(table: string, id: string, changes: Record<string, unknown>) {
+  write([...read(), { table, row: { id, ...changes }, queuedAt: Date.now(), op: 'update' }]);
+  void flush();
+}
+
+/** Soft delete: the row stays in the database (with its history) but is hidden everywhere. */
+export function softDelete(table: string, id: string) {
+  patch(table, id, { deleted_at: new Date().toISOString() });
 }
 
 let flushing = false;
@@ -32,7 +43,10 @@ export async function flush(): Promise<void> {
       const items = read();
       if (!items.length) break;
       const it = items[0];
-      const { error } = await supabase.from(it.table).upsert(it.row, { onConflict: 'id', defaultToNull: false });
+      const { id, ...changes } = it.row;
+      const { error } = it.op === 'update'
+        ? await supabase.from(it.table).update(changes).eq('id', id as string)
+        : await supabase.from(it.table).upsert(it.row, { onConflict: 'id', defaultToNull: false });
       if (error) {
         // Network trouble: stop and retry later. A rejected row would block the queue, so move it to the end.
         if (/fetch|network|Failed/i.test(error.message)) break;
