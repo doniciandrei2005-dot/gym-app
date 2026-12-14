@@ -243,19 +243,27 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .progress span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.2s; }
 
 .rest-bar {
-  position: sticky; top: calc(env(safe-area-inset-top) + 3.3rem); z-index: 3; overflow: hidden;
+  position: fixed; left: 0.75rem; right: 0.75rem; bottom: calc(env(safe-area-inset-bottom) + 3.75rem); z-index: 5; overflow: hidden;
+  max-width: 616px; margin: 0 auto;
   display: flex; justify-content: space-between; align-items: center; background: var(--accent); color: var(--accent-text);
-  border-radius: var(--r); padding: 0.75rem 1rem; margin-bottom: 0.75rem;
+  border-radius: 14px; padding: 0.45rem 0.9rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
+.rest-bar > div { display: flex; align-items: baseline; gap: 0.6rem; }
+.rest-bar .link { padding: 0.55rem 0.6rem; }
+.rest-space { height: 4rem; }
 .rest-bar .rest-fill { position: absolute; inset: 0 auto 0 0; background: rgba(255, 255, 255, 0.18); transition: width 0.25s linear; }
 .rest-bar > *:not(.rest-fill) { position: relative; }
-.rest-bar .rest-time { font-size: 1.6rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-.rest-bar .rest-label { font-size: 0.8125rem; opacity: 0.85; display: block; }
+.rest-bar .rest-time { font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.rest-bar .rest-label { font-size: 0.8125rem; opacity: 0.85; }
 .rest-bar .link { color: var(--accent-text); font-weight: 600; }
 .rest-bar.over { background: var(--green); color: #fff; }
 .rest-bar.over .link { color: #fff; }
 
-.ex { transition: opacity 0.15s; }
+.ex { transition: opacity 0.15s; scroll-margin-top: calc(env(safe-area-inset-top) + 6.6rem); }
+.ex.later { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+.ex.later .ex-name { font-weight: 600; }
+.ex-done-line .tick.later-num { background: var(--sunk); color: var(--muted); }
+.ex-actions { display: flex; gap: 0.4rem; flex: none; }
 .ex.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .ex-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
 .ex-name { font-size: 1.0625rem; font-weight: 650; margin: 0; }

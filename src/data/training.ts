@@ -110,11 +110,12 @@ export function dropSessionFromCache(sessionId: string): TrainingData | null {
 }
 
 /** Training data: the phone's copy first, then a fresh load. */
-export function useTraining(): [TrainingData | null, string, () => void, (d: TrainingData) => void] {
+export function useTraining(maxAgeMs = 0): [TrainingData | null, string, () => void, (d: TrainingData) => void] {
   const [d, setD] = useState<TrainingData | null>(cached());
   const [err, setErr] = useState('');
-  const reload = () => { loadTraining().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
-  useEffect(reload, []);
+  const reload = () => { loadTraining().then((x) => { storeCache(x); setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  // maxAgeMs: skip the fresh load while the phone's copy is younger than this (Today uses it to stay light).
+  useEffect(() => { const c = cached(); if (!maxAgeMs || !c || Date.now() - c.loadedAt > maxAgeMs) reload(); }, []);
   return [d, err, reload, setD];
 }
 

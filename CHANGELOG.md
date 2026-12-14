@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.0 (2026-12-14)
+Phase 4 (polish), update 1: faster at the gym.
+- Starting a session opens at the first exercise. When you finish an exercise, the next one scrolls into view.
+- Only the current exercise shows its weight and rep controls. The ones still to come are one line ("3 × 55 kg · 9/7/7"); tap one to open it.
+- The rest timer is a slim bar just above the tabs, so the session header and the current exercise stay visible.
+- Today has a training card right under the recovery score: the next session with its time and a Start button, "Session in progress" with Continue, or what you did today and what's next.
+- Today's cardio card now knows when you lifted today (it used an old copy of your sessions).
+- Clearer headline: "Train, stop 2 reps short" when the plan is cut to 2 reps short (it said "Train, but it won't count"), and "Train, not counted for stalls" for a cold. Rules unchanged.
+
 ## 0.21.0 (2026-12-14)
 Phase 3, step 6b: cardio from Apple Health. Needs migration 0009 and two new blocks in the Health Shortcut (docs/HEALTH_SHORTCUT.md, last section).
 - The Shortcut can send heart rate (from 100 bpm up) and VO2max. VO2max readings go straight into the VO2max chart (one per day; a value you typed is never replaced).
