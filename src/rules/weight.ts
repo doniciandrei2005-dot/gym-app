@@ -9,6 +9,8 @@ export interface FlaggedWeighIn extends WeighInRow { flags: Flag[]; median: numb
 export interface BodyRules {
   noiseMedianDeltaKg: number;
   noiseMedianWindowDays: number;
+  /** 'calendarWeek': median of that Monday-Sunday week; 'trailing': the last N days up to the reading. */
+  noiseMedianMode: 'calendarWeek' | 'trailing';
   postTripNoisyWeighIns: number;
   avgWindowDays: number;
   minCleanForConfidence: number;
@@ -22,6 +24,12 @@ function median(xs: number[]): number | null {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
+/** Monday of the week that holds `date` (yyyy-mm-dd). */
+export function mondayOf(date: string): string {
+  const dow = new Date(date + 'T12:00:00Z').getUTCDay(); // 0 = Sunday
+  return addDays(date, -((dow + 6) % 7));
+}
+
 /** Flags every weigh-in. Flagged ones are kept and shown, but left out of the average and trend. */
 export function flagWeighIns(rows: WeighInRow[], trips: Trip[], r: BodyRules): FlaggedWeighIn[] {
   const sorted = [...rows].sort((a, b) => a.measured_at.localeCompare(b.measured_at));
@@ -31,8 +39,10 @@ export function flagWeighIns(rows: WeighInRow[], trips: Trip[], r: BodyRules): F
     sorted.filter((w) => w.date > t.end_date).slice(0, r.postTripNoisyWeighIns).forEach((w) => postTrip.add(w.id));
   }
   return sorted.map((w) => {
-    const from = addDays(w.date, -(r.noiseMedianWindowDays - 1));
-    const med = median(sorted.filter((x) => x.date >= from && x.date <= w.date).map((x) => x.weight_kg));
+    const [from, to] = r.noiseMedianMode === 'calendarWeek'
+      ? [mondayOf(w.date), addDays(mondayOf(w.date), 6)]
+      : [addDays(w.date, -(r.noiseMedianWindowDays - 1)), w.date];
+    const med = median(sorted.filter((x) => x.date >= from && x.date <= to).map((x) => x.weight_kg));
     const flags: Flag[] = [];
     if (r.startDate && w.date < r.startDate) flags.push('before_start');
     if (postTrip.has(w.id)) flags.push('post_trip');

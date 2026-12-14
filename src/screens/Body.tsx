@@ -71,7 +71,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
         <div class="sheet-bg" onClick={() => setSel(null)}>
           <div class="sheet" onClick={(e) => e.stopPropagation()}>
             <h2>{sel.date} · {kg(sel.weight_kg)} kg</h2>
-            {sel.median !== null && <p class="muted">7-day median {kg(sel.median)} kg</p>}
+            {sel.median !== null && <p class="muted">Week median {kg(sel.median)} kg</p>}
             <button class="secondary" onClick={() => toggleFasted(sel)}>{sel.not_fasted ? 'Mark as fasted' : 'Mark as not fasted'}</button>
             <button class="secondary danger-text" onClick={() => remove(sel)}>Delete weigh-in</button>
             <button class="link" style="display:block;margin:0.5rem auto 0" onClick={() => setSel(null)}>Close</button>

@@ -34,6 +34,7 @@ export interface Settings {
   body: {
     noiseMedianDeltaKg: number;
     noiseMedianWindowDays: number;
+    noiseMedianMode: 'calendarWeek' | 'trailing';
     postTripNoisyWeighIns: number;
     avgWindowDays: number;
     minCleanForConfidence: number;
@@ -98,6 +99,7 @@ export const DEFAULTS: Settings = {
   body: {
     noiseMedianDeltaKg: 0.5,
     noiseMedianWindowDays: 7,
+    noiseMedianMode: 'calendarWeek',
     postTripNoisyWeighIns: 2,
     avgWindowDays: 7,
     minCleanForConfidence: 4,

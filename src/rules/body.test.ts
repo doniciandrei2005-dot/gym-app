@@ -3,7 +3,7 @@ import { flagWeighIns, cleanAverage, trend, type WeighInRow, type BodyRules } fr
 import { verdictFor, score, baseline, type RecoveryDay, type RecoveryRules } from './recovery';
 import { addDays } from '../lib/dates';
 
-const BR: BodyRules = { noiseMedianDeltaKg: 0.5, noiseMedianWindowDays: 7, postTripNoisyWeighIns: 2, avgWindowDays: 7, minCleanForConfidence: 4, startDate: '2026-10-28' };
+const BR: BodyRules = { noiseMedianDeltaKg: 0.5, noiseMedianWindowDays: 7, noiseMedianMode: 'trailing', postTripNoisyWeighIns: 2, avgWindowDays: 7, minCleanForConfidence: 4, startDate: '2026-10-28' };
 const w = (date: string, kg: number, extra: Partial<WeighInRow> = {}): WeighInRow =>
   ({ id: date + kg, date, measured_at: date + 'T07:00:00Z', weight_kg: kg, not_fasted: false, source: 'health', ...extra });
 
@@ -19,6 +19,13 @@ describe('weigh-ins', () => {
     expect(by('2026-12-09')).toEqual([]);
     expect(by('2026-12-10')).toEqual(['not_fasted']);
     expect(by('2026-12-11')).toContain('off_median');
+  });
+  it('calendar-week median', () => {
+    // Week Mon 30 Nov - Sun 6 Dec: median 85.9, so 86.7 on Monday is off by 0.8.
+    const rows = [w('2026-11-30', 86.7), w('2026-12-02', 85.8), w('2026-12-03', 85.9), w('2026-12-04', 85.6), w('2026-12-05', 85.9), w('2026-12-06', 86.3)];
+    const f = flagWeighIns(rows, [], { ...BR, noiseMedianMode: 'calendarWeek' });
+    expect(f[0].flags).toEqual(['off_median']);
+    expect(f.slice(1).every((x) => x.flags.length === 0)).toBe(true);
   });
   it('average uses clean weigh-ins in 7 days; low confidence under 4', () => {
     const f = flagWeighIns([w('2026-12-10', 84), w('2026-12-12', 84.2), w('2026-12-14', 84.4)], [], BR);

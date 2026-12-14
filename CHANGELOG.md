@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1 - 2026-12-14
+- Off-median weigh-in flag uses the calendar week (Monday-Sunday) median (setting body.noiseMedianMode; "trailing" keeps the old way).
+
 ## 0.7.0 - 2026-12-14
 - Today: recovery verdict (train / train not counted / reduce / rest) with score 0-100 and reasons, morning check-in (alcohol, away, sick, soreness), next session with time estimate, weight and party-day status.
 - Body: 7-day clean average, week-on-week change, 14-day trend with interval, change since start, weigh-in list with noise flags (after trip, not fasted, off median, before start), manual weigh-in, recovery log, trips and party days.
