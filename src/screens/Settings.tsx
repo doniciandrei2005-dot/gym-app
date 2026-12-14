@@ -63,3 +63,4 @@ export function Settings({ email }: { email: string }) {
     </>
   );
 }
+
