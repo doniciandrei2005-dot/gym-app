@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'preact/hooks';
 // Loads what the Train screen needs and keeps a copy on the phone, so it also works offline.
 import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
@@ -60,7 +61,7 @@ export async function loadTraining(): Promise<TrainingData> {
       .select('id,session_id,exercise_id,set_number,weight,reps,bodyweight,kind,sessions!inner(date)')
       .is('deleted_at', null).eq('kind', 'working').gte('sessions.date', since).order('logged_at').range(a, b)))
     .filter((s) => ids.has(s.session_id))
-    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight === null ? null : Number(bodyweight) }));
+    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight == null ? null : Number(bodyweight) }));
   const d: TrainingData = {
     loadedAt: Date.now(),
     exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step) })),
@@ -107,3 +108,13 @@ export function dropSessionFromCache(sessionId: string): TrainingData | null {
   storeCache(c);
   return c;
 }
+
+/** Training data: the phone's copy first, then a fresh load. */
+export function useTraining(): [TrainingData | null, string, () => void, (d: TrainingData) => void] {
+  const [d, setD] = useState<TrainingData | null>(cached());
+  const [err, setErr] = useState('');
+  const reload = () => { loadTraining().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  useEffect(reload, []);
+  return [d, err, reload, setD];
+}
+

@@ -1,7 +1,265 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useSettings } from '../lib/settings';
+import { useTraining, bodyweightToday, type TrainingData } from '../data/training';
+import { useBody, type BodyData } from '../data/body';
+import { byExercise } from '../data/stats';
+import { weekText } from '../data/week';
+import { series, change, stallStatus, weeklySets, weekStart, type Point } from '../rules/stats';
+import { flagWeighIns, cleanAverage, trend, clean } from '../rules/weight';
+import { verdictFor } from '../rules/recovery';
+import { addDays, localDate, fmtDay } from '../lib/dates';
+import type { Settings } from '../config/defaults';
+import type { Exercise } from '../rules/types';
+import { Loading } from './ui';
+import { LineChart, BarChart } from './stats/charts';
+import { MuscleFigure } from './stats/figure';
+
+type Tab = 'strength' | 'sets' | 'weight' | 'recovery';
+const TABS: [Tab, string][] = [['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['recovery', 'Recovery']];
+const pctText = (p: number) => `${p > 0 ? '+' : ''}${(p * 100).toFixed(1)}%`;
+
 export function Stats() {
+  const s = useSettings();
+  const [t, err] = useTraining();
+  const [b] = useBody();
+  const [tab, setTab] = useState<Tab>('strength');
+  if (!s || !t) return <Loading err={err} />;
   return (
-    <section class="card empty">
-      <p>Strength per lift, weekly sets per muscle, stalls and charts are coming next.</p>
+    <>
+      <CopyWeek t={t} b={b} s={s} />
+      <div class="segmented" role="tablist">
+        {TABS.map(([k, l]) => <button role="tab" aria-selected={k === tab} class={k === tab ? 'seg on' : 'seg'} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {tab === 'strength' && <Strength t={t} s={s} />}
+      {tab === 'sets' && <Sets t={t} s={s} />}
+      {tab === 'weight' && (b ? <Weight b={b} s={s} /> : <Loading />)}
+      {tab === 'recovery' && (b ? <Recovery b={b} s={s} /> : <Loading />)}
+    </>
+  );
+}
+
+function CopyWeek({ t, b, s }: { t: TrainingData; b: BodyData | null; s: Settings }) {
+  const [state, setState] = useState<'' | 'copied' | 'failed'>('');
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <section class="card copy-week">
+      <div class="row-between">
+        <div>
+          <strong>Copy my week</strong>
+          <p class="muted small">The last 7 days as text, ready to paste into a chat.</p>
+        </div>
+        <button class="primary pill" onClick={async () => {
+          const txt = weekText(t, b, s, localDate());
+          try { await navigator.clipboard.writeText(txt); setState('copied'); setText(null); }
+          catch { setState('failed'); setText(txt); }
+          setTimeout(() => setState(''), 2000);
+        }}>{state === 'copied' ? 'Copied' : 'Copy'}</button>
+      </div>
+      {text && <textarea class="copy-box" readOnly value={text} rows={10} onFocus={(e) => (e.target as HTMLTextAreaElement).select()} />}
+      {state === 'failed' && <p class="muted small">The phone blocked copying. Select the text above and copy it.</p>}
     </section>
+  );
+}
+
+interface LiftStat { ex: Exercise; pts: Point[]; ch: ReturnType<typeof change>; stall: ReturnType<typeof stallStatus> }
+
+function Strength({ t, s }: { t: TrainingData; s: Settings }) {
+  const start = s.body.startDate;
+  const [range, setRange] = useState<'start' | 'all'>(start ? 'start' : 'all');
+  const from = range === 'start' ? start : null;
+  const per = useMemo(() => byExercise(t), [t]);
+  const bw = bodyweightToday(t);
+  const today = localDate();
+  const weeks = useMemo(() => {
+    const out: string[] = [];
+    for (let w = weekStart(from ?? addDays(today, -364)); w <= today; w = addDays(w, 7)) out.push(w);
+    return out;
+  }, [from, today]);
+  const [wi, setWi] = useState(weeks.length - 1);
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => setWi(weeks.length - 1), [weeks.length]);
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => setWi((i) => { if (i >= weeks.length - 1) { setPlaying(false); return i; } return i + 1; }), 500);
+    return () => clearInterval(id);
+  }, [playing, weeks.length]);
+  const asOf = wi >= weeks.length - 1 ? today : addDays(weeks[wi], 6);
+
+  const lifts: LiftStat[] = useMemo(() => t.exercises.filter((e) => e.active).map((ex) => {
+    const sess = per.get(ex.id) ?? [];
+    const pts = series(ex, sess, s.training.maxRepsForProjection, bw);
+    return { ex, pts, ch: change(pts, from), stall: stallStatus(ex, sess, s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw }) };
+  }).filter((l) => l.pts.length > 0).sort((a, b) => (b.ch?.pct ?? -9) - (a.ch?.pct ?? -9)), [t, s, from]);
+
+  const muscleChange = useMemo(() => {
+    const acc: Record<string, number[]> = {};
+    for (const l of lifts) {
+      const c = change(l.pts, from, asOf);
+      if (c && l.ex.muscle) (acc[l.ex.muscle] ??= []).push(c.pct);
+    }
+    const out: Record<string, number | null> = {};
+    for (const m of Object.keys(s.muscles)) out[m] = acc[m] ? acc[m].reduce((x, y) => x + y, 0) / acc[m].length : null;
+    return out;
+  }, [lifts, from, asOf, s]);
+
+  const [sel, setSel] = useState<string | null>(null);
+  const picked = lifts.find((l) => l.ex.id === sel) ?? null;
+  const stalls = lifts.filter((l) => l.stall.count > 0 || l.stall.deload).sort((a, b) => b.stall.count - a.stall.count);
+  const rangeLabel = from ? `since ${fmtDay(from, false)}` : 'over the last year';
+
+  return (
+    <>
+      {start && (
+        <div class="segmented small-seg" role="group" aria-label="Range">
+          <button class={range === 'start' ? 'seg on' : 'seg'} onClick={() => setRange('start')}>Since {fmtDay(start, false).replace(/^\w+ /, '')}</button>
+          <button class={range === 'all' ? 'seg on' : 'seg'} onClick={() => setRange('all')}>Long-term</button>
+        </div>
+      )}
+      <section class="card">
+        <div class="card-head"><h2 class="card-title">Muscles</h2><span class="muted small">{wi >= weeks.length - 1 ? 'Now' : `Week of ${fmtDay(weeks[wi], false)}`}</span></div>
+        <MuscleFigure change={muscleChange} labels={s.muscles} />
+        <div class="slider-row">
+          <button class="small-btn" aria-label={playing ? 'Pause' : 'Play the weeks'} onClick={() => { if (!playing && wi >= weeks.length - 1) setWi(0); setPlaying(!playing); }}>{playing ? 'Pause' : 'Play'}</button>
+          <input type="range" min={0} max={weeks.length - 1} value={wi} aria-label="Week" onInput={(e) => { setPlaying(false); setWi(Number((e.target as HTMLInputElement).value)); }} />
+        </div>
+        <p class="hint"><span class="key up" /> stronger <span class="key down" /> weaker {rangeLabel}. 1% stronger draws the muscle 2% bigger.</p>
+        <div class="muscle-list">
+          {Object.entries(muscleChange).filter(([, v]) => v !== null).sort((a, b) => b[1]! - a[1]!).map(([m, v]) => (
+            <div class="muscle-row"><span>{s.muscles[m] ?? m}</span><strong class={v! > 0.005 ? 'up-text' : v! < -0.005 ? 'down-text' : 'muted'}>{pctText(v!)}</strong></div>
+          ))}
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">Strength by lift</h2>
+        <p class="muted small" style="margin-bottom:0.4rem">Estimated 1-rep max from sets of 10 reps or fewer. Tap a lift for its chart. Dots show sessions without progress, out of 3.</p>
+        {lifts.map((l) => (
+          <>
+            <button class={'list-row lift' + (sel === l.ex.id ? ' on' : '')} aria-expanded={sel === l.ex.id} onClick={() => setSel(sel === l.ex.id ? null : l.ex.id)}>
+              <span class="lift-name">{l.ex.name}
+                <small class="muted">{Math.round(l.pts[l.pts.length - 1].value)} kg now{l.ex.loading === 'bodyweight_plus_load' ? ', with bodyweight' : ''} <StallDots n={l.stall.count} deload={l.stall.deload} /></small>
+              </span>
+              {l.ch ? <span class={'trend ' + (l.ch.pct > 0.005 ? 'up' : l.ch.pct < -0.005 ? 'down' : 'same')}>{pctText(l.ch.pct)}</span> : <span class="muted small">new</span>}
+            </button>
+            {picked && picked.ex.id === l.ex.id && (
+              <div class="lift-chart">
+                <LineChart label={`${l.ex.name} estimated 1-rep max`} unit="kg" fmt={(v) => v.toFixed(1)}
+                  dots={l.pts.filter((p) => !from || p.date >= from).map((p) => ({ date: p.date, y: p.value, hollow: !p.counted, note: p.counted ? undefined : 'not counted' }))} />
+              </div>
+            )}
+          </>
+        ))}
+        {!lifts.length && <p class="muted">Log a few sessions and your lifts show up here.</p>}
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">Stalls</h2>
+        {stalls.length ? stalls.map((l) => (
+          <div class="stall-row">
+            <div class="row-between"><strong>{l.ex.name}</strong><StallDots n={l.stall.count} deload={l.stall.deload} /></div>
+            <p class="muted small">{l.stall.deload ? 'Deload watch: the last 2 sessions were 5% or more under your best. ' : l.stall.stalled ? 'Stalled: 3 counted sessions without progress. ' : `${l.stall.count} session${l.stall.count === 1 ? '' : 's'} without progress. `}{l.stall.fix ?? 'Keep going; it stalls at 3.'}</p>
+          </div>
+        )) : <p class="muted">Every lift progressed in its last counted session.</p>}
+        <p class="hint">Progress means a new best, a set above the rep range, more reps at the same weight, or holding up after a weight increase. Sessions after illness or short sleep don't count.</p>
+      </section>
+    </>
+  );
+}
+
+function StallDots({ n, deload }: { n: number; deload: boolean }) {
+  return (
+    <span class={'stall-dots' + (n >= 3 || deload ? ' hot' : '')} aria-label={`${n} of 3 sessions without progress${deload ? ', deload watch' : ''}`}>
+      {[0, 1, 2].map((i) => <i class={i < n ? 'on' : ''} />)}
+      {deload && <em>deload</em>}
+    </span>
+  );
+}
+
+function Sets({ t, s }: { t: TrainingData; s: Settings }) {
+  const thisWeek = weekStart(localDate());
+  const [w, setW] = useState(thisWeek);
+  const rows = useMemo(() => weeklySets(w, t.sessions, t.sets, t.exercises, t.slots), [t, w]);
+  const sessions = t.sessions.filter((x) => x.date >= w && x.date <= addDays(w, 6)).length;
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.done, r.planned ?? 0)));
+  return (
+    <section class="card">
+      <div class="week-nav">
+        <button class="icon-sm" aria-label="Previous week" onClick={() => setW(addDays(w, -7))}>‹</button>
+        <div><strong>{w === thisWeek ? 'This week' : `Week of ${fmtDay(w, false)}`}</strong><span class="muted small"> {sessions} session{sessions === 1 ? '' : 's'}</span></div>
+        <button class="icon-sm" aria-label="Next week" disabled={w >= thisWeek} onClick={() => setW(addDays(w, 7))}>›</button>
+      </div>
+      {rows.map((r) => (
+        <div class="set-bar-row">
+          <div class="row-between"><span>{s.muscles[r.muscle] ?? r.muscle}</span>
+            <span class={r.planned !== null && r.done < r.planned ? 'warn-text small' : 'muted small'}>{r.done}{r.planned !== null ? ` of ${r.planned}` : ''} sets</span></div>
+          <div class="set-bar">
+            {r.planned !== null && <span class="plan" style={{ width: `${(r.planned / max) * 100}%` }} />}
+            <span class="done" style={{ width: `${(r.done / max) * 100}%` }} />
+          </div>
+        </div>
+      ))}
+      {!rows.length && <p class="muted">No sessions this week yet.</p>}
+      <p class="hint">Working sets per muscle. The outline is the plan for the sessions you did that week; abs follow their own rotation.</p>
+    </section>
+  );
+}
+
+function Weight({ b, s }: { b: BodyData; s: Settings }) {
+  const [days, setDays] = useState(90);
+  const today = localDate();
+  const fl = useMemo(() => flagWeighIns(b.weighIns, b.trips, s.body), [b, s]);
+  const from = addDays(today, -(days - 1));
+  const shown = fl.filter((w) => w.date >= from);
+  const avgLine = [...new Set(shown.map((w) => w.date))].map((d) => ({ date: d, y: cleanAverage(fl, d, s.body).avg })).filter((p): p is { date: string; y: number } => p.y !== null);
+  const tr = trend(fl, today);
+  const gaps = b.trips.filter((x) => x.end_date >= from);
+  return (
+    <section class="card">
+      <div class="segmented small-seg" role="group" aria-label="Range">
+        {[30, 90, 365].map((n) => <button class={n === days ? 'seg on' : 'seg'} onClick={() => setDays(n)}>{n === 365 ? '1 year' : `${n} days`}</button>)}
+      </div>
+      <LineChart label="Weigh-ins and 7-day average" unit="kg"
+        dots={shown.map((w) => ({ date: w.date, y: w.weight_kg, hollow: !clean(w), note: clean(w) ? undefined : 'left out' }))} line={avgLine} />
+      <p class="hint"><span class="key dot" /> weigh-in <span class="key hollow" /> left out (noise) <span class="key line" /> 7-day average of clean weigh-ins</p>
+      {tr && <p class="small" style="margin-top:0.6rem">Trend over 14 days: <strong>{tr.perWeek > 0 ? '+' : ''}{tr.perWeek.toFixed(2)} kg/week</strong>, likely between {tr.low.toFixed(2)} and {tr.high.toFixed(2)}.</p>}
+      {gaps.length > 0 && <p class="muted small">Trips in this range: {gaps.map((g) => `${g.place ?? 'trip'} ${fmtDay(g.start_date, false)} to ${fmtDay(g.end_date, false)}`).join('; ')}.</p>}
+    </section>
+  );
+}
+
+function Recovery({ b, s }: { b: BodyData; s: Settings }) {
+  const today = localDate();
+  const from = addDays(today, -29);
+  const ctx = { trips: b.trips, partyDates: b.partyDates };
+  const rows = useMemo(() => b.recovery.filter((r) => r.date >= from).map((r) => ({ r, v: verdictFor(b.recovery, r.date, ctx, s.recovery) })), [b, s]);
+  const cls = (sc: number | null) => (sc === null ? 'none' : sc < 35 ? 'bad' : sc < 50 ? 'warn' : 'good');
+  const alcohol = rows.filter(({ r }) => r.alcohol || b.partyDates.includes(r.date)).length;
+  const shortN = rows.filter(({ r }) => r.sleep_h !== null && r.sleep_h < s.recovery.shortSleepH).length;
+  return (
+    <>
+      <section class="card">
+        <h2 class="card-title">Recovery score, 30 days</h2>
+        <BarChart label="Recovery score per morning" unit="" yMax={100} ref={50} refLabel="your normal"
+          bars={rows.map(({ r, v }) => ({ date: r.date, y: v.score, cls: cls(v.score), note: [r.alcohol ? 'after alcohol' : '', r.away ? 'away' : ''].filter(Boolean).join(', ') || undefined }))} />
+        <p class="hint">Green 50 and up, yellow 35 to 49, red under 35. {alcohol} morning{alcohol === 1 ? '' : 's'} after alcohol in this range.</p>
+      </section>
+      <section class="card">
+        <h2 class="card-title">Sleep</h2>
+        <BarChart label="Hours of sleep per night" unit="" ref={s.recovery.shortSleepH} refLabel={`${s.recovery.shortSleepH} h`} fmt={(v) => `${Math.floor(v)}h${String(Math.round((v % 1) * 60)).padStart(2, '0')}`}
+          bars={rows.map(({ r }) => ({ date: r.date, y: r.sleep_h, cls: r.sleep_h !== null && r.sleep_h < s.recovery.shortSleepH ? 'warn' : 'neutral' }))} />
+        <p class="hint">{shortN} night{shortN === 1 ? '' : 's'} under {s.recovery.shortSleepH} h.</p>
+      </section>
+      <section class="card">
+        <h2 class="card-title">HRV</h2>
+        <LineChart label="HRV per morning" unit="ms" fmt={(v) => String(Math.round(v))}
+          dots={rows.filter(({ r }) => r.hrv_ms !== null).map(({ r, v }) => ({ date: r.date, y: r.hrv_ms!, hollow: !v.eligible, note: v.hrvIgnored ? 'ignored' : undefined }))} />
+      </section>
+      <section class="card">
+        <h2 class="card-title">Resting heart rate</h2>
+        <LineChart label="Resting heart rate per morning" unit="bpm" fmt={(v) => String(Math.round(v))}
+          dots={rows.filter(({ r }) => r.resting_hr !== null).map(({ r, v }) => ({ date: r.date, y: r.resting_hr!, hollow: !v.eligible }))} />
+        <p class="hint">Hollow dots are mornings after alcohol or away from home, which don't count toward your normal.</p>
+      </section>
+    </>
   );
 }

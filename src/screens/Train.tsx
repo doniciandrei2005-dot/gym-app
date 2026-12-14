@@ -2,7 +2,7 @@ import { estimateMinutes, minutesPerSet } from '../rules/estimate';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
-import { cached, loadTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData } from '../data/training';
+import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData } from '../data/training';
 import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
 import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
@@ -23,14 +23,6 @@ import { beep, unlockAudio } from '../lib/beep';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
-
-function useTraining(): [TrainingData | null, string, () => void, (d: TrainingData) => void] {
-  const [d, setD] = useState<TrainingData | null>(cached());
-  const [err, setErr] = useState('');
-  const reload = () => { loadTraining().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
-  useEffect(reload, []);
-  return [d, err, reload, setD];
-}
 
 export function Train() {
   const settings = useSettings();

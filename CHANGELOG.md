@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-12-14)
+Stats screen (step 7).
+- Copy my week: the last 7 days as plain text (sessions with every set, weight, each morning's recovery, flags) for a chat.
+- Strength: muscle figure, front and back (1% stronger = 2% bigger, capped at 25%), with a week slider and Play; change per muscle as a list; every lift's estimated 1-rep max with its change and a chart; stall table with the fix to try. Since the start date or long-term.
+- Stall rule: "best" means the best of the last 90 days and never before the program start date, so an old peak from before the recomp does not trigger a stall or deload watch. Weighted pull-ups use bodyweight.
+- Sets: working sets per muscle per week against the plan for the sessions done.
+- Weight: weigh-ins (noise hollow) with the 7-day average line, 30 days, 90 days or a year; trend and trips.
+- Recovery: 30 days of scores, sleep, HRV and resting heart rate.
+- Charts: tap or drag to read a day.
+
 ## 0.7.4 (2026-12-14)
 - Recent sessions: tap one to see every set, grouped by exercise, with duration and whether it counts for stalls. "Show older sessions" lists up to 30.
 
