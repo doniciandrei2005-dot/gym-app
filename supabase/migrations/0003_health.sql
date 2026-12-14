@@ -125,6 +125,7 @@ declare
   rd recovery_days;
   w numeric;
   msg text;
+  raw text;
 begin
   select id, user_id into tok, uid from health_tokens
    where token_hash = health_token_hash(coalesce(p_token, ''))
@@ -132,6 +133,15 @@ begin
   if uid is null then
     raise exception 'Unknown or revoked health token' using errcode = '28000';
   end if;
+  -- Shortcuts may send the dictionary as a JSON string: unwrap it.
+  if jsonb_typeof(p_data) = 'string' then
+    begin
+      p_data := (p_data #>> '{}')::jsonb;
+    exception when others then
+      raw := left(p_data #>> '{}', 300);
+    end;
+  end if;
+
   update health_tokens set last_used_at = now()
    where id = tok and (last_used_at is null or last_used_at < now() - interval '1 hour');
 
@@ -202,7 +212,8 @@ begin
         'lines', (select count(*) from regexp_split_to_table(coalesce(p_data ->> k, ''), E'\r?\n') l where trim(l) <> ''),
         'first', left(split_part(coalesce(p_data ->> k, ''), E'\n', 1), 120)))
       from unnest(array['hrv','rhr','weight','sleep','steps']) k),
-    'data_type', jsonb_typeof(p_data));
+    'data_type', jsonb_typeof(p_data),
+    'raw', raw);
 end $$;
 
 -- Only the entry point is callable from outside, by anyone holding a valid token.
