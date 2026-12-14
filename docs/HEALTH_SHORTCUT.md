@@ -7,7 +7,7 @@ The Shortcut sends:
 - resting heart rate
 - weight
 - steps
-- heart rate from 100 bpm up, to find your 4x4 intervals (migration 0009)
+- heart rate (the database keeps readings from 100 bpm up), to find your 4x4 intervals (migration 0009)
 - VO2max (the watch's cardio fitness, migration 0009)
 
 The database turns those into one row per morning. Each sync shows a notification such as
@@ -59,7 +59,7 @@ Do the same block for each of these types:
 | Resting Heart Rate | `RHR` | |
 | Weight | `Weight` | |
 | Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
-| Heart Rate | `HR` | Add a filter: **Value** is greater than `100`. Otherwise the Shortcut sends thousands of resting readings and gets slow |
+| Heart Rate | `HR` | No value filter is needed (iOS compares Value only as text there). The database keeps readings from 100 bpm up |
 | VO2 Max | `VO2` | Shown in Health as Cardio Fitness |
 
 **Steps** (one total per day)
@@ -111,7 +111,7 @@ You can also sync any time with Settings → **Sync Health now**.
 1. Supabase → SQL Editor → New query → paste `supabase/migrations/0009_cardio_health.sql` → Run.
 2. In the Shortcut, copy the HRV block twice (long-press the **Find Health Samples** action → Duplicate,
    and the same for its Repeat, Combine Text and Set Variable).
-3. First copy: Type **Heart Rate**, add the filter **Value is greater than 100**, Set Variable → `HR`.
+3. First copy: Type **Heart Rate**, Set Variable → `HR`. No Value filter: the database drops readings under 100 bpm.
 4. Second copy: Type **VO2 Max**, Set Variable → `VO2`.
 5. In **Get Contents of URL**, add two Text fields: `hr` = `HR` and `vo2` = `VO2`.
 6. Run it once. The notification looks as before; on Mondays it ends with "Scorecard ready".
