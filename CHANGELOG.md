@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0 (2026-12-14)
+Phase 4 (polish), updates 2 and 3: shorter screens and one Settings page.
+- Settings › Your numbers: Training, Recovery, Body and check-ins, Food and lifestyle, Cardio and Weekly scorecard, each with a one-line summary. Tap one to change its numbers (rest timer, sessions in a row, sleep goal and short-night limits, HRV and resting HR limits, check-in interval and height, party days, target check, 4x4 watts and HR band, sprint finisher, steps goal, planned sessions). Saved to your settings in the database; the morning notification uses the same recovery numbers.
+- Settings and Program have a back arrow.
+- Body: the last 5 weigh-ins, 7 mornings and 3 trips, each with Show more.
+- Stats: the six tabs sit in two rows, so Recovery is no longer cut off.
+- Charts: the axis always runs from a whole step below to a whole step above your data, so there are labels at both ends (the VO2max chart had a single label in the middle).
+
 ## 0.22.0 (2026-12-14)
 Phase 4 (polish), update 1: faster at the gym.
 - Starting a session opens at the first exercise. When you finish an exercise, the next one scrolls into view.

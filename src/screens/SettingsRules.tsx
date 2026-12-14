@@ -1,0 +1,176 @@
+// Settings > your numbers: every per-user rule that has a simple number, date or switch, grouped by area.
+// Each group opens a panel; saving writes only the changed fields into user_settings (merged with the rest).
+import { useState } from 'preact/hooks';
+import type { Settings } from '../config/defaults';
+import { saveSettings } from '../lib/settings';
+import { go } from '../lib/route';
+import { Sheet, Switch } from './ui';
+
+type Kind = 'number' | 'int' | 'date' | 'bool';
+interface Field { path: string; label: string; kind: Kind; unit?: string; hint?: string; nullable?: boolean; placeholder?: string }
+interface Group { key: string; title: string; summary: (s: Settings) => string; fields: Field[]; note?: string; link?: { label: string; to: 'program' } }
+
+const get = (s: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), s);
+function nest(path: string, v: unknown): Record<string, unknown> {
+  return path.split('.').reverse().reduce<unknown>((acc, k) => ({ [k]: acc }), v) as Record<string, unknown>;
+}
+const num = (x: unknown) => (x === null || x === undefined || x === '' ? '–' : String(x));
+
+export const GROUPS: Group[] = [
+  {
+    key: 'training', title: 'Training',
+    summary: (s) => `Rest ${s.training.restSeconds} s · up to ${s.training.maxSessionsInARow} days in a row`,
+    fields: [
+      { path: 'training.restSeconds', label: 'Rest between sets', kind: 'int', unit: 's' },
+      { path: 'training.maxSessionsInARow', label: 'Sessions in a row before a rest day', kind: 'int' },
+      { path: 'training.reducedSessionSets', label: 'Sets per exercise on a reduced day', kind: 'int' },
+      { path: 'training.e1rmWindowDays', label: 'Days of history for the base e1RM', kind: 'int', unit: 'days' },
+    ],
+    link: { label: 'Program, exercises and rep ranges', to: 'program' },
+  },
+  {
+    key: 'recovery', title: 'Recovery',
+    summary: (s) => `Sleep goal ${s.recovery.sleepTargetH} h · HRV low under ${num(s.recovery.reduceHrvBelow)}`,
+    fields: [
+      { path: 'recovery.sleepTargetH', label: 'Sleep goal', kind: 'number', unit: 'h' },
+      { path: 'recovery.shortSleepH', label: 'Short night (sets stop 2 short) under', kind: 'number', unit: 'h' },
+      { path: 'recovery.restSleepBelowH', label: 'Rest day after a night under', kind: 'number', unit: 'h', nullable: true, placeholder: 'off' },
+      { path: 'recovery.stopShortBelowScore', label: 'Sets stop 2 short when the score is under', kind: 'int' },
+      { path: 'recovery.reduceHrvBelow', label: 'Go lighter when HRV is under', kind: 'int', unit: 'ms', nullable: true, placeholder: 'off' },
+      { path: 'recovery.restRestingHrAbove', label: 'Rest when resting HR is over', kind: 'int', unit: 'bpm', nullable: true, placeholder: 'off' },
+    ],
+    note: 'The morning notification uses the same numbers.',
+  },
+  {
+    key: 'body', title: 'Body and check-ins',
+    summary: (s) => `Every ${s.body.checkinEveryDays} days · height ${num(s.body.checkin.heightCm)} cm`,
+    fields: [
+      { path: 'body.startDate', label: 'Day 1 (for "since start")', kind: 'date' },
+      { path: 'body.checkinEveryDays', label: 'Check-in every', kind: 'int', unit: 'days' },
+      { path: 'body.checkin.heightCm', label: 'Height', kind: 'number', unit: 'cm', nullable: true },
+      { path: 'body.checkin.remindDaysBefore', label: 'Remind me this many days before', kind: 'int' },
+      { path: 'body.checkin.skipAfterDaysLate', label: 'Count as skipped after days late', kind: 'int' },
+    ],
+  },
+  {
+    key: 'food', title: 'Food and lifestyle',
+    summary: (s) => `${s.lifestyle.partyDaysPerMonth} party days a month · check every ${s.nutrition.targetCheck.everyDays} days`,
+    fields: [
+      { path: 'lifestyle.partyDaysPerMonth', label: 'Party days allowed per month', kind: 'int' },
+      { path: 'nutrition.targetCheck.everyDays', label: 'Target check every', kind: 'int', unit: 'days' },
+      { path: 'nutrition.targetCheck.stepKcal', label: 'Calories changed per check', kind: 'int', unit: 'kcal' },
+      { path: 'nutrition.targetCheck.lowerIfWaistUpCm', label: 'Lower calories when the waist rises by', kind: 'number', unit: 'cm', nullable: true, placeholder: 'off' },
+    ],
+    note: 'Calorie and macro targets come from the target check in Stats › Food, so each change keeps its reason.',
+  },
+  {
+    key: 'cardio', title: 'Cardio',
+    summary: (s) => `4x4 step ${s.cardio.fourByFour.wattsStep} W · sprints ${s.cardio.sprint.enabled ? 'on' : 'off'}`,
+    fields: [
+      { path: 'cardio.fourByFour.startWatts', label: '4x4 start watts', kind: 'int', unit: 'W', nullable: true, hint: 'Only used before your first 4x4.' },
+      { path: 'cardio.fourByFour.wattsStep', label: 'Watts added after a clean 4x4', kind: 'int', unit: 'W' },
+      { path: 'cardio.fourByFour.hrBand.min', label: 'Peak HR band from', kind: 'int', unit: 'bpm', nullable: true },
+      { path: 'cardio.fourByFour.hrBand.max', label: 'Peak HR band to', kind: 'int', unit: 'bpm', nullable: true },
+      { path: 'cardio.sprint.enabled', label: 'Sprint finisher after push and pull', kind: 'bool' },
+      { path: 'cardio.steps.dailyGoal', label: 'Daily steps goal', kind: 'int', nullable: true, placeholder: 'none: my 4-week average' },
+    ],
+  },
+  {
+    key: 'scorecard', title: 'Weekly scorecard',
+    summary: (s) => `Planned sessions: ${s.scorecard.plannedSessionsPerWeek ?? 'your 4-week average'}`,
+    fields: [
+      { path: 'scorecard.plannedSessionsPerWeek', label: 'Sessions planned per week', kind: 'int', nullable: true, placeholder: 'my 4-week average' },
+    ],
+  },
+];
+
+export function RulesSettings({ s, onSaved }: { s: Settings; onSaved: () => void }) {
+  const [open, setOpen] = useState<Group | null>(null);
+  return (
+    <section class="card">
+      <h2 class="card-title">Your numbers</h2>
+      {GROUPS.map((g) => (
+        <button class="list-row" onClick={() => setOpen(g)}>
+          <span><strong>{g.title}</strong><span class="muted small" style="display:block">{g.summary(s)}</span></span>
+          <span class="chev muted">›</span>
+        </button>
+      ))}
+      {open && <GroupSheet g={open} s={s} onClose={() => setOpen(null)} onSaved={onSaved} />}
+    </section>
+  );
+}
+
+function GroupSheet({ g, s, onClose, onSaved }: { g: Group; s: Settings; onClose: () => void; onSaved: () => void }) {
+  const init = Object.fromEntries(g.fields.map((f) => [f.path, get(s, f.path)]));
+  const [vals, setVals] = useState<Record<string, unknown>>(Object.fromEntries(g.fields.map((f) => [f.path, f.kind === 'bool' ? !!init[f.path] : init[f.path] ?? ''])));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  function parse(f: Field, raw: unknown): { ok: boolean; v: unknown } {
+    if (f.kind === 'bool') return { ok: true, v: !!raw };
+    const t = String(raw ?? '').trim().replace(',', '.');
+    if (t === '') return f.nullable ? { ok: true, v: null } : { ok: false, v: null };
+    if (f.kind === 'date') return { ok: /^\d{4}-\d{2}-\d{2}$/.test(t), v: t };
+    const n = Number(t);
+    if (!Number.isFinite(n) || n < 0) return { ok: false, v: null };
+    return { ok: true, v: f.kind === 'int' ? Math.round(n) : n };
+  }
+  const parsed = g.fields.map((f) => ({ f, ...parse(f, vals[f.path]) }));
+  const bad = parsed.find((p) => !p.ok);
+
+  async function submit() {
+    let change: Record<string, unknown> = {};
+    for (const p of parsed) {
+      if (p.v === init[p.f.path] || (p.v === null && init[p.f.path] == null)) continue;
+      change = mergeInto(change, nest(p.f.path, p.v));
+    }
+    // The HR band is stored as one value: both ends or nothing.
+    if (g.key === 'cardio') {
+      const lo = parsed.find((p) => p.f.path.endsWith('hrBand.min'))!.v as number | null;
+      const hi = parsed.find((p) => p.f.path.endsWith('hrBand.max'))!.v as number | null;
+      const fb = ((change.cardio as Record<string, unknown> | undefined)?.fourByFour ?? {}) as Record<string, unknown>;
+      delete fb.hrBand;
+      if (lo !== (s.cardio.fourByFour.hrBand?.min ?? null) || hi !== (s.cardio.fourByFour.hrBand?.max ?? null)) {
+        change = mergeInto(change, { cardio: { fourByFour: { hrBand: lo !== null && hi !== null ? { min: lo, max: hi } : null } } });
+      }
+    }
+    if (!Object.keys(change).length) { onClose(); return; }
+    setBusy(true);
+    try { await saveSettings(change); onSaved(); onClose(); }
+    catch (e) { setErr(navigator.onLine ? (e as Error).message : 'Needs a connection.'); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Sheet title={g.title} onClose={onClose} closeLabel="Cancel">
+      <div class="form">
+        {g.fields.map((f) => f.kind === 'bool' ? (
+          <Switch label={f.label} hint={f.hint ?? ''} checked={!!vals[f.path]} onChange={(v) => setVals({ ...vals, [f.path]: v })} />
+        ) : (
+          <label>
+            {f.label}{f.unit ? `, ${f.unit}` : ''}
+            {f.kind === 'date'
+              ? <input type="date" value={String(vals[f.path] ?? '')} onInput={(e) => setVals({ ...vals, [f.path]: (e.target as HTMLInputElement).value })} />
+              : <input type="text" inputMode={f.kind === 'int' ? 'numeric' : 'decimal'} placeholder={f.placeholder ?? ''} value={String(vals[f.path] ?? '')}
+                  onInput={(e) => setVals({ ...vals, [f.path]: (e.target as HTMLInputElement).value })} />}
+            {f.hint && <span class="hint">{f.hint}</span>}
+          </label>
+        ))}
+        {g.note && <p class="hint">{g.note}</p>}
+        {g.link && <button class="link" style="text-align:left" onClick={() => { onClose(); go(g.link!.to); }}>{g.link.label} ›</button>}
+        {bad && <p class="note">Check "{bad.f.label}": a number{bad.f.nullable ? ', or empty for none' : ''}.</p>}
+        {err && <p class="note">{err}</p>}
+        <button class="primary" disabled={!!bad || busy} onClick={submit}>{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function mergeInto(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    const cur = out[k];
+    out[k] = cur && typeof cur === 'object' && v && typeof v === 'object' ? mergeInto(cur as Record<string, unknown>, v as Record<string, unknown>) : v;
+  }
+  return out;
+}

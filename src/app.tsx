@@ -41,6 +41,11 @@ export function App() {
   return (
     <div class="shell">
       <header class="top">
+        {(route === 'settings' || route === 'program') && (
+          <button class="icon-btn back-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go(route === 'program' ? 'train' : 'today'))}>
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+        )}
         <span class="title">
           {route === 'today' && <span class="subtitle">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
           {route === 'settings' ? 'Settings' : route === 'program' ? 'Program' : TABS.find((t) => t.id === route)?.label}
