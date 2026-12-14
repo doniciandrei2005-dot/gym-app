@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 (2026-12-14)
+Phase 3, step 2: the weekly scorecard.
+- Stats > Week (first tab): the last full Monday-Sunday week. Sessions done vs planned (planned = your average of the 4 weeks before, rounded, unless a number is set), stalled and deload-watch lifts, 7-day weight average with the change and trend, food days on target with protein misses, party days (week and month vs allowance), nights under 7 h, the check-in due that week, 4x4 done, and the target check date. Each line is coloured green, yellow or red.
+- Actions: the rules add their own for the new week (stall and deload fixes, protein, the 4x4, check-in and target check dates); you can add up to 3 of your own. Next week's scorecard asks Done or Not done for each.
+- Copy my week now includes cardio, any check-in (waist, Navy body fat, tape) and this week's actions.
+- Works before migration 0008 is run (check-in, cardio and actions stay empty until then).
+
 ## 0.16.0 (2026-12-14)
 Phase 3 (body), step 1: database only, nothing new on screen yet.
 - Migration 0008: tables checkins (tape and photo mornings, Navy body fat with the height used, skipped check-ins), measurements (one row per tape reading; the waist is read 3 times and the median used), photos (rows pointing at files in storage), cardio_sessions (4x4 intervals with watts, peak heart rate and arm help; sprint finishers; Apple Health workouts never added twice), vo2max and week_actions (scorecard actions per Monday week, typed or from the rules). Same RLS, soft delete and edit history as every table. The weekly backup and the app's export include them.

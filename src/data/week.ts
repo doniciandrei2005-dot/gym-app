@@ -10,13 +10,16 @@ import { byExercise } from './stats';
 import { cachedFood, type FoodData } from './food';
 import { dayTotals, targetFor, onTarget } from '../rules/nutrition';
 import { adherence } from '../rules/target';
+import { cachedBodyLog, type BodyLog } from './bodylog';
+import { weekStart } from '../rules/stats';
+import { median } from '../rules/checkin';
 
 const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const n1 = (x: number) => (Math.round(x * 100) / 100).toString();
 const sgn = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
 const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
-export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today: string, food: FoodData | null = cachedFood()): string {
+export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today: string, food: FoodData | null = cachedFood(), log: BodyLog | null = cachedBodyLog()): string {
   const from = addDays(today, -6);
   const L: string[] = [`My week ${fmtDay(from, false)} to ${fmtDay(today, false)} (from my gym app)`, ''];
 
@@ -87,6 +90,24 @@ export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today
       const pMiss = rows.filter((r) => tg && (r.t.status === 'logged') && r.t.protein < tg.protein_floor).length;
       if (pMiss) flags.push(`Protein under the floor on ${pMiss} logged day${pMiss === 1 ? '' : 's'}`);
     }
+  }
+
+  if (log?.ready) {
+    const cardio = log.cardio.filter((c) => c.date >= from && c.date <= today);
+    if (cardio.length) {
+      L.push('', 'Cardio:');
+      for (const c of cardio) {
+        const iv = c.intervals.length ? `, intervals ${c.intervals.map((x) => `${x.watts ?? c.hard_watts ?? '?'} W peak ${x.peak_hr ?? '?'}${x.arm_help ? ' (arms)' : ''}`).join('; ')}` : '';
+        L.push(`- ${fmtDay(c.date, false)}: ${c.kind}${c.minutes ? `, ${Math.round(c.minutes)} min` : ''}${iv}`);
+      }
+    }
+    for (const c of log.checkins.filter((x) => x.date >= from && x.date <= today && !x.skipped)) {
+      const m = log.measurements.filter((x) => x.checkin_id === c.id);
+      const waist = median(m.filter((x) => x.site === 'waist').map((x) => x.value_cm));
+      L.push('', `Check-in ${fmtDay(c.date, false)}: ${[waist !== null ? `waist ${waist} cm` : '', c.navy_bf !== null ? `Navy body fat ${c.navy_bf}%` : '', ...m.filter((x) => x.site !== 'waist' && x.reading === 1).map((x) => `${x.site.replace(/_/g, ' ')} ${x.value_cm}`)].filter(Boolean).join(', ')}`);
+    }
+    const acts = log.actions.filter((a) => a.week_start === weekStart(today)).sort((a, c) => a.position - c.position);
+    if (acts.length) { L.push('', 'Actions this week:'); for (const a of acts) L.push(`- ${a.text}${a.done === true ? ' (done)' : a.done === false ? ' (not done)' : ''}`); }
   }
 
   L.push('', 'Flags:');
