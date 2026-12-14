@@ -119,6 +119,9 @@ describe('rotation and abs', () => {
     expect(absToday('legs', [null], abs)).toBeNull();
     expect(absToday('push', ['Weighted Incline Sit-Up'], abs)).toBeNull();
     expect(absToday('push', ['Weighted Incline Sit-Up', null], abs)).toBe('Hanging Straight Leg-Hip Raise');
+    // Missed abs day: due one session later, then the off day follows.
+    expect(absToday('pull', ['Weighted Incline Sit-Up', null, null], abs)).toBe('Hanging Straight Leg-Hip Raise');
+    expect(absToday('push', [null, 'Hanging Straight Leg-Hip Raise'], abs)).toBeNull();
   });
 });
 
