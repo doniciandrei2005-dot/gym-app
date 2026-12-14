@@ -126,7 +126,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
           <button class="small-btn" aria-label={playing ? 'Pause' : 'Play the weeks'} onClick={() => { if (!playing && wi >= weeks.length - 1) setWi(0); setPlaying(!playing); }}>{playing ? 'Pause' : 'Play'}</button>
           <input type="range" min={0} max={weeks.length - 1} value={wi} aria-label="Week" onInput={(e) => { setPlaying(false); setWi(Number((e.target as HTMLInputElement).value)); }} />
         </div>
-        <p class="hint"><span class="key up" /> stronger <span class="key down" /> weaker {rangeLabel}. The deeper the colour, the bigger the change.</p>
+        <p class="hint"><span class="key lvl-up" /> stronger <span class="key lvl-flat" /> about the same <span class="key lvl-down" /> weaker, {rangeLabel}. The deeper the colour, the bigger the change.</p>
         <div class="muscle-list">
           {Object.entries(muscleChange).filter(([, v]) => v !== null).sort((a, b) => b[1]! - a[1]!).map(([m, v]) => (
             <div class="muscle-row"><span>{s.muscles[m] ?? m}</span><strong class={v! > 0.005 ? 'up-text' : v! < -0.005 ? 'down-text' : 'muted'}>{pctText(v!)}</strong></div>

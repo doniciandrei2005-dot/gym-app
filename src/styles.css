@@ -404,19 +404,19 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .key.up { background: var(--up); } .key.down { background: var(--down); }
 .key.dot { background: var(--muted); } .key.hollow { border: 1.5px solid var(--muted); }
 .key.line { width: 14px; height: 2px; border-radius: 1px; background: var(--accent); vertical-align: 3px; }
-.figure { display: block; width: 100%; max-width: 420px; margin: 0 auto; }
-.figure { --fig-base: #d6e2f3; --fig-line: #4f74ad; --fig-up: var(--up); --fig-down: var(--down); }
-@media (prefers-color-scheme: dark) { .figure { --fig-base: #243042; --fig-line: #7f9ccc; } }
-.figure .outline-stroke { fill: none; stroke: var(--fig-line); stroke-width: 2.4; stroke-linejoin: round; }
-.figure .outline-fill { fill: var(--fig-base); stroke: none; }
-.figure .detail { fill: none; stroke: var(--fig-line); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.figure .mg { cursor: pointer; }
-.figure .m { fill: var(--fig-base); stroke: var(--fig-line); stroke-width: 1.2; stroke-linejoin: round; transition: fill 0.3s ease; }
-.figure .fibre { fill: none; stroke: var(--fig-line); stroke-width: 0.8; stroke-linecap: round; opacity: 0.6; pointer-events: none; }
-.figure .m.flat { fill: color-mix(in srgb, var(--muted) 30%, var(--fig-base)); }
-.figure .mg.sel .m { stroke-width: 2.4; }
+.figure-wrap { background: #ffffff; border-radius: 12px; padding: 4px; max-width: 460px; margin: 0 auto; }
+.figure { display: block; width: 100%; height: auto; }
+.figure { --lvl-down: #e5533d; --lvl-flat: #f5a623; --lvl-up: #1f8f45; --lvl-none: #b6c2cf; }
+.figure .m { fill: transparent; pointer-events: all; cursor: pointer; transition: fill 0.25s ease; }
+.figure .m.on { mix-blend-mode: multiply; fill-opacity: 0.85; }
+.figure .m.on.down { fill: var(--lvl-down); }
+.figure .m.on.flat { fill: var(--lvl-flat); }
+.figure .m.on.up { fill: var(--lvl-up); }
+.figure .m.on.none { fill: var(--lvl-none); }
+.figure .m.last { stroke: #1e3f66; stroke-width: 2.5; stroke-linejoin: round; }
+.figure-tools { display: flex; justify-content: center; gap: 0.5rem; margin-top: 0.4rem; }
 .figure-readout { text-align: center; font-size: 0.875rem; min-height: 1.4em; margin: 0.2rem 0 0.4rem; }
-.figure .axis { fill: var(--muted); font-size: 10px; }
+.key.lvl-down { background: #e5533d; } .key.lvl-flat { background: #f5a623; } .key.lvl-up { background: #1f8f45; }
 .slider-row { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; }
 .slider-row input { flex: 1; }
 .muscle-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; margin-top: 0.6rem; }

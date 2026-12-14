@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.25.0 (2026-12-14)
-- Stats › Strength: the muscle figure is now an anatomy chart, front and back. The whole body is drawn as muscles in line art on a light body colour (pecs, delts, biceps, triceps, forearms, abs, obliques and serratus, the quads and sartorius, adductors, traps and the muscles over the shoulder blade, lats, lower back, glutes, hamstrings, calves). Each muscle is tinted by its strength change, deeper for a bigger change (full colour from 40%). Proportions follow a classic anatomy chart: small head, long legs, arms angled out, broad chest and back, clear ab blocks. Muscles no longer change size. Tap a muscle to see its name and change under the figure. Works in dark mode.
+- Stats › Strength: the muscle figure is now Andrei's anatomy chart picture, front and back, with every muscle tappable on its own, left and right (each one has an id and data-muscle, such as biceps-brachii-left). Selected muscles are coloured by their group's strength change: green stronger, orange about the same, red weaker, deeper for a bigger change. All muscles with data start selected; tap one to clear or select it, or use All and None. The readout names the last muscle tapped. The chart sits on a white panel in dark mode too.
 
 ## 0.24.0 (2026-12-14)
 Phase 4 (polish), update 4: feel and accessibility.
