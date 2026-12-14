@@ -87,3 +87,56 @@ export function vo2Trend(vo2: { date: string; value: number }[]): { latest: { da
   const base = [...xs].filter((v) => v.date <= back).pop() ?? (xs[0] !== latest ? xs[0] : null);
   return { latest, change: base ? Math.round((latest.value - base.value) * 10) / 10 : null, since: base?.date ?? null };
 }
+
+export interface HrSample { t: string; v: number }
+export interface Effort { date: string; startedAt: string; endedAt: string; peaks: number[]; ref: string }
+
+/** Hard efforts in Health heart rate: runs of readings at or above (band min - 15) bpm, split where
+ *  readings stop for over 45 s; runs starting within hard + easy + 3 min of the last form one effort; 2+ runs needed. */
+export function detectEfforts(samples: HrSample[], fb: FourByFour): Effort[] {
+  const thr = (fb.hrBand?.min ?? 160) - 15;
+  const hi = samples.filter((s) => s.v >= thr).map((s) => ({ ms: Date.parse(s.t), v: s.v, t: s.t })).sort((a, b) => a.ms - b.ms);
+  const bursts: { start: typeof hi[number]; end: typeof hi[number]; peak: number }[] = [];
+  for (const s of hi) {
+    const b = bursts[bursts.length - 1];
+    if (b && s.ms - b.end.ms <= 45_000) { b.end = s; b.peak = Math.max(b.peak, s.v); }
+    else bursts.push({ start: s, end: s, peak: s.v });
+  }
+  const out: Effort[] = [];
+  let cur: typeof bursts = [];
+  const flush = () => {
+    if (cur.length >= 2) out.push({
+      date: localDateOf(cur[0].start.ms), startedAt: cur[0].start.t, endedAt: cur[cur.length - 1].end.t,
+      peaks: cur.map((b) => Math.round(b.peak)), ref: 'hr:' + new Date(cur[0].start.ms).toISOString(),
+    });
+    cur = [];
+  };
+  for (const b of bursts) {
+    const prev = cur[cur.length - 1];
+    if (prev && b.start.ms - prev.start.ms > (fb.hardMin + fb.easyMin + 3) * 60_000) flush();
+    cur.push(b);
+  }
+  flush();
+  return out;
+}
+
+function localDateOf(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export interface StepsSummary { today: number | null; avg7: number | null; prev7: number | null; avg28: number | null; goal: number | null; daysAtGoal7: number }
+
+/** Steps: today, average of the last 7 full days, the 7 before, and 28 days. The goal is the
+ *  setting, or else the 28-day average. Days with no number count as missing, not as zero. */
+export function stepsSummary(rows: { date: string; steps: number }[], today: string, goal: number | null): StepsSummary {
+  const by = new Map(rows.map((r) => [r.date, r.steps]));
+  const avg = (from: number, n: number) => {
+    const xs = [...Array(n).keys()].map((i) => by.get(addDays(today, -(from + i)))).filter((x): x is number => x !== undefined && x > 0);
+    return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+  };
+  const avg28 = avg(1, 28);
+  const g = goal ?? avg28;
+  const daysAtGoal7 = g === null ? 0 : [...Array(7).keys()].filter((i) => (by.get(addDays(today, -(1 + i))) ?? 0) >= g).length;
+  return { today: by.get(today) ?? null, avg7: avg(1, 7), prev7: avg(8, 7), avg28, goal: g, daysAtGoal7 };
+}

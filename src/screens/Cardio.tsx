@@ -1,15 +1,15 @@
 // Cardio tab: today's advice (4x4 and sprint finisher), the next 4x4 plan, logging, weekly stats,
 // hard-watts and VO2max charts, history with the legs clash flag, and the cardio settings.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import { useSettings, saveSettings } from '../lib/settings';
-import { useBodyLog, type BodyLog, type Cardio as CardioRow, type Interval } from '../data/bodylog';
+import { useBodyLog, loadHr, type BodyLog, type Cardio as CardioRow, type Interval } from '../data/bodylog';
 import { useTraining, type TrainingData } from '../data/training';
 import { useBody } from '../data/body';
 import { suggestedDay } from '../data/plan';
 import { save, patch, softDelete } from '../data/outbox';
 import { verdictFor } from '../rules/recovery';
-import { nextWatts, hrCheck, clash, suggest4x4, sprintReps, vo2Trend, last4x4, isClean } from '../rules/cardio';
+import { nextWatts, hrCheck, clash, suggest4x4, sprintReps, vo2Trend, last4x4, isClean, detectEfforts, stepsSummary, type Effort } from '../rules/cardio';
 import { weekStart } from '../rules/stats';
 import { addDays, localDate, fmtDay, uuid } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
@@ -43,7 +43,10 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
   const sug = suggest4x4({ today, verdict, liftedToday: sessions.some((x) => x.date === today), nextDay: next, cardio: log.cardio, fb });
   const last = last4x4(log.cardio);
   const hr = last ? hrCheck(last, fb) : null;
-  const [form, setForm] = useState<{ kind: string; row?: CardioRow } | null>(null);
+  const [form, setForm] = useState<{ kind: string; row?: CardioRow; effort?: Effort } | null>(null);
+  const [efforts, setEfforts] = useState<Effort[]>([]);
+  useEffect(() => { loadHr(addDays(today, -21)).then((hr) => setEfforts(detectEfforts(hr, fb))).catch(() => {}); }, []);
+  const unlogged = efforts.filter((e) => !log.cardio.some((c) => c.kind === '4x4' && c.date === e.date));
   const [sel, setSel] = useState<CardioRow | null>(null);
   const [vo2Open, setVo2Open] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
@@ -55,9 +58,12 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
   if (hr === 'high') recs.push(`Peak HR went over ${fb.hrBand!.max} in the last interval: keep the watts, ease the cadence if you fade.`);
   const wk = weekStart(today);
   const sprintsThisWeek = log.cardio.filter((c) => c.kind === 'sprint' && c.date >= wk).length;
-  if (sp.enabled) recs.push(`Sprint finisher after ${sp.afterDays.join(' or ')}: ${sprintReps(log.cardio, today, sp)} × ${sp.seconds} s, ${sp.restSeconds / 60} min easy between.${sprintsThisWeek ? ` ${sprintsThisWeek} done this week.` : ''}`);
+  if (sp.enabled) recs.push(`Sprint finisher after ${sp.afterDays.join(' or ')}: ${sprintReps(log.cardio, today, sp)} × ${sp.seconds}\u00a0s, ${sp.restSeconds / 60} min easy between.${sprintsThisWeek ? ` ${sprintsThisWeek} done this week.` : ''}`);
   const v = vo2Trend(log.vo2);
   if (v.latest && v.change !== null) recs.push(`VO2max ${v.change > 0 ? 'up' : v.change < 0 ? 'down' : 'flat'} ${Math.abs(v.change)} since ${fmtDay(v.since!, false)}${v.change <= 0 ? ': keep the weekly 4x4 going' : ''}.`);
+  const st = stepsSummary(log.steps ?? [], today, s.cardio.steps.dailyGoal);
+  if (st.avg7 !== null && st.prev7 !== null && st.avg7 < st.prev7 * 0.85) recs.push(`Steps down ${Math.round((1 - st.avg7 / st.prev7) * 100)}% on the week before (${st.avg7.toLocaleString('en-GB')} a day): add a walk after meals.`);
+  else if (st.avg7 !== null && st.goal !== null && s.cardio.steps.dailyGoal !== null && st.avg7 < st.goal) recs.push(`Steps average ${st.avg7.toLocaleString('en-GB')}, under your ${st.goal.toLocaleString('en-GB')} goal.`);
   const clashes = log.cardio.filter((c) => c.date >= addDays(today, -28) && clash(c, sessions, fb));
   if (clashes.length) recs.push(`${clashes.length} 4x4 in the last 4 weeks ${clashes.length > 1 ? 'were' : 'was'} on or before legs: move it to keep legs fresh.`);
 
@@ -82,12 +88,28 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
         </div>
       </section>
 
+      {unlogged.length > 0 && (
+        <section class="card">
+          <h2 class="card-title">Found in Health</h2>
+          {unlogged.map((e) => (
+            <div class="list-row">
+              <span><strong>Hard effort</strong> <span class="muted">{fmtDay(e.date)}, {new Date(e.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+                <small class="muted block">{e.peaks.length} intervals, peaks {e.peaks.join('/')}</small>
+              </span>
+              <button class="primary pill" onClick={() => setForm({ kind: '4x4', effort: e })}>Log</button>
+            </div>
+          ))}
+          <p class="hint">From your watch's heart rate. Add the watts and arm help, then save.</p>
+        </section>
+      )}
+
       <section class="card">
         <h2 class="card-title">Recommendations</h2>
         <ul class="facts-list">{recs.map((r) => <li>{r}</li>)}</ul>
       </section>
 
       <WeekStats log={log} today={today} />
+      <Steps log={log} today={today} st={st} hasGoal={s.cardio.steps.dailyGoal !== null} />
 
       <section class="card">
         <h2 class="card-title">4x4 hard watts</h2>
@@ -131,7 +153,7 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
         {log.cardio.length > 8 && <button class="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
       </section>
 
-      {form && <LogSheet s={s} log={log} update={update} kind={form.kind} row={form.row} watts={nw.watts} onClose={() => setForm(null)} />}
+      {form && <LogSheet s={s} log={log} update={update} kind={form.kind} row={form.row} effort={form.effort} watts={nw.watts} onClose={() => setForm(null)} />}
       {sel && (
         <Sheet title={`${KIND[sel.kind] ?? sel.kind}, ${fmtDay(sel.date, false)}`} onClose={() => setSel(null)}>
           <p>{line(sel)}</p>
@@ -186,20 +208,45 @@ function WeekStats({ log, today }: { log: BodyLog; today: string }) {
   );
 }
 
-function LogSheet({ s, log, update, kind: k0, row, watts, onClose }: {
-  s: Settings; log: BodyLog; update: (d: BodyLog) => void; kind: string; row?: CardioRow; watts: number | null; onClose: () => void;
+function Steps({ log, today, st, hasGoal }: { log: BodyLog; today: string; st: ReturnType<typeof stepsSummary>; hasGoal: boolean }) {
+  const by = new Map((log.steps ?? []).map((r) => [r.date, r.steps]));
+  const days = [...Array(28).keys()].map((i) => addDays(today, -(27 - i)));
+  const k = (n: number | null) => (n === null ? '–' : n.toLocaleString('en-GB'));
+  const diff = st.avg7 !== null && st.prev7 ? Math.round((st.avg7 / st.prev7 - 1) * 100) : null;
+  return (
+    <section class="card">
+      <h2 class="card-title">Steps</h2>
+      {!(log.steps ?? []).length ? <p class="muted">No steps yet. They come from the Health sync every morning.</p> : (
+        <>
+          <div class="facts">
+            <div class="fact"><span>Today so far</span><strong>{k(st.today)}</strong><small>as of the last sync</small></div>
+            <div class="fact"><span>Last 7 days, average</span><strong>{k(st.avg7)}</strong><small>{diff === null ? '' : `${diff > 0 ? '+' : ''}${diff}% on the week before`}</small></div>
+            <div class="fact" style="grid-column:1/3"><span>{hasGoal ? 'Daily goal' : '4-week average'}</span><strong>{k(st.goal)}</strong><small>reached on {st.daysAtGoal7} of the last 7 days</small></div>
+          </div>
+          <BarChart label="Steps per day, thousands" unit="k steps" ref={st.goal !== null ? st.goal / 1000 : undefined} refLabel={hasGoal ? 'goal' : '4-wk avg'} fmt={(v) => v.toFixed(1)}
+            bars={days.map((d) => ({ date: d, y: by.has(d) ? by.get(d)! / 1000 : null, cls: st.goal !== null && (by.get(d) ?? 0) >= st.goal ? 'good' : 'neutral' }))} />
+          <p class="hint">Walking and everyday movement. Today's bar fills in at each sync. Set a goal in Settings above.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function LogSheet({ s, log, update, kind: k0, row, effort, watts, onClose }: {
+  s: Settings; log: BodyLog; update: (d: BodyLog) => void; kind: string; row?: CardioRow; effort?: Effort; watts: number | null; onClose: () => void;
 }) {
   const fb = s.cardio.fourByFour;
   const [kind, setKind] = useState(row?.kind ?? k0);
-  const [date, setDate] = useState(row?.date ?? localDate());
+  const [date, setDate] = useState(row?.date ?? effort?.date ?? localDate());
   const [hard, setHard] = useState(str(row?.hard_watts ?? watts));
   const [easy, setEasy] = useState(str(row?.easy_watts));
   const defMin = fb.warmupMin + fb.intervals * fb.hardMin + (fb.intervals - 1) * fb.easyMin + fb.cooldownMin;
   const [minutes, setMinutes] = useState(str(row?.minutes ?? (k0 === '4x4' ? defMin : null)));
   const [avg, setAvg] = useState(str(row?.hr_avg));
   const [note, setNote] = useState(row?.note ?? '');
-  const init: Interval[] = row?.kind === '4x4' && row.intervals.length ? row.intervals : [...Array(fb.intervals).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: null, arm_help: false }));
-  const [ivs, setIvs] = useState(init.map((i) => ({ ...i, done: true, hr: str(i.peak_hr) })));
+  const init: Interval[] = row?.kind === '4x4' && row.intervals.length ? row.intervals
+    : [...Array(Math.max(fb.intervals, effort?.peaks.length ?? 0)).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: effort?.peaks[i] ?? null, arm_help: false }));
+  const [ivs, setIvs] = useState(init.map((i) => ({ ...i, done: !effort || i.peak_hr !== null, hr: str(i.peak_hr) })));
   const [reps, setReps] = useState(row?.kind === 'sprint' ? row.intervals.length : sprintReps(log.cardio, localDate(), s.cardio.sprint));
   const setIv = (n: number, ch: Partial<(typeof ivs)[number]>) => setIvs(ivs.map((x) => (x.n === n ? { ...x, ...ch } : x)));
 
@@ -217,7 +264,7 @@ function LogSheet({ s, log, update, kind: k0, row, watts, onClose }: {
       patch('cardio_sessions', row.id, fields);
       update({ ...log, cardio: log.cardio.map((x) => (x.id === row.id ? { ...x, ...fields } as CardioRow : x)) });
     } else {
-      const r = { id: uuid(), ...fields, source: 'app', started_at: null, session_id: null };
+      const r = { id: uuid(), ...fields, source: effort ? 'health' : 'app', started_at: effort?.startedAt ?? null, ended_at: effort?.endedAt ?? null, health_ref: effort?.ref ?? null, session_id: null };
       save('cardio_sessions', r);
       update({ ...log, cardio: [...log.cardio, r as CardioRow].sort((a, b) => a.date.localeCompare(b.date)) });
     }
@@ -304,12 +351,14 @@ function CfgSheet({ cfg, hasHistory, onSave, onClose }: { cfg: Cfg; hasHistory: 
   const [lo, setLo] = useState(str(fb.hrBand?.min));
   const [hi, setHi] = useState(str(fb.hrBand?.max));
   const [on, setOn] = useState(sp.enabled);
+  const [goal, setGoal] = useState(str(cfg.steps.dailyGoal));
   const [err, setErr] = useState('');
   async function submit() {
     const band = num(lo) && num(hi) ? { min: num(lo)!, max: num(hi)! } : null;
-    const next: Cfg = { fourByFour: { ...fb, startWatts: num(start), wattsStep: num(step) ?? fb.wattsStep, hrBand: band }, sprint: { ...sp, enabled: on } };
+    const g = num(goal) ? Math.round(num(goal)!) : null;
+    const next: Cfg = { fourByFour: { ...fb, startWatts: num(start), wattsStep: num(step) ?? fb.wattsStep, hrBand: band }, sprint: { ...sp, enabled: on }, steps: { dailyGoal: g } };
     try {
-      await saveSettings({ cardio: { fourByFour: { startWatts: next.fourByFour.startWatts, wattsStep: next.fourByFour.wattsStep, hrBand: band }, sprint: { enabled: on } } });
+      await saveSettings({ cardio: { fourByFour: { startWatts: next.fourByFour.startWatts, wattsStep: next.fourByFour.wattsStep, hrBand: band }, sprint: { enabled: on }, steps: { dailyGoal: g } } });
       onSave(next);
       onClose();
     } catch (e) { setErr(navigator.onLine ? (e as Error).message : 'Needs a connection.'); }
@@ -327,6 +376,7 @@ function CfgSheet({ cfg, hasHistory, onSave, onClose }: { cfg: Cfg; hasHistory: 
           <label>to<input type="text" inputMode="numeric" value={hi} onInput={(e) => setHi((e.target as HTMLInputElement).value)} /></label>
         </div>
         <Switch label="Sprint finisher" hint={`after ${sp.afterDays.join(' and ')}, ${sp.startReps} to ${sp.maxReps} × ${sp.seconds} s`} checked={on} onChange={setOn} />
+        <label>Daily steps goal<input type="text" inputMode="numeric" placeholder="none: compare with my 4-week average" value={goal} onInput={(e) => setGoal((e.target as HTMLInputElement).value)} /></label>
         {err && <p class="note">{err}</p>}
         <button class="primary" onClick={submit}>Save</button>
       </div>

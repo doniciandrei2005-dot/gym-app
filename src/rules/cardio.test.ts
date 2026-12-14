@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
-import { nextWatts, clash, suggest4x4, sprintReps, sprintDue, vo2Trend, hrCheck } from './cardio';
+import { addDays } from '../lib/dates';
+import { nextWatts, clash, suggest4x4, sprintReps, sprintDue, vo2Trend, hrCheck, detectEfforts, stepsSummary } from './cardio';
 
 const fb = { ...DEFAULTS.cardio.fourByFour, startWatts: 190, hrBand: { min: 165, max: 180 } };
 const iv = (n: number, arm = false, hr: number | null = 170) => ({ n, watts: 190, peak_hr: hr, arm_help: arm });
@@ -73,4 +74,54 @@ describe('VO2max trend', () => {
     expect(t.since).toBe('2026-09-10');
   });
   it('is empty with no readings', () => expect(vo2Trend([]).latest).toBeNull());
+});
+
+describe('efforts from Health heart rate', () => {
+  // A 4x4 sampled every 5 s: 4 min hard (HR climbs to the peak), 3 min easy at 125.
+  function fourByFour(startMs: number, peaks: number[]) {
+    const out: { t: string; v: number }[] = [];
+    let ms = startMs;
+    for (const p of peaks) {
+      for (let s = 0; s < 240; s += 5) out.push({ t: new Date(ms + s * 1000).toISOString(), v: Math.round(130 + (p - 130) * (s / 235)) });
+      ms += 240_000;
+      for (let s = 0; s < 180; s += 5) out.push({ t: new Date(ms + s * 1000).toISOString(), v: 125 });
+      ms += 180_000;
+    }
+    return out;
+  }
+  it('finds the intervals and their peaks', () => {
+    const e = detectEfforts(fourByFour(Date.parse('2026-12-13T16:10:00Z'), [160, 163, 166, 172]), fb);
+    expect(e).toHaveLength(1);
+    expect(e[0].peaks).toEqual([160, 163, 166, 172]);
+    expect(e[0].date).toBe('2026-12-13');
+  });
+  it('keeps two sessions on different days apart and ignores one short spike', () => {
+    const a = fourByFour(Date.parse('2026-12-06T16:00:00Z'), [160, 165, 170, 171]);
+    const b = fourByFour(Date.parse('2026-12-13T16:00:00Z'), [158, 162, 166, 170]);
+    const spike = [{ t: '2026-12-10T12:00:00Z', v: 170 }];
+    expect(detectEfforts([...b, ...spike, ...a], fb).map((x) => x.date)).toEqual(['2026-12-06', '2026-12-13']);
+  });
+  it('works with sparse readings, one per interval', () => {
+    const t0 = Date.parse('2026-12-13T16:00:00Z');
+    const e = detectEfforts([0, 1, 2, 3].map((i) => ({ t: new Date(t0 + i * 420_000).toISOString(), v: 165 + i })), fb);
+    expect(e[0].peaks).toEqual([165, 166, 167, 168]);
+  });
+});
+
+describe('steps', () => {
+  const rows = [...Array(28).keys()].map((i) => ({ date: addDays('2026-12-14', -(i + 1)), steps: i < 7 ? 6000 : 9000 }));
+  it('averages full days and compares weeks', () => {
+    const x = stepsSummary([...rows, { date: '2026-12-14', steps: 2100 }], '2026-12-14', null);
+    expect(x.today).toBe(2100);
+    expect(x.avg7).toBe(6000);
+    expect(x.prev7).toBe(9000);
+    expect(x.avg28).toBe(8250);
+    expect(x.goal).toBe(8250);
+    expect(x.daysAtGoal7).toBe(0);
+  });
+  it('uses the goal when set and skips missing days', () => {
+    const x = stepsSummary(rows.filter((r) => r.date !== '2026-12-13'), '2026-12-14', 5000);
+    expect(x.avg7).toBe(6000);
+    expect(x.daysAtGoal7).toBe(6);
+  });
 });

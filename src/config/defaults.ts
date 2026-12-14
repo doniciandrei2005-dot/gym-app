@@ -75,6 +75,8 @@ export interface Settings {
       seconds: number; restSeconds: number;
       startReps: number; maxReps: number; addRepsPerWeek: number;
     };
+    /** Daily steps goal. null = compare with your own 4-week average. */
+    steps: { dailyGoal: number | null };
   };
   scorecard: {
     /** Lifting sessions planned per week. null = the average of the 4 weeks before, rounded. */
@@ -211,6 +213,7 @@ export const DEFAULTS: Settings = {
       enabled: false, afterDays: ['push', 'pull'], seconds: 30, restSeconds: 120,
       startReps: 4, maxReps: 6, addRepsPerWeek: 1,
     },
+    steps: { dailyGoal: null },
   },
   scorecard: { plannedSessionsPerWeek: null, maxTypedActions: 3 },
   recovery: {
