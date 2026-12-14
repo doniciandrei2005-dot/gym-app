@@ -9,7 +9,8 @@ The Shortcut sends:
 - steps
 
 The database turns those into one row per morning. Each sync shows a notification such as
-"Sleep 7h05 · HRV 68 ms · RHR 52 · 82.4 kg".
+"Good to train (62) · Sleep 7h05 · HRV 68 ms · RHR 52 · 82.4 kg". The verdict and score appear
+once this morning's data is in (migration 0005); they are computed the same way as on the Today screen.
 
 ## 1. Database (once)
 

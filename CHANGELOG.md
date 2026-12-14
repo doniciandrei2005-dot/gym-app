@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.2 (2026-12-14)
+- Migration 0005: the morning verdict and score computed in the database (a port of `src/rules/recovery.ts`, defaults mirrored), so the 9:00 Health sync notification starts with it, e.g. "Good to train (62) · Sleep 7h05 · ...". Tested against the app's rules on 47 mornings: identical. Adds functions only.
+
 ## 0.8.1 (2026-12-14)
 - A night under 5 h of sleep makes the verdict Rest (decided 14 Dec; setting `recovery.restSleepBelowH`, null turns it off). 5 to 7 h stays train, 2 reps short, not counted.
 - Rule replay against the past 7 weeks done (report kept with the personal data, not in the repo): score tracks the old recovery % (r = 0.92), no stalls, weight averages match.
