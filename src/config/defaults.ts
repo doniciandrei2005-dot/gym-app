@@ -1,0 +1,102 @@
+// ONE place for rules and constants.
+// These are generic defaults. Each user's own values are stored in the database
+// (table user_settings, column settings) and override these key by key.
+// Formulas that use these values live in src/rules/ (from step 4 on).
+
+export interface Settings {
+  training: {
+    restSeconds: number;
+    /** Default rep range for new exercises. */
+    repRange: { min: number; max: number };
+    /** Rep range for high-rep exercises (lateral raises, rear delts, weighted abs). */
+    highRepRange: { min: number; max: number };
+    /** Sets of more reps than this are never used to project e1RM. */
+    maxRepsForProjection: number;
+    /** A working set below this many reps makes the next set one step lighter. */
+    dropStepBelowReps: number;
+    /** Warm-up for the first N exercises of the day: [reps, fraction of working weight]. */
+    warmupFirstExercises: { count: number; sets: [number, number][] };
+    warmupOtherExercises: [number, number][];
+    maxSessionsInARow: number;
+    rotation: string[];
+    reducedSessionSets: number;
+    /** Gates per day type: which exercise's set 1 decides the session. Filled per user. */
+    gates: Record<string, GateRule>;
+    stall: { sessionsWithoutProgress: number; deloadDropPct: number; withinPrevBestPct: number };
+  };
+  body: {
+    noiseMedianDeltaKg: number;
+    noiseMedianWindowDays: number;
+    postTripNoisyWeighIns: number;
+    avgWindowDays: number;
+    minCleanForConfidence: number;
+    /** Recomp day 1, used as the reference for "since start" changes. Filled per user. */
+    startDate: string | null;
+    checkinEveryDays: number;
+  };
+  recovery: {
+    baselineDays: number;
+    weights: { hrv: number; restingHr: number; sleep: number };
+    sleepTargetH: number;
+    /** score = 50 + scale * weighted z, clamped 0-100. */
+    scoreScale: number;
+    shortSleepH: number;
+    restScoreBelow: number;
+    restRestingHrAbove: number | null;
+    reduceHrvBelow: number | null;
+    reduceRestingHrAboveMean: number;
+    reduceClearRestingHrWithin: number;
+    restAfterReduceMornings: number;
+  };
+  lifestyle: { partyDaysPerMonth: number };
+}
+
+export interface GateRule {
+  /** Exercise name (matched case-insensitively) whose set 1 is checked. */
+  exercise: string;
+  /** absolute: reps thresholds; relative: reps short of that set's target. */
+  mode: 'absolute' | 'relative';
+  full: number;          // absolute: reps >= full; relative: short <= full
+  allSetsTwoShort?: number; // absolute only: reps >= this (and < full)
+  goHome?: { exercise: string; mode: 'absolute' | 'relative'; threshold: number };
+}
+
+export const DEFAULTS: Settings = {
+  training: {
+    restSeconds: 120,
+    repRange: { min: 5, max: 10 },
+    highRepRange: { min: 10, max: 15 },
+    maxRepsForProjection: 10,
+    dropStepBelowReps: 5,
+    warmupFirstExercises: { count: 2, sets: [[12, 0.25], [8, 0.5], [3, 0.9]] },
+    warmupOtherExercises: [[8, 0.5]],
+    maxSessionsInARow: 3,
+    rotation: ['push', 'pull', 'legs'],
+    reducedSessionSets: 2,
+    gates: {},
+    stall: { sessionsWithoutProgress: 3, deloadDropPct: 5, withinPrevBestPct: 2 },
+  },
+  body: {
+    noiseMedianDeltaKg: 0.5,
+    noiseMedianWindowDays: 7,
+    postTripNoisyWeighIns: 2,
+    avgWindowDays: 7,
+    minCleanForConfidence: 4,
+    startDate: null,
+    checkinEveryDays: 14,
+  },
+  recovery: {
+    baselineDays: 30,
+    weights: { hrv: 0.5, restingHr: 0.3, sleep: 0.2 },
+    sleepTargetH: 8,
+    scoreScale: 15,
+    shortSleepH: 7,
+    restScoreBelow: 40,
+    restRestingHrAbove: null,
+    reduceHrvBelow: null,
+    reduceRestingHrAboveMean: 3,
+    reduceClearRestingHrWithin: 2,
+    restAfterReduceMornings: 3,
+  },
+  lifestyle: { partyDaysPerMonth: 3 },
+};
