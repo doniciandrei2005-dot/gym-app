@@ -2,10 +2,11 @@ import { checkSchedule } from '../rules/target';
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
-import { cached as cachedTraining } from '../data/training';
+import { useTraining } from '../data/training';
+import { useActive } from '../data/session';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
-import { verdictFor, type Verdict } from '../rules/recovery';
+import { verdictFor, sessionAdjust, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
 import { localDate, fmtDay } from '../lib/dates';
@@ -20,7 +21,7 @@ import { suggest4x4, nextWatts } from '../rules/cardio';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
-  train: 'Good to train', train_excluded: 'Train, but it won\'t count', reduce: 'Go lighter today', rest: 'Rest today', unknown: 'Waiting for last night',
+  train: 'Good to train', train_excluded: 'Train, not counted for stalls', reduce: 'Go lighter today', rest: 'Rest today', unknown: 'Waiting for last night',
 };
 const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -40,8 +41,13 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const flagged = useMemo(() => flagWeighIns(d.weighIns, d.trips, s.body), [d, s]);
   const avg = cleanAverage(flagged, today, s.body);
   const weighedToday = d.weighIns.some((w) => w.date === today);
-  const t = cachedTraining();
+  const [t] = useTraining(10 * 60_000);
+  const active = useActive();
   const next = t ? suggestedDay(t, s) : null;
+  const adj = sessionAdjust(v, row?.sleep_h ?? null, s.recovery);
+  const headline = (v.verdict === 'train' || v.verdict === 'train_excluded') && adj.mode === 'stop_short' ? 'Train, stop 2 reps short' : HEADLINE[v.verdict];
+  const doneToday = t ? t.sessions.filter((x) => x.date === today) : [];
+  const setsToday = t ? t.sets.filter((x) => doneToday.some((y) => y.id === x.session_id)).length : 0;
   const plannedSets = t && next ? t.slots.filter((x) => x.day_type === next.dayType && !x.backup_for).reduce((n, x) => n + x.sets, 0) : 0;
   const pace = t ? minutesPerSet(t.sessions, t.sets) : null;
   const parties = d.partyDates.filter((x) => x.startsWith(today.slice(0, 7))).length;
@@ -53,7 +59,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       {err && <p class="muted small-left">{err}</p>}
       <section class={'card hero v-' + v.verdict}>
         <div class="hero-top">
-          <h2 class="hero-title">{HEADLINE[v.verdict]}</h2>
+          <h2 class="hero-title">{headline}</h2>
           <span class="hero-score" style={{ color: scoreColor(v.score) }}>{v.score ?? '–'}</span>
         </div>
         <ScoreBar score={v.score} />
@@ -78,21 +84,40 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         )}
       </section>
 
+      {active ? (
+        <section class="card next train-card" onClick={() => go('train')}>
+          <div>
+            <div class="muted small">Session in progress</div>
+            <div class="next-day">{DAY_LABEL[active.dayType] ?? active.dayType}</div>
+            <div class="muted small">{active.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length} of {active.items.length} exercises done</div>
+          </div>
+          <button class="primary pill">Continue</button>
+        </section>
+      ) : doneToday.length > 0 ? (
+        <section class="card next" onClick={() => go('train')}>
+          <div>
+            <div class="muted small">Trained today</div>
+            <div class="next-day">{doneToday.map((x) => DAY_LABEL[x.day_type] ?? x.day_type).join(' + ')} done</div>
+            <div class="muted small">{setsToday} working sets{next ? `. Next: ${DAY_LABEL[next.dayType] ?? next.dayType}` : ''}</div>
+          </div>
+          <span class="ok-text" aria-hidden="true">✓</span>
+        </section>
+      ) : next && (
+        <section class="card next train-card" onClick={() => go('train')}>
+          <div>
+            <div class="muted small">{v.verdict === 'rest' ? 'Next session (rest is advised)' : 'Next session'}</div>
+            <div class="next-day">{DAY_LABEL[next.dayType] ?? next.dayType}</div>
+            <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{adj.mode === 'stop_short' ? `${pace !== null ? ' · ' : ''}every set 2 reps short` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
+          </div>
+          <button class="primary pill">{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
+        </section>
+      )}
+
       <CheckIn d={d} row={row} update={update} />
       <CheckinDue s={s} />
       <CardioCard s={s} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
       <FoodCard s={s} />
 
-      {next && (
-        <section class="card next">
-          <div>
-            <div class="muted small">Next session</div>
-            <div class="next-day">{DAY_LABEL[next.dayType] ?? next.dayType}</div>
-            <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
-          </div>
-          <button class="primary pill" onClick={() => go('train')}>{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
-        </section>
-      )}
 
       <section class="card next" onClick={() => go('body')}>
         <div>
