@@ -366,6 +366,7 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 :root { --up: #2f5bea; --down: #e0712c; }
 @media (prefers-color-scheme: dark) { :root { --up: #5b7cf5; --down: #e0712c; } }
 .small-seg .seg { min-height: 2.2rem; font-size: 0.8125rem; }
+.stats-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
 .copy-week .pill { flex: none; }
 .copy-box { width: 100%; margin-top: 0.6rem; font: 0.8125rem/1.4 ui-monospace, Menlo, monospace; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--text); padding: 0.6rem; }
 .chart { margin: 0.25rem 0 0; }

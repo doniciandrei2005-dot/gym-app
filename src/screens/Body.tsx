@@ -43,7 +43,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
   }
 
   const [all, setAll] = useState(false);
-  const list = [...flagged].reverse().slice(0, all ? 90 : 10);
+  const list = [...flagged].reverse().slice(0, all ? 90 : 5);
   return (
     <>
       {err && <p class="note">{err}</p>}
@@ -68,7 +68,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
           </button>
         ))}
         {!flagged.length && <p class="muted">No weigh-ins yet. Type today's weight above, or let the scale app sync through Health.</p>}
-        {flagged.length > 10 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older weigh-ins'}</button>}
+        {flagged.length > 5 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older weigh-ins'}</button>}
         <p class="hint">Only weigh-ins marked Counts go into the average. Tap one to change it.</p>
       </section>
 
@@ -108,7 +108,8 @@ function AddWeighIn({ onAdd }: { onAdd: (row: { id: string; date: string; measur
 
 function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
   const ctx = { trips: d.trips, partyDates: d.partyDates };
-  const rows = useMemo(() => [...d.recovery].reverse().slice(0, 14).map((r) => ({ r, v: verdictFor(d.recovery, r.date, ctx, s.recovery) })), [d, s]);
+  const [all, setAll] = useState(false);
+  const rows = useMemo(() => [...d.recovery].reverse().slice(0, all ? 30 : 7).map((r) => ({ r, v: verdictFor(d.recovery, r.date, ctx, s.recovery) })), [d, s, all]);
   return (
     <section class="card">
       <h2 class="card-title">Sleep and recovery</h2>
@@ -124,6 +125,7 @@ function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
           </span>
         </div>
       ))}
+      {d.recovery.length > 7 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older mornings'}</button>}
       {!rows.length && <p class="muted">No mornings yet. They arrive with the Health sync.</p>}
       <p class="hint">The middle line on each bar is your normal morning (50). Mornings after alcohol or away from home are shown but don't count toward your normal.</p>
     </section>
@@ -143,7 +145,7 @@ function Trips({ d, update }: { d: BodyData; update: (d: BodyData) => void }) {
     <section class="card">
       <h2 class="card-title">Trips and party days</h2>
       <p class="muted small">{parties} party day{parties === 1 ? '' : 's'} this month. Weigh-ins right after a trip are left out of the average.</p>
-      {[...d.trips].reverse().slice(0, 5).map((t) => (
+      {[...d.trips].reverse().slice(0, 3).map((t) => (
         <div class="trip"><span>{t.place || 'Trip'}</span><span class="muted">{fmtDay(t.start_date, false)} to {fmtDay(t.end_date, false)}</span></div>
       ))}
       {open ? (
