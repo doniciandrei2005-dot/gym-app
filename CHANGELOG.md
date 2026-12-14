@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0 - 2026-12-14
+- Step 3: Import in Settings. Loads a file in the export format; existing rows are skipped (re-runnable, never overwrites).
+
 ## 0.2.0 - 2026-12-14
 - Step 2: rule defaults in `src/config/defaults.ts`, merged with per-user settings from the database.
 - Settings: Export JSON (complete) and Export CSV (one file per table), shared via the iOS share sheet.

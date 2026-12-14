@@ -74,3 +74,8 @@ button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparen
   background: none; border: 0; color: var(--muted); font-size: 0.7rem;
 }
 .tab.active { color: var(--accent); }
+.file-btn {
+  display: block; text-align: center; padding: 0.85rem; border-radius: 10px; font-weight: 600; font-size: 1rem;
+  color: var(--accent); border: 1px solid var(--line); margin: 0.5rem 0 0;
+}
+.file-btn input { display: none; }
