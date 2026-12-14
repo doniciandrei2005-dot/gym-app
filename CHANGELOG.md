@@ -7,6 +7,7 @@ Phase 4 (polish), update 1: faster at the gym.
 - The rest timer is a slim bar just above the tabs, so the session header and the current exercise stay visible.
 - Today has a training card right under the recovery score: the next session with its time and a Start button, "Session in progress" with Continue, or what you did today and what's next.
 - Today's cardio card now knows when you lifted today (it used an old copy of your sessions).
+- PR builds on Cloudflare no longer fail: the Workers config has the `previews` block that preview builds need.
 - Clearer headline: "Train, stop 2 reps short" when the plan is cut to 2 reps short (it said "Train, but it won't count"), and "Train, not counted for stalls" for a cold. Rules unchanged.
 
 ## 0.21.0 (2026-12-14)
