@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.3 (2026-12-14)
+- Today: "Update now" is always on the recovery card, with the time of the last update. It runs the Health sync Shortcut; when you come back to the app it refreshes (again after 4 s and 12 s while the sync finishes). Coming back to the app always refreshes Today and Body.
+
 ## 0.8.2 (2026-12-14)
 - Migration 0005: the morning verdict and score computed in the database (a port of `src/rules/recovery.ts`, defaults mirrored), so the 9:00 Health sync notification starts with it, e.g. "Good to train (62) · Sleep 7h05 · ...". Tested against the app's rules on 47 mornings: identical. Adds functions only.
 

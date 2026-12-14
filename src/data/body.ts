@@ -55,12 +55,29 @@ export async function dayId(userId: string, date: string): Promise<string> {
 }
 
 import { useEffect, useState } from 'preact/hooks';
+const SYNC_KEY = 'gym:sync-started';
+/** Runs the Health sync Shortcut; the app refreshes when you come back to it. */
+export function runHealthSync(shortcutName: string) {
+  localStorage.setItem(SYNC_KEY, String(Date.now()));
+  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(shortcutName);
+}
 /** Body data from the phone's copy first, then fresh from the database. */
 export function useBody(): [BodyData | null, string, (d: BodyData) => void, () => void] {
   const [d, setD] = useState<BodyData | null>(cachedBody());
   const [err, setErr] = useState('');
   const reload = () => { loadBody().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
   useEffect(reload, []);
+  // Back in the app (e.g. after the Health sync Shortcut ran): fetch again, twice if a sync was just started.
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return;
+      reload();
+      const started = Number(localStorage.getItem(SYNC_KEY) || 0);
+      if (Date.now() - started < 10 * 60_000) { setTimeout(reload, 4000); setTimeout(reload, 12000); localStorage.removeItem(SYNC_KEY); }
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
   const update = (x: BodyData) => { storeBody(x); setD(x); };
   return [d, err, update, reload];
 }

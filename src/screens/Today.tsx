@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
-import { useBody, dayId, type BodyData, type RecoveryRow } from '../data/body';
+import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
 import { cached as cachedTraining } from '../data/training';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
@@ -20,12 +20,12 @@ const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).p
 
 export function Today() {
   const s = useSettings();
-  const [d, err, update, reload] = useBody();
+  const [d, err, update] = useBody();
   if (!s || !d) return <section class="card muted">{err || 'Loading…'}</section>;
-  return <TodayView d={d} s={s} err={err} update={update} reload={reload} />;
+  return <TodayView d={d} s={s} err={err} update={update} />;
 }
 
-function TodayView({ d, s, err, update, reload }: { d: BodyData; s: Settings; err: string; update: (d: BodyData) => void; reload: () => void }) {
+function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: string; update: (d: BodyData) => void }) {
   const today = localDate();
   const ctx = { trips: d.trips, partyDates: d.partyDates };
   const v = useMemo(() => verdictFor(d.recovery, today, ctx, s.recovery), [d, s]);
@@ -62,8 +62,13 @@ function TodayView({ d, s, err, update, reload }: { d: BodyData; s: Settings; er
             <Tile label="Resting HR" value={row.resting_hr !== null ? `${Math.round(row.resting_hr)}` : '–'} unit="bpm" hint={v.normal.restingHr ? `normal ${Math.round(v.normal.restingHr)}` : ''} good={row.resting_hr === null || !v.normal.restingHr ? null : row.resting_hr <= v.normal.restingHr + 2} />
           </div>
         )}
-        {v.verdict === 'unknown' && (
-          <button class="secondary" onClick={() => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(s.health.shortcutName); setTimeout(reload, 15000); }}>Sync Health now</button>
+        {v.verdict === 'unknown' ? (
+          <button class="secondary" onClick={() => runHealthSync(s.health.shortcutName)}>Update now</button>
+        ) : (
+          <div class="hero-foot">
+            <span class="muted small">Updated {new Date(d.loadedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+            <button class="small-btn" onClick={() => runHealthSync(s.health.shortcutName)}>Update now</button>
+          </div>
         )}
       </section>
 

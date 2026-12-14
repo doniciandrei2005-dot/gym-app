@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase, healthEndpoint, publishableKey } from '../lib/supabase';
 import { useSettings } from '../lib/settings';
+import { runHealthSync } from '../data/body';
 import { DEFAULTS } from '../config/defaults';
 
 interface Token { id: string; label: string | null; created_at: string; last_used_at: string | null }
@@ -62,9 +63,7 @@ export function HealthLink() {
       <h2 class="card-title">Apple Health</h2>
       <p class="muted small">Every morning an iPhone Shortcut sends sleep, HRV, resting heart rate, steps and weight here, using its own key. You can revoke the key any time.</p>
       <div style="height:0.5rem" />
-      <button class="primary" onClick={() => {
-        location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(s.health.shortcutName);
-      }}>Sync Health now</button>
+      <button class="primary" onClick={() => runHealthSync(s.health.shortcutName)}>Update now</button>
       {tokens?.map((t) => (
         <div class="token-row">
           <span>{t.label ?? 'Link'}<span class="muted small" style="display:block">Last sync {day(t.last_used_at)}</span></span>
