@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { useErrorBoundary } from 'preact/hooks';
 import { App } from './app';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
@@ -14,4 +15,14 @@ const updateSW = registerSW({
 });
 void updateSW;
 
-render(<App />, document.getElementById('app')!);
+// If drawing the app throws, show the error (see the safety net in index.html) instead of a blank screen.
+function Root() {
+  const [err] = useErrorBoundary((e: Error) => console.error(e));
+  if (err) {
+    (window as unknown as { __showRescue?: (m: string) => void }).__showRescue?.(`${err.message}\n${(err.stack ?? '').split('\n').slice(0, 4).join('\n')}`);
+    return null;
+  }
+  return <App />;
+}
+
+render(<Root />, document.getElementById('app')!);

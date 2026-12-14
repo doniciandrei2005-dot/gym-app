@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.1 (2026-12-14)
+- Safety net instead of a blank screen: if the app can't start (a script error, or stuck between an old and a new offline copy after an update), it shows the error with Reload and "Reset and reload" (clears this phone's offline copy of the app, not your data).
+- A phone copy of food data in an unexpected shape is ignored and reloaded instead of breaking Today.
+
+## 0.12.0 (2026-12-14)
+Phase 2 (food), step 4: barcode scanning.
+- Add food > Scan: the back camera reads EAN/UPC barcodes (or type the number). Your own foods are checked first (works offline), then Open Food Facts. A product that isn't found opens "New food" with the barcode filled in, so the next scan finds it.
+- Scanned products show "Data from Open Food Facts (ODbL)" and are copied into your foods (marked Open Food Facts) when you log them. Product photos are never used.
+- Open Food Facts carbs are taken as net (EU labels); alcohol % vol is converted to grams; a "15 g" serving becomes "1 serving (15 g)".
+- New dependency: `barcode-detector` (MIT; ZXing as WebAssembly), because Safari on iPhone has no built-in barcode reader. The .wasm file is served by the app and cached for offline use, never fetched from a CDN.
+- Licence note: Open Food Facts data is ODbL. Free for personal use; if the app goes public it must credit Open Food Facts, and stored product data stays under the ODbL.
+
 ## 0.11.0 (2026-12-14)
 Phase 2 (food), step 3: basic foods from USDA.
 - Search now also finds about 7,300 basic foods (meat, fish, eggs, dairy, grains, fruit, vegetables, oils) from USDA FoodData Central, shipped inside the app (`public/usda-foods.json`), so it works offline and needs no key. Public domain; credited in the search list.
