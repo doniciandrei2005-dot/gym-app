@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (2026-12-14)
+Phase 2 (food), step 1: database only, nothing new on screen yet.
+- Migration 0007: tables foods (own, Open Food Facts and USDA copies, recipes; nutrients per 100 g, room for micronutrients in `extra`), recipe_items, recipe_batches (a cooked pot: cooked weight, per-100 g values, what is left), food_entries (totals copied onto each entry, so editing a food never changes history), nutrition_days (logged / estimated / partly, estimated totals, creatine tick) and nutrition_targets (versions with reason). Same RLS, soft delete and edit history as every table. The weekly backup and the app's export include them. Adds tables and replaces one function; deletes nothing.
+- Settings `nutrition`: meals and their start hours, 7 kcal per g alcohol, +15% for a vague estimate, target check every 14 days (step 150 kcal into carbs; waist rule off until phase 3).
+- Food history (28 Oct - 11 Dec daily totals, the start target, party-day kcal) is imported by a one-off SQL file kept with the personal data, not in this repo.
+
 ## 0.8.4 (2026-12-14)
 - Weekly backup to iCloud Drive: Settings > Backup > "Set up weekly backup" creates a read-only backup key (shown once, revocable). An iPhone Shortcut calls `backup_export` every Sunday and saves the full export as `gym-backup-<date>.json`; guide in `docs/BACKUP_SHORTCUT.md`.
 - Migration 0006: adds `scope` ('health' or 'backup') to Shortcut keys and the `backup_export` function. Adds a column and a function only; nothing is deleted.

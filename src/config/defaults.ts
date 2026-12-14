@@ -61,6 +61,32 @@ export interface Settings {
     restSleepBelowH: number | null;
   };
   lifestyle: { partyDaysPerMonth: number };
+  nutrition: {
+    /** Meals in day order: key -> label, and the hour (0-24) each starts at, for the default meal. */
+    meals: { key: string; label: string; fromHour: number }[];
+    /** kcal per g of alcohol. */
+    alcoholKcalPerG: number;
+    /** The "vague" switch on an estimated day adds this % to the typed total. */
+    vagueUpliftPct: number;
+    /** A day counts as on target when kcal is inside the band and protein is at or over the floor. */
+    targetCheck: {
+      everyDays: number;
+      /** First check date (yyyy-mm-dd); checks then run every everyDays. Filled per user. */
+      startDate: string | null;
+      windowDays: number;
+      minCleanPerWeek: number;
+      kcalPerKg: number;
+      stepKcal: number;
+      /** Trend faster than this (kg/week, negative = losing) proposes +stepKcal. */
+      raiseIfTrendBelow: number;
+      /** An e1RM stall lasting this many weeks proposes +stepKcal. */
+      raiseIfStallWeeks: number;
+      /** Waist rule (-stepKcal if waist rose by this many cm); null until tape check-ins exist (phase 3). */
+      lowerIfWaistUpCm: number | null;
+      /** Which macro absorbs a kcal change. */
+      absorbInto: 'carbs';
+    };
+  };
   health: {
     /** Name of the iPhone Shortcut that the "Sync now" button runs. */
     shortcutName: string;
@@ -126,6 +152,28 @@ export const DEFAULTS: Settings = {
     restSleepBelowH: 5,
   },
   lifestyle: { partyDaysPerMonth: 3 },
+  nutrition: {
+    meals: [
+      { key: 'breakfast', label: 'Breakfast', fromHour: 0 },
+      { key: 'lunch', label: 'Lunch', fromHour: 11 },
+      { key: 'dinner', label: 'Dinner', fromHour: 17 },
+      { key: 'snacks', label: 'Snacks', fromHour: 24 },
+    ],
+    alcoholKcalPerG: 7,
+    vagueUpliftPct: 15,
+    targetCheck: {
+      everyDays: 14,
+      startDate: null,
+      windowDays: 14,
+      minCleanPerWeek: 4,
+      kcalPerKg: 7700,
+      stepKcal: 150,
+      raiseIfTrendBelow: -0.4,
+      raiseIfStallWeeks: 2,
+      lowerIfWaistUpCm: null,
+      absorbInto: 'carbs',
+    },
+  },
   health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch' },
   muscles: {
     chest: 'Chest', front_delts: 'Front delts', side_delts: 'Side delts', rear_delts: 'Rear delts',
