@@ -99,7 +99,8 @@ begin
     from health_samples
    where user_id = p_user and kind = 'sleep' and deleted_at is null
      and health_is_asleep(category)
-     and (src = '' or source ilike '%' || src || '%')
+     -- Shortcuts leaves the source empty for sleep on some phones: then all sleep counts.
+     and (src = '' or coalesce(source, '') = '' or source ilike '%' || src || '%')
      and local_end >  (d - 1) + time '18:00'
      and local_end <= d + time '18:00';
 
@@ -258,3 +259,13 @@ revoke all on function public.health_ingest(text, text, text, text, text, text, 
 revoke all on function public.health_rollup(uuid, date) from public;
 grant execute on function public.health_ingest(text, text, text, text, text, text, jsonb) to anon, authenticated;
 grant execute on function public.health_token_hash(text) to authenticated;
+
+-- Rebuild every morning that has raw samples (safe to run again; changes only sleep/HRV/RHR columns).
+select count(*) as mornings_rebuilt from (
+  select public.health_rollup(user_id, d)
+    from (select distinct user_id,
+                 case when kind = 'sleep' and local_end::time > time '18:00' then local_end::date + 1
+                      when kind = 'sleep' then local_end::date
+                      else local_start::date end d
+            from public.health_samples where deleted_at is null and kind in ('sleep','hrv','rhr')) x
+) y;
