@@ -404,7 +404,7 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .key.up { background: var(--up); } .key.down { background: var(--down); }
 .key.dot { background: var(--muted); } .key.hollow { border: 1.5px solid var(--muted); }
 .key.line { width: 14px; height: 2px; border-radius: 1px; background: var(--accent); vertical-align: 3px; }
-.figure { display: block; width: 100%; max-width: 380px; margin: 0 auto; }
+.figure { display: block; width: 100%; max-width: 420px; margin: 0 auto; }
 .figure { --fig-base: #d6e2f3; --fig-line: #4f74ad; --fig-up: var(--up); --fig-down: var(--down); }
 @media (prefers-color-scheme: dark) { .figure { --fig-base: #243042; --fig-line: #7f9ccc; } }
 .figure .outline-stroke { fill: none; stroke: var(--fig-line); stroke-width: 2.4; stroke-linejoin: round; }

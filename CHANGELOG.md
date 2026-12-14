@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.25.0 (2026-12-14)
-- Stats › Strength: the muscle figure is now an anatomy chart, front and back. The whole body is drawn as muscles in line art on a light body colour (pecs, delts, biceps, triceps, forearms, abs, obliques and serratus, the quads and sartorius, adductors, traps and the muscles over the shoulder blade, lats, lower back, glutes, hamstrings, calves). Each muscle is tinted by its strength change, deeper for a bigger change (full colour from 40%). The build is lean and muscular (broad shoulders and back, narrow waist and hips, V-taper). Muscles no longer change size. Tap a muscle to see its name and change under the figure. Works in dark mode.
+- Stats › Strength: the muscle figure is now an anatomy chart, front and back. The whole body is drawn as muscles in line art on a light body colour (pecs, delts, biceps, triceps, forearms, abs, obliques and serratus, the quads and sartorius, adductors, traps and the muscles over the shoulder blade, lats, lower back, glutes, hamstrings, calves). Each muscle is tinted by its strength change, deeper for a bigger change (full colour from 40%). Proportions follow a classic anatomy chart: small head, long legs, arms angled out, broad chest and back, clear ab blocks. Muscles no longer change size. Tap a muscle to see its name and change under the figure. Works in dark mode.
 
 ## 0.24.0 (2026-12-14)
 Phase 4 (polish), update 4: feel and accessibility.
