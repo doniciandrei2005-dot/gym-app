@@ -1,0 +1,364 @@
+// Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
+import { useMemo, useState } from 'preact/hooks';
+import { useSettings } from '../lib/settings';
+import { useFood, saveFood, saveEntry, deleteEntry, saveDay, type FoodData } from '../data/food';
+import {
+  scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
+  type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients,
+} from '../rules/nutrition';
+import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
+import { Sheet, Switch, Loading } from './ui';
+import type { Settings } from '../config/defaults';
+
+const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
+const parse = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n; };
+
+export function Food() {
+  const s = useSettings();
+  const [d, err, update] = useFood();
+  if (!s || !d) return <Loading err={err} />;
+  return <FoodView d={d} s={s} err={err} update={update} />;
+}
+
+type Open =
+  | { kind: 'add'; meal: string }
+  | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry }
+  | { kind: 'entry'; entry: Entry }
+  | { kind: 'new'; meal: string; name: string }
+  | { kind: 'quick'; meal: string }
+  | { kind: 'estimate' }
+  | null;
+
+function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string; update: (d: FoodData) => void }) {
+  const today = localDate();
+  const [date, setDate] = useState(today);
+  const [open, setOpen] = useState<Open>(null);
+  const day = d.days.find((x) => x.date === date) ?? null;
+  const t = useMemo(() => dayTotals(date, today, d.entries, day, s.nutrition), [d, date, s]);
+  const target = targetFor(date, d.targets);
+  const week = useMemo(() => weekAverage(date, today, d.entries, d.days, s.nutrition), [d, date, s]);
+  const entries = d.entries.filter((e) => e.date === date).sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? ''));
+  const close = () => setOpen(null);
+  const setDay = async (changes: Parameters<typeof saveDay>[2]) => update(await saveDay(d, date, changes));
+
+  return (
+    <>
+      {err && <p class="note">{err}</p>}
+      <div class="week-nav">
+        <button class="icon-btn icon-sm" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>‹</button>
+        <strong>{fmtDay(date)}</strong>
+        <button class="icon-btn icon-sm" aria-label="Next day" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>›</button>
+      </div>
+
+      <section class="card">
+        <div class="row-between">
+          <div>
+            <div class="big-stat">{fmt(t.kcal)}<small> kcal</small></div>
+            <p class="stat-sub">{target ? leftText(t, target) : 'No target set yet'}</p>
+          </div>
+          <StatusBadge t={t} />
+        </div>
+        {target && <Bars t={t} target={target} />}
+        {week && <p class="hint">Last 7 days: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
+        {t.carbsAreTotal && <p class="hint">Carbs on this day are total carbs (Cronometer before 16 Nov), not net.</p>}
+        <div class="row-gap" style="margin-top:0.5rem">
+          <button class="primary" onClick={() => setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) })}>Add food</button>
+          <button class="secondary" onClick={() => setOpen({ kind: 'estimate' })}>{t.basis === 'estimate' ? 'Edit estimate' : 'Estimate day'}</button>
+          {t.basis === 'entries' && date < today && (
+            <button class={day?.status === 'partly' ? 'toggle on' : 'toggle'} aria-pressed={day?.status === 'partly'} onClick={() => setDay({ status: day?.status === 'partly' ? null : 'partly' })}>Meals missing</button>
+          )}
+        </div>
+      </section>
+
+      {s.nutrition.meals.map((m) => {
+        const es = entries.filter((e) => e.meal === m.key);
+        const kcal = es.reduce((a, e) => a + e.kcal, 0);
+        return (
+          <section class="card meal">
+            <div class="row-between">
+              <h2 class="card-title">{m.label}</h2>
+              <span class="muted small">{es.length ? `${fmt(kcal)} kcal` : ''}</span>
+            </div>
+            {es.map((e) => (
+              <button class="list-row" onClick={() => setOpen({ kind: 'entry', entry: e })}>
+                <span>{e.name}<small class="muted block">{amountText(e)}</small></span>
+                <span class="food-num"><strong>{fmt(e.kcal)}</strong><small class="muted block">{Math.round(e.protein)} g P</small></span>
+              </button>
+            ))}
+            <button class="link" onClick={() => setOpen({ kind: 'add', meal: m.key })}>+ Add food</button>
+          </section>
+        );
+      })}
+
+      {open?.kind === 'add' && (
+        <AddSheet d={d} s={s} meal={open.meal} onClose={close}
+          onPick={(food) => setOpen({ kind: 'amount', meal: open.meal, food })}
+          onNew={(name) => setOpen({ kind: 'new', meal: open.meal, name })}
+          onQuick={() => setOpen({ kind: 'quick', meal: open.meal })} />
+      )}
+      {open?.kind === 'amount' && (
+        <AmountSheet food={open.food} meal={open.meal} entry={open.entry} s={s} onClose={close} onSave={(e) => {
+          update(saveEntry(d, { ...e, date: open.entry?.date ?? date }));
+          close();
+        }} />
+      )}
+      {open?.kind === 'entry' && (
+        <EntrySheet entry={open.entry} d={d} s={s} onClose={close}
+          onEdit={(food) => setOpen({ kind: 'amount', meal: open.entry.meal, food, entry: open.entry })}
+          onMove={(meal) => { update(saveEntry(d, { ...open.entry, meal })); close(); }}
+          onDelete={() => { update(deleteEntry(d, open.entry.id)); close(); }} />
+      )}
+      {open?.kind === 'new' && (
+        <NewFoodSheet name={open.name} s={s} onClose={close} onSave={(f) => {
+          update(saveFood(d, f));
+          setOpen({ kind: 'amount', meal: open.meal, food: f });
+        }} />
+      )}
+      {open?.kind === 'quick' && (
+        <QuickSheet meal={open.meal} s={s} onClose={close} onSave={(e) => { update(saveEntry(d, { ...e, date })); close(); }} />
+      )}
+      {open?.kind === 'estimate' && (
+        <EstimateSheet s={s} t={t} day={day} onClose={close} onSave={async (c) => { await setDay(c); close(); }} />
+      )}
+    </>
+  );
+}
+
+function leftText(t: DayTotals, target: Target): string {
+  const kcal = target.kcal - t.kcal;
+  const p = target.protein_floor - t.protein;
+  const kcalPart = kcal >= 0 ? `${fmt(kcal)} kcal left` : `${fmt(-kcal)} kcal over target`;
+  const pPart = p > 0 ? `${Math.ceil(p)} g protein to the floor` : 'protein floor reached';
+  return `${kcalPart}, ${pPart}`;
+}
+
+function StatusBadge({ t }: { t: DayTotals }) {
+  const map: Record<DayTotals['status'], [string, string]> = {
+    logged: ['Logged', 'ok'], estimated: ['Estimated', 'warn'], partly: ['Meals missing', 'warn'], open: ['In progress', ''], empty: ['Nothing yet', ''],
+  };
+  const [label, cls] = map[t.status];
+  return <span class={'badge ' + cls}>{label}</span>;
+}
+
+/** Bars: fill = eaten; the shaded zone is the allowed band, the line is the target. */
+function Bars({ t, target }: { t: DayTotals; target: Target }) {
+  const rows: { label: string; v: number; goal: number; low?: number | null; high?: number | null; unit: string; good: boolean | null }[] = [
+    { label: 'Calories', v: t.kcal, goal: target.kcal, low: target.kcal_low, high: target.kcal_high, unit: 'kcal', good: t.kcal > target.kcal_high ? false : t.kcal >= target.kcal_low ? true : null },
+    { label: 'Protein', v: t.protein, goal: target.protein, low: target.protein_floor, high: null, unit: 'g', good: t.protein >= target.protein_floor ? true : null },
+    ...(target.net_carbs ? [{ label: t.carbsAreTotal ? 'Carbs (total)' : 'Net carbs', v: t.carbs, goal: target.net_carbs, unit: 'g', good: null }] : []),
+    ...(target.fat ? [{ label: 'Fat', v: t.fat, goal: target.fat, low: target.fat_low, high: target.fat_high, unit: 'g', good: target.fat_high && t.fat > target.fat_high ? false : null }] : []),
+  ];
+  return (
+    <div class="macro-bars">
+      {rows.map((r) => {
+        const max = Math.max(r.goal * 1.25, r.v);
+        const pct = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
+        return (
+          <div class="macro">
+            <div class="row-between small"><span>{r.label}</span><span class={r.good === true ? 'ok-text' : r.good === false ? 'bad' : 'muted'}><strong>{fmt(r.v)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
+            <div class="macro-track">
+              {r.low != null && <div class="macro-band" style={{ left: pct(r.low), width: r.high != null ? `calc(${pct(r.high)} - ${pct(r.low)})` : `calc(100% - ${pct(r.low)})` }} />}
+              <div class={'macro-fill' + (r.good === false ? ' over' : r.good ? ' good' : '')} style={{ width: pct(r.v) }} />
+              <div class="macro-goal" style={{ left: pct(r.goal) }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function amountText(e: Entry): string {
+  if (e.serving_name && e.serving_qty) return `${e.serving_qty} × ${e.serving_name}${e.grams ? ` (${fmt(e.grams)} g)` : ''}`;
+  return e.grams ? `${fmt(e.grams)} g` : 'Quick add';
+}
+
+// ---------------------------------------------------------------- add: search and recents
+
+function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick }: {
+  d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const recents = useMemo(() => recentFoods(d.foods, d.entries, meal), [d, meal]);
+  const results = q.trim() ? searchFoods(d.foods, q) : recents;
+  const label = s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
+  return (
+    <Sheet title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
+      <input type="search" placeholder="Search your foods" aria-label="Search your foods" value={q} autoFocus onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+      {!q.trim() && recents.length > 0 && <p class="muted small" style="margin-top:0.5rem">Recent</p>}
+      {results.map((f) => (
+        <button class="list-row" onClick={() => onPick(f)}>
+          <span>{f.favourite ? '★ ' : ''}{f.name}{f.brand && <small class="muted block">{f.brand}</small>}</span>
+          <span class="muted small">{fmt(f.kcal ?? 0)} kcal / 100 g</span>
+        </button>
+      ))}
+      {q.trim() && !results.length && <p class="muted">No saved food matches. Add it as a new food below.</p>}
+      {!q.trim() && !recents.length && <p class="muted">Your foods appear here once you have added a few. Start with a new food or a quick add.</p>}
+      <div class="row-gap" style="margin-top:0.75rem">
+        <button class="secondary" onClick={() => onNew(q.trim())}>New food</button>
+        <button class="secondary" onClick={onQuick}>Quick add</button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- amount
+
+function AmountSheet({ food, meal, entry, s, onClose, onSave }: {
+  food: FoodRow; meal: string; entry?: Entry; s: Settings; onClose: () => void; onSave: (e: Entry) => void;
+}) {
+  const [unit, setUnit] = useState(entry?.serving_name ?? (food.servings[0]?.name || 'g'));
+  const [qty, setQty] = useState(entry ? String(entry.serving_name ? entry.serving_qty : entry.grams) : unit === 'g' ? '' : '1');
+  const [m, setM] = useState(meal);
+  const n = parse(qty);
+  const grams = n !== null ? gramsFor(food, n, unit) : null;
+  const tot = grams !== null ? scale(food as Nutrients, grams) : null;
+  return (
+    <Sheet title={food.name} onClose={onClose} closeLabel="Cancel">
+      {food.brand && <p class="muted small">{food.brand}</p>}
+      <div class="add-row">
+        <input type="text" inputMode="decimal" aria-label="Amount" placeholder={unit === 'g' ? 'Grams' : 'How many'} value={qty} autoFocus onInput={(e) => setQty((e.target as HTMLInputElement).value)} />
+        <select aria-label="Unit" value={unit} onChange={(e) => { const u = (e.target as HTMLSelectElement).value; setUnit(u); if (u !== 'g' && !qty) setQty('1'); }}>
+          <option value="g">g</option>
+          {food.servings.map((sv) => <option value={sv.name}>{sv.name} ({sv.grams} g)</option>)}
+        </select>
+      </div>
+      <MealPicker s={s} value={m} onChange={setM} />
+      {tot && (
+        <div class="facts" style="margin:0.75rem 0">
+          <div class="fact"><span>Calories</span><strong>{fmt(tot.kcal ?? 0)} kcal</strong></div>
+          <div class="fact"><span>Protein</span><strong>{tot.protein} g</strong></div>
+          <div class="fact"><span>Net carbs</span><strong>{tot.net_carbs} g</strong></div>
+          <div class="fact"><span>Fat</span><strong>{tot.fat} g</strong></div>
+        </div>
+      )}
+      <button class="primary" disabled={!grams || grams <= 0} onClick={() => onSave({
+        ...tot!, id: entry?.id ?? uuid(), date: entry?.date ?? '', meal: m, eaten_at: entry?.eaten_at ?? new Date().toISOString(),
+        food_id: food.id, name: food.name, grams: Math.round(grams! * 10) / 10,
+        serving_name: unit === 'g' ? null : unit, serving_qty: unit === 'g' ? null : n,
+      })}>{entry ? 'Save' : 'Add'}</button>
+    </Sheet>
+  );
+}
+
+function MealPicker({ s, value, onChange }: { s: Settings; value: string; onChange: (m: string) => void }) {
+  return (
+    <div class="segmented" role="group" aria-label="Meal" style="margin-top:0.5rem">
+      {s.nutrition.meals.map((m) => <button class={value === m.key ? 'seg on' : 'seg'} aria-pressed={value === m.key} onClick={() => onChange(m.key)}>{m.label}</button>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- an eaten entry
+
+function EntrySheet({ entry, d, s, onClose, onEdit, onMove, onDelete }: {
+  entry: Entry; d: FoodData; s: Settings; onClose: () => void; onEdit: (f: FoodRow) => void; onMove: (meal: string) => void; onDelete: () => void;
+}) {
+  const food = entry.food_id ? d.foods.find((f) => f.id === entry.food_id) : undefined;
+  return (
+    <Sheet title={entry.name} onClose={onClose}>
+      <p class="muted">{amountText(entry)}: {fmt(entry.kcal)} kcal, {entry.protein} g protein, {entry.net_carbs} g net carbs, {entry.fat} g fat{entry.alcohol_g ? `, ${entry.alcohol_g} g alcohol` : ''}.</p>
+      {food && <button class="secondary" onClick={() => onEdit(food)}>Change amount</button>}
+      <p class="muted small" style="margin-top:0.5rem">Move to</p>
+      <MealPicker s={s} value={entry.meal} onChange={onMove} />
+      <button class="secondary danger" style="margin-top:0.75rem" onClick={onDelete}>Remove from this day</button>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- new food (typed from the label)
+
+const FIELDS: { k: keyof Nutrients; label: string; required?: boolean }[] = [
+  { k: 'kcal', label: 'Calories, kcal', required: true }, { k: 'protein', label: 'Protein, g', required: true },
+  { k: 'net_carbs', label: 'Carbohydrate, g', required: true }, { k: 'fat', label: 'Fat, g', required: true },
+  { k: 'fibre', label: 'Fibre, g' }, { k: 'sugar', label: 'of which sugars, g' }, { k: 'sat_fat', label: 'of which saturates, g' },
+  { k: 'salt', label: 'Salt, g' }, { k: 'alcohol_g', label: 'Alcohol, g' },
+];
+
+function NewFoodSheet({ name, s, onClose, onSave }: { name: string; s: Settings; onClose: () => void; onSave: (f: FoodRow) => void }) {
+  const [v, setV] = useState<Record<string, string>>({ name, brand: '', barcode: '', servName: '', servGrams: '' });
+  const set = (k: string, x: string) => setV({ ...v, [k]: x });
+  const n = Object.fromEntries(FIELDS.map((f) => [f.k, parse(v[f.k] ?? '')])) as Nutrients;
+  const ok = v.name.trim() && FIELDS.every((f) => !f.required || n[f.k] !== null);
+  const calc = kcalFromMacros(n, s.nutrition.alcoholKcalPerG);
+  const mismatch = ok && n.kcal! > 0 && Math.abs(calc - n.kcal!) / n.kcal! > 0.15;
+  const sg = parse(v.servGrams);
+  return (
+    <Sheet title="New food" onClose={onClose} closeLabel="Cancel">
+      <div class="form">
+        <label>Name<input type="text" value={v.name} onInput={(e) => set('name', (e.target as HTMLInputElement).value)} /></label>
+        <label>Brand (optional)<input type="text" value={v.brand} onInput={(e) => set('brand', (e.target as HTMLInputElement).value)} /></label>
+        <p class="muted small">Per 100 g, as on the label. EU labels already show net carbs.</p>
+        <div class="grid2">
+          {FIELDS.map((f) => (
+            <label>{f.label}<input type="text" inputMode="decimal" value={v[f.k] ?? ''} onInput={(e) => set(f.k, (e.target as HTMLInputElement).value)} /></label>
+          ))}
+        </div>
+        {mismatch && <p class="warn-text small">The macros add up to about {calc} kcal, not {n.kcal}. Check the numbers.</p>}
+        <p class="muted small">A serving (optional), e.g. "1 scoop" = 30 g</p>
+        <div class="grid2">
+          <label>Name<input type="text" value={v.servName} onInput={(e) => set('servName', (e.target as HTMLInputElement).value)} /></label>
+          <label>Grams<input type="text" inputMode="decimal" value={v.servGrams} onInput={(e) => set('servGrams', (e.target as HTMLInputElement).value)} /></label>
+        </div>
+        <label>Barcode (optional)<input type="text" inputMode="numeric" value={v.barcode} onInput={(e) => set('barcode', (e.target as HTMLInputElement).value)} /></label>
+        <button class="primary" disabled={!ok} onClick={() => onSave({
+          ...n, id: uuid(), kind: 'food', name: v.name.trim(), brand: v.brand.trim() || null, barcode: v.barcode.trim() || null,
+          source: 'own', favourite: false, servings: v.servName.trim() && sg ? [{ name: v.servName.trim(), grams: sg }] : [],
+        })}>Save food</button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- quick add and estimate
+
+function QuickSheet({ meal, s, onClose, onSave }: { meal: string; s: Settings; onClose: () => void; onSave: (e: Entry) => void }) {
+  const [v, setV] = useState<Record<string, string>>({ name: '', kcal: '', protein: '', net_carbs: '', fat: '', alcohol_g: '' });
+  const [m, setM] = useState(meal);
+  const set = (k: string, x: string) => setV({ ...v, [k]: x });
+  const kcal = parse(v.kcal);
+  return (
+    <Sheet title="Quick add" onClose={onClose} closeLabel="Cancel">
+      <div class="form">
+        <label>What (optional)<input type="text" value={v.name} onInput={(e) => set('name', (e.target as HTMLInputElement).value)} /></label>
+        <div class="grid2">
+          {([['kcal', 'Calories, kcal'], ['protein', 'Protein, g'], ['net_carbs', 'Net carbs, g'], ['fat', 'Fat, g'], ['alcohol_g', 'Alcohol, g']] as const).map(([k, l]) => (
+            <label>{l}<input type="text" inputMode="decimal" value={v[k]} onInput={(e) => set(k, (e.target as HTMLInputElement).value)} /></label>
+          ))}
+        </div>
+        <MealPicker s={s} value={m} onChange={setM} />
+        <button class="primary" disabled={kcal === null} onClick={() => onSave({
+          id: uuid(), date: '', meal: m, eaten_at: new Date().toISOString(), food_id: null, name: v.name.trim() || 'Quick add',
+          grams: null, serving_name: null, serving_qty: null, kcal: kcal ?? 0, protein: parse(v.protein) ?? 0,
+          net_carbs: parse(v.net_carbs) ?? 0, fat: parse(v.fat) ?? 0, fibre: null, sugar: null, salt: null, sat_fat: null, alcohol_g: parse(v.alcohol_g),
+        })}>Add</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function EstimateSheet({ s, t, day, onClose, onSave }: {
+  s: Settings; t: DayTotals; day: FoodData['days'][number] | null; onClose: () => void;
+  onSave: (c: Parameters<typeof saveDay>[2]) => void;
+}) {
+  const est = day?.status === 'estimated';
+  const [kcal, setKcal] = useState(est && day?.kcal !== null ? String(day!.kcal) : '');
+  const [protein, setProtein] = useState(est && day?.protein !== null ? String(day!.protein) : '');
+  const [vague, setVague] = useState(est ? !!day?.vague : false);
+  const k = parse(kcal);
+  return (
+    <Sheet title="Estimate this day" onClose={onClose} closeLabel="Cancel">
+      <p class="muted small">For a day you couldn't log. Type a rough total; it replaces anything logged that day{t.basis === 'entries' ? ` (${fmt(t.kcal)} kcal so far)` : ''}. Estimated days count as off target.</p>
+      <div class="form">
+        <div class="grid2">
+          <label>Calories, kcal<input type="text" inputMode="decimal" value={kcal} onInput={(e) => setKcal((e.target as HTMLInputElement).value)} /></label>
+          <label>Protein, g<input type="text" inputMode="decimal" value={protein} onInput={(e) => setProtein((e.target as HTMLInputElement).value)} /></label>
+        </div>
+        <Switch label="Vague guess" hint={`Adds ${s.nutrition.vagueUpliftPct}% to the calories${k ? `: ${fmt(k * (1 + s.nutrition.vagueUpliftPct / 100))} kcal` : ''}`} checked={vague} onChange={setVague} />
+        <button class="primary" disabled={k === null} onClick={() => onSave({ status: 'estimated', kcal: k, protein: parse(protein), vague, source: 'app' })}>Save estimate</button>
+        {est && <button class="secondary danger" onClick={() => onSave({ status: null, kcal: null, protein: null, carbs: null, fat: null, vague: false })}>Remove estimate</button>}
+      </div>
+    </Sheet>
+  );
+}
+

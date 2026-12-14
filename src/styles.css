@@ -407,3 +407,18 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .set-bar .done { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 5px; }
 .hero-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 0.8rem; }
 .backup-link { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.9rem; }
+
+/* ---------- Food ---------- */
+.block { display: block; }
+.food-num { text-align: right; white-space: nowrap; }
+.macro-bars { display: grid; gap: 0.6rem; margin: 0.75rem 0 0.25rem; }
+.macro-track { position: relative; height: 10px; margin-top: 0.25rem; background: var(--sunk); border-radius: 5px; overflow: hidden; }
+.macro-band { position: absolute; top: 0; bottom: 0; background: var(--green-soft); }
+.macro-fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 5px; }
+.macro-fill.good { background: var(--green); }
+.macro-fill.over { background: var(--red); }
+.macro-goal { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.55; }
+.meal .list-row { min-height: 2.75rem; }
+.meal .link { margin-top: 0.25rem; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.add-row select { width: auto; flex: 1.4; min-width: 0; margin: 0; }

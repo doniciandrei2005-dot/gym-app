@@ -1,0 +1,109 @@
+// Loads what Food and Today need (foods, recent entries, days, targets) and keeps a copy on the phone,
+// so logging works without signal. Writes go through the outbox like every other screen.
+import { useEffect, useState } from 'preact/hooks';
+import { supabase } from '../lib/supabase';
+import { addDays, localDate } from '../lib/dates';
+import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target } from '../rules/nutrition';
+import { save } from './outbox';
+import { dayId } from './body';
+
+export interface FoodData {
+  loadedAt: number;
+  userId: string;
+  foods: Food[];
+  entries: Entry[];
+  days: NutritionDay[];
+  targets: Target[];
+}
+
+const KEY = 'gym:food-cache';
+const DAYS = 60;
+const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+const nutrients = (x: Record<string, unknown>) => Object.fromEntries(NUTRIENTS.map((k) => [k, num(x[k])]));
+
+export function cachedFood(): FoodData | null {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+}
+function store(d: FoodData) { localStorage.setItem(KEY, JSON.stringify(d)); }
+
+const FOOD_COLS = 'id,kind,name,brand,barcode,source,servings,favourite,' + NUTRIENTS.join(',');
+const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,name,grams,serving_name,serving_qty,' + NUTRIENTS.join(',');
+
+export async function loadFood(): Promise<FoodData> {
+  const sb = supabase!;
+  const since = addDays(localDate(), -DAYS);
+  const { data: u } = await sb.auth.getUser();
+  const [f, e, d, t] = await Promise.all([
+    sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').limit(5000),
+    sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').limit(5000),
+    sb.from('nutrition_days').select('id,date,status,kcal,protein,carbs,fat,carbs_are_total,vague,creatine,source').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+    sb.from('nutrition_targets').select('id,start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,fat_low,fat_high,reason').is('deleted_at', null).order('start_date').limit(500),
+  ]);
+  for (const x of [f, e, d, t]) if (x.error) throw new Error(x.error.message);
+  const out: FoodData = {
+    loadedAt: Date.now(),
+    userId: u.user?.id ?? '',
+    foods: ((f.data ?? []) as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), servings: (x.servings as Food['servings']) ?? [] }) as Food),
+    entries: ((e.data ?? []) as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), grams: num(x.grams), serving_qty: num(x.serving_qty) }) as Entry),
+    days: (d.data ?? []).map((x) => ({ ...x, kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat) }) as NutritionDay),
+    targets: (t.data ?? []) as Target[],
+  };
+  // Keep rows written on this phone that the database hasn't got yet (offline).
+  const old = cachedFood();
+  if (old) {
+    const keep = <T extends { id: string }>(fresh: T[], prev: T[], pending: Set<string>) => [...fresh, ...prev.filter((x) => pending.has(x.id) && !fresh.some((y) => y.id === x.id))];
+    const pend = pendingIds();
+    out.foods = keep(out.foods, old.foods, pend);
+    out.entries = keep(out.entries, old.entries, pend);
+    out.days = keep(out.days, old.days, pend);
+  }
+  store(out);
+  return out;
+}
+
+function pendingIds(): Set<string> {
+  try { return new Set((JSON.parse(localStorage.getItem('gym:outbox') || '[]') as { row: { id: string } }[]).map((i) => i.row.id)); } catch { return new Set(); }
+}
+
+/** Food data from the phone's copy first, then fresh from the database. */
+export function useFood(): [FoodData | null, string, (d: FoodData) => void] {
+  const [d, setD] = useState<FoodData | null>(cachedFood());
+  const [err, setErr] = useState('');
+  const reload = () => { loadFood().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  useEffect(() => {
+    reload();
+    const onShow = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
+  const update = (x: FoodData) => { store(x); setD(x); };
+  return [d, err, update];
+}
+
+// ---------------------------------------------------------------- writes
+
+export function saveFood(d: FoodData, f: Food): FoodData {
+  save('foods', { ...f });
+  return { ...d, foods: [...d.foods.filter((x) => x.id !== f.id), f].sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
+export function saveEntry(d: FoodData, e: Entry): FoodData {
+  save('food_entries', { ...e });
+  return { ...d, entries: [...d.entries.filter((x) => x.id !== e.id), e] };
+}
+
+export function deleteEntry(d: FoodData, id: string): FoodData {
+  save('food_entries', { ...d.entries.find((x) => x.id === id)!, deleted_at: new Date().toISOString() });
+  return { ...d, entries: d.entries.filter((x) => x.id !== id) };
+}
+
+/** Writes the day row (one per date, same id as the database would give it). */
+export async function saveDay(d: FoodData, date: string, changes: Partial<NutritionDay>): Promise<FoodData> {
+  const old = d.days.find((x) => x.date === date);
+  const id = old?.id ?? (await dayId(d.userId, date));
+  const row: NutritionDay = old
+    ? { ...old, ...changes }
+    : { id, date, status: null, kcal: null, protein: null, carbs: null, fat: null, carbs_are_total: false, vague: false, creatine: null, source: 'app', ...changes };
+  save('nutrition_days', { ...row });
+  return { ...d, days: [...d.days.filter((x) => x.date !== date), row].sort((a, b) => a.date.localeCompare(b.date)) };
+}
