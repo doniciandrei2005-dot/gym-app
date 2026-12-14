@@ -1,4 +1,4 @@
-import { estimateMinutes } from '../rules/estimate';
+import { estimateMinutes, minutesPerSet } from '../rules/estimate';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
@@ -61,7 +61,9 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
   const preview = useMemo(() => buildSession(d, s, day, absOn), [d, s, day, absOn]);
   const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
-  const minutes = estimateMinutes(preview.items.map((it, i) => ({
+  const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
+  const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
+  const minutes = perSet !== null ? Math.round(perSet * plannedSets) : estimateMinutes(preview.items.map((it, i) => ({
     sets: it.plan.length,
     warmups: it.plan[0] ? (i < s.training.warmupFirstExercises.count ? s.training.warmupFirstExercises.sets.length : s.training.warmupOtherExercises.length) : 0,
   })), s.training);
@@ -86,7 +88,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             <span class="muted">{it.plan.length} × {fmt(it.plan[0].weight)} kg · {it.plan[0].reps}{it.plan[0].min ? '+' : ''}</span>
           </div>
         ))}
-        <p class="muted" style="margin:0.5rem 0 0">About {minutes} min</p>
+        <p class="muted" style="margin:0.5rem 0 0">About {minutes} min{perSet !== null ? ` (your last sessions: ${perSet.toFixed(1)} min per working set)` : ''}</p>
       </section>
       {ab.next && (
         <label class="check abs-toggle">
@@ -191,7 +193,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       // Keep the phone's copy current so the next plan works offline.
       const c = cached();
       if (c) {
-        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType });
+        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null });
         for (const i of done.items) for (const x of i.logged) c.sets.push({ session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
         storeCache(c);
       }

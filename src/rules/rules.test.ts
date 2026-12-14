@@ -3,7 +3,7 @@ import { e1rm, projectedReps, roundToStep } from './brzycki';
 import { recommend, adjustAfterSet, baseE1rm } from './recommend';
 import { warmups } from './warmup';
 import { gateVerdict, goHome } from './gate';
-import { estimateMinutes } from './estimate';
+import { estimateMinutes, minutesPerSet } from './estimate';
 import { nextDayType, daysInARow, absToday } from './rotation';
 import { platesPerSide } from './plates';
 import type { Exercise } from './types';
@@ -140,5 +140,16 @@ describe('estimate', () => {
     expect(estimateMinutes([{ warmups: 3, sets: 3 }], t)).toBe(12);
     // plus 120 s changeover + (1+2)*40 + 120 + 120 = 480 s -> 20 min
     expect(estimateMinutes([{ warmups: 3, sets: 3 }, { warmups: 1, sets: 2 }], t)).toBe(20);
+  });
+});
+
+describe('minutesPerSet', () => {
+  it('median of timed sessions, null when too few', () => {
+    const ses = [10, 20, 30].map((m, i) => ({ id: 's' + i, started_at: '2026-12-01T10:00:00Z', ended_at: new Date(Date.parse('2026-12-01T10:00:00Z') + m * 5 * 60000).toISOString() }));
+    const sets = ses.flatMap((x) => Array.from({ length: 5 }, () => ({ session_id: x.id })));
+    // 50/5=10, 100/5=20 (dropped, >15), 150/5=30 (dropped) -> too few
+    expect(minutesPerSet(ses, sets)).toBeNull();
+    const ok = [4, 5, 6].map((r, i) => ({ id: 'k' + i, started_at: '2026-12-01T10:00:00Z', ended_at: new Date(Date.parse('2026-12-01T10:00:00Z') + r * 5 * 60000).toISOString() }));
+    expect(minutesPerSet(ok, ok.flatMap((x) => Array.from({ length: 5 }, () => ({ session_id: x.id }))))).toBe(5);
   });
 });

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.2 - 2026-12-14
+- Workout time estimate uses your own pace: median minutes per working set over your last 10 timed sessions (falls back to the rest-based formula with fewer than 3).
+
 ## 0.5.1 - 2026-12-14
 - Estimated workout time on the start screen (warm-ups, 1 min between warm-ups, 2 min before working sets and between sets/exercises, 40 s per set; in settings).
 
