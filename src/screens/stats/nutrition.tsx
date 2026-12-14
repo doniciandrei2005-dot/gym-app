@@ -13,6 +13,7 @@ import { adherence, checkSchedule, nextCheckFrom, targetCheck, partyEffect, type
 import { flagWeighIns } from '../../rules/weight';
 import { stallStatus, type StatSession } from '../../rules/stats';
 import { BarChart } from './charts';
+import { useBodyLog, waistPair } from '../../data/bodylog';
 import { Loading } from '../ui';
 
 const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
@@ -27,6 +28,7 @@ export function NutritionStats({ s, b, t }: { s: Settings; b: BodyData | null; t
 function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: TrainingData; d: FoodData; update: (d: FoodData) => void }) {
   const today = localDate();
   const [range, setRange] = useState(28);
+  const [log] = useBodyLog();
   const [startDate, setStartDate] = useState(s.nutrition.targetCheck.startDate);
   const current = targetFor(today, d.targets);
   const byDate = useMemo(() => new Map(d.days.map((x) => [x.date, x])), [d]);
@@ -65,8 +67,8 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
       const sess = per.get(ex.id) ?? [];
       return stalledAt(sess, ex, date) && stalledAt(sess, ex, addDays(date, -weeks));
     }).map((e) => e.name);
-    return targetCheck(date, fl, rows, current, stalled, c);
-  }, [sched?.open, d, b, t, s]);
+    return targetCheck(date, fl, rows, current, stalled, c, waistPair(log, date));
+  }, [sched?.open, d, b, t, s, log]);
 
   function answer(r: CheckResult, accept: boolean) {
     if (!current || !sched?.open) return;

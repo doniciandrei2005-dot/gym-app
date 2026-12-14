@@ -15,6 +15,14 @@ const days = (date: string, kcal: number): DayRow[] => Array.from({ length: 14 }
 
 describe('target check', () => {
   const D = '2026-12-23';
+  it('waist rule: -150 when the waist rose 0.5 cm or more since the last tape', () => {
+    const CW = { ...C, lowerIfWaistUpCm: 0.5 };
+    const up = targetCheck(D, series(D, 0), days(D, 2700), T, [], CW, { now: 82.7, prev: 82.2, date: D });
+    expect(up.action).toBe('lower');
+    expect(up.reasons[0]).toContain('waist up');
+    expect(targetCheck(D, series(D, 0), days(D, 2700), T, [], CW, { now: 82.6, prev: 82.2, date: D }).action).toBe('keep');
+    expect(targetCheck(D, series(D, 0), days(D, 2700), T, [], C, { now: 83.2, prev: 82.2, date: D }).action).toBe('keep');
+  });
   it('raises carbs when losing faster than 0.4 kg a week, and estimates maintenance', () => {
     const r = targetCheck(D, series(D, -0.6), days(D, 2700), T, [], C);
     expect(r.action).toBe('raise');

@@ -56,7 +56,9 @@ const f2 = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
  * raiseIfTrendBelow or a lift has been stalled for raiseIfStallWeeks, −stepKcal only if gaining with the interval
  * above 0. The kcal change goes into carbs (4 kcal per g), as `absorbInto` says.
  */
-export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayRow[], current: Target, stalledLifts: string[], c: Check): CheckResult {
+/** waist: the last tape on or before the check vs the one before it (cm, median of the readings), if any. */
+export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayRow[], current: Target, stalledLifts: string[], c: Check,
+  waist: { now: number; prev: number; date: string } | null = null): CheckResult {
   const end = addDays(date, -1);
   const from = addDays(end, -(c.windowDays - 1));
   const mid = addDays(from, 7);
@@ -76,6 +78,9 @@ export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayR
   if (tr.perWeek < c.raiseIfTrendBelow) raise.push(`losing ${f2(tr.perWeek)} kg/week, faster than ${c.raiseIfTrendBelow}`);
   if (stalledLifts.length) raise.push(`stalled for ${c.raiseIfStallWeeks} weeks: ${stalledLifts.join(', ')}`);
   const lower = tr.low > 0 ? [`gaining ${f2(tr.perWeek)} kg/week (likely ${f2(tr.low)} to ${f2(tr.high)}, above 0)`] : [];
+  if (waist && c.lowerIfWaistUpCm !== null && waist.now - waist.prev >= c.lowerIfWaistUpCm - 1e-9) {
+    lower.push(`waist up ${f2(waist.now - waist.prev).replace(/0$/, '')} cm (${waist.prev} to ${waist.now}, tape ${waist.date})`);
+  }
 
   let action: CheckResult['action'] = 'keep';
   let reasons: string[];
