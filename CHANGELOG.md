@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 (2026-12-14)
+Phase 3 (body), step 1: database only, nothing new on screen yet.
+- Migration 0008: tables checkins (tape and photo mornings, Navy body fat with the height used, skipped check-ins), measurements (one row per tape reading; the waist is read 3 times and the median used), photos (rows pointing at files in storage), cardio_sessions (4x4 intervals with watts, peak heart rate and arm help; sprint finishers; Apple Health workouts never added twice), vo2max and week_actions (scorecard actions per Monday week, typed or from the rules). Same RLS, soft delete and edit history as every table. The weekly backup and the app's export include them.
+- Private storage bucket "photos": you can only add and read files in your own folder; no file can be overwritten or deleted, and nothing is public. JPEG or WebP, 3 MB at most.
+- Settings: check-in sites and poses, height, reminder 2 days before, skipped after 3 days late; 4x4 (warm-up, intervals, +5 W step, heart-rate band, not on or before legs day); sprint finisher (off by default); scorecard planned sessions per week.
+- Adds tables, a bucket, two storage policies and replaces one function; deletes nothing. Personal history (4 tape check-ins, 2 cardio sessions, VO2max) is imported by a one-off SQL file kept outside this repo.
+
 ## 0.15.0 (2026-12-14)
 Phase 2 (food), step 7: nutrition stats and the target check.
 - Stats > Food: adherence % (days inside the calorie band and over the protein floor; estimated days count as off target), calories and protein per day for 14, 28 or 56 days, the current target, estimated maintenance and the target history with reasons.
