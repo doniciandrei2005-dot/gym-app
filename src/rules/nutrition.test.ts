@@ -70,8 +70,11 @@ describe('nutrition rules', () => {
     expect(onTarget(t, target)).toBe(false);
   });
   it('week average skips empty and open days', () => {
-    const es = [entry('2026-12-13', 2600, 180), entry('2026-12-12', 2800, 190), entry('2026-12-14', 900, 50)];
-    expect(weekAverage('2026-12-14', '2026-12-14', es, [], N)).toEqual({ n: 2, kcal: 2700, protein: 185 });
+    const es = [entry('2026-12-13', 2600, 180, { net_carbs: 300, fat: 80 }), entry('2026-12-12', 2800, 190, { net_carbs: 340, fat: 70 }), entry('2026-12-14', 900, 50)];
+    expect(weekAverage('2026-12-14', '2026-12-14', es, [], N)).toEqual({ n: 2, kcal: 2700, protein: 185, carbs: 320, fat: 75 });
+    // An estimated day counts for calories and protein, not for carbs and fat.
+    const est = [day('2026-12-11', { status: 'estimated', kcal: 3000, protein: 100 })];
+    expect(weekAverage('2026-12-14', '2026-12-14', es, est, N)).toEqual({ n: 3, kcal: 2800, protein: 157, carbs: 320, fat: 75 });
   });
   it('creatine streak counts back from today or yesterday', () => {
     const ds = ['2026-12-11', '2026-12-12', '2026-12-13'].map((d) => day(d, { creatine: true }));
