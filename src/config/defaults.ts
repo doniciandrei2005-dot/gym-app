@@ -6,6 +6,9 @@
 export interface Settings {
   training: {
     restSeconds: number;
+    /** Rest between warm-up sets, and seconds one set takes (for the time estimate). */
+    warmupRestSeconds: number;
+    setSeconds: number;
     /** Default rep range for new exercises. */
     repRange: { min: number; max: number };
     /** Rep range for high-rep exercises (lateral raises, rear delts, weighted abs). */
@@ -70,6 +73,8 @@ export interface GateRule {
 export const DEFAULTS: Settings = {
   training: {
     restSeconds: 120,
+    warmupRestSeconds: 60,
+    setSeconds: 40,
     repRange: { min: 5, max: 10 },
     highRepRange: { min: 10, max: 15 },
     maxRepsForProjection: 10,

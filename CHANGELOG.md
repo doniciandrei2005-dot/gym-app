@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 - 2026-12-14
+- Estimated workout time on the start screen (warm-ups, 1 min between warm-ups, 2 min before working sets and between sets/exercises, 40 s per set; in settings).
+
 ## 0.5.0 - 2026-12-14
 - Program editor (Train > Edit program and exercises): per day add, remove, reorder, sets; edit or create exercises (name, muscle, loading, rep range, step, active).
 - Abs: shown on the start screen as due / not due (every other push or pull session, alternating), with a toggle to override.

@@ -1,3 +1,4 @@
+import { estimateMinutes } from '../rules/estimate';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
@@ -60,6 +61,10 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
   const preview = useMemo(() => buildSession(d, s, day, absOn), [d, s, day, absOn]);
   const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
+  const minutes = estimateMinutes(preview.items.map((it, i) => ({
+    sets: it.plan.length,
+    warmups: it.plan[0] ? (i < s.training.warmupFirstExercises.count ? s.training.warmupFirstExercises.sets.length : s.training.warmupOtherExercises.length) : 0,
+  })), s.training);
   if (!d.slots.length) return <section class="card"><p class="muted">No program found. Import your data in Settings first.</p></section>;
   return (
     <>
@@ -81,6 +86,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             <span class="muted">{it.plan.length} × {fmt(it.plan[0].weight)} kg · {it.plan[0].reps}{it.plan[0].min ? '+' : ''}</span>
           </div>
         ))}
+        <p class="muted" style="margin:0.5rem 0 0">About {minutes} min</p>
       </section>
       {ab.next && (
         <label class="check abs-toggle">

@@ -3,6 +3,7 @@ import { e1rm, projectedReps, roundToStep } from './brzycki';
 import { recommend, adjustAfterSet, baseE1rm } from './recommend';
 import { warmups } from './warmup';
 import { gateVerdict, goHome } from './gate';
+import { estimateMinutes } from './estimate';
 import { nextDayType, daysInARow, absToday } from './rotation';
 import { platesPerSide } from './plates';
 import type { Exercise } from './types';
@@ -129,5 +130,15 @@ describe('plates', () => {
   it('per side breakdown', () => {
     expect(platesPerSide(42.5, [25, 20, 15, 10, 5, 2.5, 1.25])).toEqual([25, 15, 2.5]);
     expect(platesPerSide(1, [25, 20, 1.25])).toBeNull();
+  });
+});
+
+describe('estimate', () => {
+  it('counts warm-ups, rests and sets', () => {
+    const t = { restSeconds: 120, warmupRestSeconds: 60, setSeconds: 40 };
+    // 3 warm-ups + 3 sets: 6*40 + 2*60 + 120 + 2*120 = 720 s = 12 min
+    expect(estimateMinutes([{ warmups: 3, sets: 3 }], t)).toBe(12);
+    // plus 120 s changeover + (1+2)*40 + 120 + 120 = 480 s -> 20 min
+    expect(estimateMinutes([{ warmups: 3, sets: 3 }, { warmups: 1, sets: 2 }], t)).toBe(20);
   });
 });
