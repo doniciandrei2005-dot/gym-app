@@ -87,6 +87,39 @@ const BACK_LINES = [
 
 const mirror = 'translate(240 0) scale(-1 1)';
 
+// "Muscular build": the shapes above are drawn at a lean build; this widens every point of them in one place.
+// Torso and legs widen around the body's centre line by a factor that depends on height (broad shoulders and
+// back, a narrower waist, big thighs and calves); arm points thicken around the arm's own axis and move out.
+const WIDTH: [y: number, k: number][] = [
+  [0, 1], [74, 1], [90, 1.3], [110, 1.24], [150, 1.2], [200, 1.1], [240, 0.98], [268, 1.0], [300, 1.1],
+  [360, 1.16], [420, 1.08], [440, 1.06], [470, 1.16], [530, 1.02], [560, 1],
+];
+const widthAt = (y: number) => {
+  const i = WIDTH.findIndex(([wy]) => wy >= y);
+  if (i <= 0) return WIDTH[Math.max(0, i)][1];
+  const [y0, k0] = WIDTH[i - 1], [y1, k1] = WIDTH[i];
+  return k0 + ((y - y0) / (y1 - y0)) * (k1 - k0);
+};
+const armAxis = (y: number) => 60 - (Math.max(140, y) - 140) * (16 / 152);
+function bulkPoint(x: number, y: number): [number, number] {
+  const ax = armAxis(y);
+  if (y >= 120 && y <= 360 && x < ax + 12) return [ax - 12 + (x - ax) * 1.35, y];
+  return [120 - (120 - x) * widthAt(y), y];
+}
+/** Applies bulkPoint to every x y pair of a path (all paths here use absolute M, L, C and Z only). */
+function bulk(d: string): string {
+  const nums = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+  let i = 0;
+  return d.replace(/-?\d+(\.\d+)?\s+-?\d+(\.\d+)?/g, () => {
+    const [x, y] = bulkPoint(nums[i], nums[i + 1]); i += 2;
+    return `${x.toFixed(1)} ${y}`;
+  });
+}
+const bulkAll = (ms: M[]): M[] => ms.map(([m, d, l]) => [m, bulk(d), l?.map(bulk)]);
+const OUTLINE_B = bulk(OUTLINE), OUTLINE_FILL_B = bulk(OUTLINE_FILL);
+const FRONT_B = bulkAll(FRONT), BACK_B = bulkAll(BACK);
+const FRONT_LINES_B = FRONT_LINES.map(bulk), BACK_LINES_B = BACK_LINES.map(bulk);
+
 export function MuscleFigure({ change, labels }: { change: Record<string, number | null>; labels: Record<string, string> }) {
   const [sel, setSel] = useState<string | null>(null);
   const shape = ([m, d, lines]: M) => {
@@ -108,8 +141,8 @@ export function MuscleFigure({ change, labels }: { change: Record<string, number
   const body = (muscles: M[], lines: string[]) => (
     <>
       {/* Outline: stroke both halves first, then fill over them, so only the outer edge shows. */}
-      <path class="outline-stroke" d={OUTLINE} /><path class="outline-stroke" d={OUTLINE} transform={mirror} />
-      <path class="outline-fill" d={OUTLINE_FILL} /><path class="outline-fill" d={OUTLINE_FILL} transform={mirror} />
+      <path class="outline-stroke" d={OUTLINE_B} /><path class="outline-stroke" d={OUTLINE_B} transform={mirror} />
+      <path class="outline-fill" d={OUTLINE_FILL_B} /><path class="outline-fill" d={OUTLINE_FILL_B} transform={mirror} />
       {muscles.map(shape)}
       <g transform={mirror}>{muscles.map(shape)}</g>
       {lines.map((d) => <path class="detail" d={d} />)}
@@ -120,8 +153,8 @@ export function MuscleFigure({ change, labels }: { change: Record<string, number
   return (
     <>
       <svg class="figure" viewBox="0 0 500 578" role="img" aria-label="Muscle figure, front and back. The list below gives each muscle's change.">
-        <g>{body(FRONT, FRONT_LINES)}</g>
-        <g transform="translate(260 0)">{body(BACK, BACK_LINES)}</g>
+        <g>{body(FRONT_B, FRONT_LINES_B)}</g>
+        <g transform="translate(260 0)">{body(BACK_B, BACK_LINES_B)}</g>
         <text class="axis" x="120" y="576" text-anchor="middle">Front</text>
         <text class="axis" x="380" y="576" text-anchor="middle">Back</text>
       </svg>
