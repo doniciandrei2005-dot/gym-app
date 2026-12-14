@@ -27,6 +27,11 @@ No AI inside: every rule is deterministic code. Daily use costs nothing.
 - Barcodes: Open Food Facts, looked up from the phone. Data is ODbL: credit it and keep its data under the ODbL if the app goes public.
 - Recipes: raw ingredients plus the cooked pot weight; each cook keeps its own per-100 g values.
 
+## Progress photos
+- Stored in the private Supabase Storage bucket `photos` (made by migration 0008), one folder per user.
+  Shown only through short-lived signed links. Files are never overwritten or deleted by the app.
+- The JSON backup holds the photo rows, not the image files.
+
 ## Rules for changes
 - Personal numbers and rules are per-user settings in the database; `src/config/` holds only defaults.
 - No personal data in this repo. Imports and backups stay outside it (`data/` is git-ignored).

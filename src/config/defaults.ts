@@ -41,6 +41,46 @@ export interface Settings {
     /** Recomp day 1, used as the reference for "since start" changes. Filled per user. */
     startDate: string | null;
     checkinEveryDays: number;
+    checkin: {
+      /** Tape sites in the order you measure them. side: measured on one side only. */
+      sites: { key: string; label: string; side?: 'left' | 'right' }[];
+      /** Photo poses in the order you take them. */
+      poses: { key: string; label: string }[];
+      /** Height for the US Navy body-fat formula. Filled per user. */
+      heightCm: number | null;
+      /** Waist is measured this many times; the median is used. */
+      waistReadings: number;
+      /** Today reminds this many days before a check-in is due. */
+      remindDaysBefore: number;
+      /** A check-in this many days late counts as skipped. */
+      skipAfterDaysLate: number;
+    };
+  };
+  cardio: {
+    fourByFour: {
+      warmupMin: number; intervals: number; hardMin: number; easyMin: number; cooldownMin: number;
+      /** Hard-interval watts for the next 4x4. Filled per user; then raised by the app. */
+      startWatts: number | null;
+      /** Added after a 4x4 with every interval done and no arm help. */
+      wattsStep: number;
+      /** Peak heart rate band for the last minutes of a hard interval. */
+      hrBand: { min: number; max: number } | null;
+      /** Suggest the 4x4 only on a day off lifting, and never on legs day or the day before. */
+      notOnOrBeforeDay: string;
+    };
+    sprint: {
+      enabled: boolean;
+      /** Day types it follows. */
+      afterDays: string[];
+      seconds: number; restSeconds: number;
+      startReps: number; maxReps: number; addRepsPerWeek: number;
+    };
+  };
+  scorecard: {
+    /** Lifting sessions planned per Monday-Sunday week. Filled per user. */
+    plannedSessionsPerWeek: number | null;
+    /** How many actions you can type for a week. */
+    maxTypedActions: number;
   };
   recovery: {
     baselineDays: number;
@@ -135,7 +175,44 @@ export const DEFAULTS: Settings = {
     minCleanForConfidence: 4,
     startDate: null,
     checkinEveryDays: 14,
+    checkin: {
+      sites: [
+        { key: 'neck', label: 'Neck' },
+        { key: 'shoulders', label: 'Shoulders' },
+        { key: 'chest', label: 'Chest' },
+        { key: 'waist', label: 'Waist' },
+        { key: 'biceps_relaxed', label: 'Biceps relaxed', side: 'left' },
+        { key: 'biceps_flexed', label: 'Biceps flexed', side: 'left' },
+        { key: 'forearm', label: 'Forearm', side: 'left' },
+        { key: 'quad', label: 'Quad', side: 'left' },
+        { key: 'calf', label: 'Calf', side: 'left' },
+      ],
+      poses: [
+        { key: 'front_relaxed', label: 'Front, relaxed' },
+        { key: 'front_flexed', label: 'Front, flexed' },
+        { key: 'side_relaxed', label: 'Side, relaxed' },
+        { key: 'side_flexed', label: 'Side, flexed' },
+        { key: 'back_relaxed', label: 'Back, relaxed' },
+        { key: 'back_flexed', label: 'Back, flexed' },
+        { key: 'abs_flexed', label: 'Abs, flexed' },
+      ],
+      heightCm: null,
+      waistReadings: 3,
+      remindDaysBefore: 2,
+      skipAfterDaysLate: 3,
+    },
   },
+  cardio: {
+    fourByFour: {
+      warmupMin: 10, intervals: 4, hardMin: 4, easyMin: 3, cooldownMin: 5,
+      startWatts: null, wattsStep: 5, hrBand: null, notOnOrBeforeDay: 'legs',
+    },
+    sprint: {
+      enabled: false, afterDays: ['push', 'pull'], seconds: 30, restSeconds: 120,
+      startReps: 4, maxReps: 6, addRepsPerWeek: 1,
+    },
+  },
+  scorecard: { plannedSessionsPerWeek: null, maxTypedActions: 3 },
   recovery: {
     baselineDays: 30,
     weights: { hrv: 0.5, restingHr: 0.3, sleep: 0.2 },
