@@ -113,3 +113,13 @@ button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparen
 .sheet { width: 100%; max-height: 80dvh; overflow: auto; background: var(--card); border-radius: 16px 16px 0 0; padding: 1rem 1rem calc(env(safe-area-inset-bottom) + 1rem); }
 .list-btn { display: block; width: 100%; text-align: left; padding: 0.8rem 0.2rem; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font-size: 1rem; }
 .trend { font-size: 1.3rem; font-weight: 700; }
+.slot { border-bottom: 1px solid var(--line); padding: 0.3rem 0; }
+.slot:last-child { border-bottom: 0; }
+.slot-name { color: var(--text); text-align: left; padding-left: 0; font-size: 1rem; }
+.mini-stepper button { background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 8px; width: 2rem; height: 2rem; margin: 0 0.4rem; }
+select { display: block; width: 100%; margin-top: 0.3rem; padding: 0.75rem; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
+.check { display: flex; align-items: center; gap: 0.5rem; color: var(--text); }
+.check input { width: auto; margin: 0; }
+.form .secondary { margin-top: 0.5rem; }
+.abs-toggle { margin: 0 0 0.75rem; padding: 0.2rem 0.2rem; }

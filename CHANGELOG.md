@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 - 2026-12-14
+- Program editor (Train > Edit program and exercises): per day add, remove, reorder, sets; edit or create exercises (name, muscle, loading, rep range, step, active).
+- Abs: shown on the start screen as due / not due (every other push or pull session, alternating), with a toggle to override.
+- Muscle groups moved into settings.
+
 ## 0.4.1 - 2026-12-14
 - Delete a session: "Recent sessions" on the Train screen, and "Discard this session" during one. Soft delete (rows hidden, kept with history).
 

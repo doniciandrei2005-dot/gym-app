@@ -53,6 +53,8 @@ export interface Settings {
     restAfterReduceMornings: number;
   };
   lifestyle: { partyDaysPerMonth: number };
+  /** Muscle groups used for exercises, stats and the body figure: key -> label. */
+  muscles: Record<string, string>;
 }
 
 export interface GateRule {
@@ -105,4 +107,10 @@ export const DEFAULTS: Settings = {
     restAfterReduceMornings: 3,
   },
   lifestyle: { partyDaysPerMonth: 3 },
+  muscles: {
+    chest: 'Chest', front_delts: 'Front delts', side_delts: 'Side delts', rear_delts: 'Rear delts',
+    triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', upper_back: 'Upper back', lats: 'Lats',
+    lower_back: 'Lower back', abs: 'Abs and obliques', glutes: 'Glutes', quads: 'Quads',
+    hamstrings: 'Hamstrings', adductors: 'Adductors', calves: 'Calves',
+  },
 };

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
 import { cached, loadTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData } from '../data/training';
-import { buildSession, planItem, suggestedDay } from '../data/plan';
+import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
+import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
 import { usePending, softDelete } from '../data/outbox';
 import { e1rm } from '../rules/brzycki';
@@ -54,7 +55,10 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const countSets = (id: string) => d.sets.filter((x) => x.session_id === id).length;
   const [day, setDay] = useState(sug.dayType);
   useEffect(() => setDay(sug.dayType), [sug.dayType]);
-  const preview = useMemo(() => buildSession(d, s, day), [d, s, day]);
+  const ab = useMemo(() => absPlan(d, s, day), [d, s, day]);
+  const [absOn, setAbsOn] = useState(!!ab.suggested);
+  useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
+  const preview = useMemo(() => buildSession(d, s, day, absOn), [d, s, day, absOn]);
   const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
   if (!d.slots.length) return <section class="card"><p class="muted">No program found. Import your data in Settings first.</p></section>;
   return (
@@ -78,7 +82,14 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           </div>
         ))}
       </section>
-      <button class="primary" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day)); }}>Start {DAY_LABEL[day] ?? day}</button>
+      {ab.next && (
+        <label class="check abs-toggle">
+          <input type="checkbox" checked={absOn} onChange={(e) => setAbsOn((e.target as HTMLInputElement).checked)} />
+          Abs today{ab.suggested ? ' (due)' : day === 'legs' ? ' (off on leg days)' : ' (not due: done last session)'}
+        </label>
+      )}
+      <button class="primary" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day, absOn)); }}>Start {DAY_LABEL[day] ?? day}</button>
+      <button class="link" style="display:block;margin:0.5rem auto" onClick={() => go('program')}>Edit program and exercises</button>
       <section class="card" style="margin-top:1rem">
         <h2>Recent sessions</h2>
         {recent.map((x) => (

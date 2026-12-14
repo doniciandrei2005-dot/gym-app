@@ -25,16 +25,25 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
   return { key: uuid(), exerciseId, slotId: slot?.id ?? null, position, plan: r.sets, E: r.baseE1rm, reason: r.reason, logged: [], isAbs };
 }
 
-export function buildSession(d: TrainingData, s: Settings, dayType: string): ActiveSession {
-  const bw = bodyweightToday(d);
-  const main = d.slots.filter((x) => x.day_type === dayType && !x.backup_for).sort((a, b) => a.position - b.position);
-  const items = main.map((slot, i) => planItem(d, s, dayType, slot.exercise_id, slot, bw, i));
-  // Abs: every other non-leg session, alternating exercises.
+/** Abs rule: every other push/pull session, alternating the abs exercises. Returns today's abs exercise or null. */
+export function absPlan(d: TrainingData, s: Settings, dayType: string): { suggested: string | null; next: string | null } {
   const absSlots = d.slots.filter((x) => x.abs_rotation).sort((a, b) => a.position - b.position);
   const absIds = absSlots.map((x) => x.exercise_id);
   const nonLeg = d.sessions.filter((x) => x.day_type !== 'legs' && s.training.rotation.includes(x.day_type));
   const absHist = nonLeg.map((x) => d.sets.find((st) => st.session_id === x.id && absIds.includes(st.exercise_id))?.exercise_id ?? null);
-  const absId = absToday(dayType, absHist, absIds);
+  const suggested = absToday(dayType, absHist, absIds);
+  // The exercise to use if abs are switched on by hand.
+  const next = suggested ?? absToday('push', [...absHist, null], absIds);
+  return { suggested, next };
+}
+
+export function buildSession(d: TrainingData, s: Settings, dayType: string, absOn?: boolean): ActiveSession {
+  const bw = bodyweightToday(d);
+  const main = d.slots.filter((x) => x.day_type === dayType && !x.backup_for).sort((a, b) => a.position - b.position);
+  const items = main.map((slot, i) => planItem(d, s, dayType, slot.exercise_id, slot, bw, i));
+  const ab = absPlan(d, s, dayType);
+  const absId = absOn === undefined ? ab.suggested : absOn ? ab.next : null;
+  const absSlots = d.slots.filter((x) => x.abs_rotation);
   if (absId) {
     const slot = absSlots.find((x) => x.exercise_id === absId)!;
     items.push(planItem(d, s, dayType, absId, slot, bw, items.length, true));

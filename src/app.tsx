@@ -7,6 +7,7 @@ import { Train } from './screens/Train';
 import { Body } from './screens/Body';
 import { Stats } from './screens/Stats';
 import { Settings } from './screens/Settings';
+import { Program } from './screens/Program';
 
 const TABS: { id: Route; label: string; icon: string }[] = [
   { id: 'today', label: 'Today', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
@@ -36,7 +37,7 @@ export function App() {
   return (
     <div class="shell">
       <header class="top">
-        <span class="title">{route === 'settings' ? 'Settings' : TABS.find((t) => t.id === route)?.label}</span>
+        <span class="title">{route === 'settings' ? 'Settings' : route === 'program' ? 'Program' : TABS.find((t) => t.id === route)?.label}</span>
         <button class="icon-btn" aria-label="Settings" onClick={() => go('settings')}>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
             <circle cx="12" cy="8" r="4" fill="currentColor" />
@@ -50,10 +51,11 @@ export function App() {
         {route === 'body' && <Body />}
         {route === 'stats' && <Stats />}
         {route === 'settings' && <Settings email={session.user.email ?? ''} />}
+        {route === 'program' && <Program />}
       </main>
       <nav class="tabs">
         {TABS.map((t) => (
-          <button class={route === t.id ? 'tab active' : 'tab'} onClick={() => go(t.id)}>
+          <button class={route === t.id || (t.id === 'train' && route === 'program') ? 'tab active' : 'tab'} onClick={() => go(t.id)}>
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
               <path d={t.icon} fill="currentColor" />
             </svg>
