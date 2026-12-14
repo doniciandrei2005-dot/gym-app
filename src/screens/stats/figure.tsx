@@ -91,8 +91,8 @@ const mirror = 'translate(240 0) scale(-1 1)';
 // Torso and legs widen around the body's centre line by a factor that depends on height (broad shoulders and
 // back, a narrower waist, big thighs and calves); arm points thicken around the arm's own axis and move out.
 const WIDTH: [y: number, k: number][] = [
-  [0, 1], [74, 1], [90, 1.3], [110, 1.24], [150, 1.2], [200, 1.1], [240, 0.98], [268, 1.0], [300, 1.1],
-  [360, 1.16], [420, 1.08], [440, 1.06], [470, 1.16], [530, 1.02], [560, 1],
+  [0, 1], [74, 1], [90, 1.18], [110, 1.22], [150, 1.16], [200, 1.0], [240, 0.88], [268, 0.9], [300, 0.96],
+  [340, 1.04], [400, 1.0], [440, 0.96], [470, 1.06], [530, 0.96], [560, 1],
 ];
 const widthAt = (y: number) => {
   const i = WIDTH.findIndex(([wy]) => wy >= y);
@@ -103,7 +103,7 @@ const widthAt = (y: number) => {
 const armAxis = (y: number) => 60 - (Math.max(140, y) - 140) * (16 / 152);
 function bulkPoint(x: number, y: number): [number, number] {
   const ax = armAxis(y);
-  if (y >= 120 && y <= 360 && x < ax + 12) return [ax - 12 + (x - ax) * 1.35, y];
+  if (y >= 120 && y <= 360 && x < ax + 12) return [ax - 8 + (x - ax) * (y < 225 ? 1.2 : y < 300 ? 1.02 : 0.92), y];
   return [120 - (120 - x) * widthAt(y), y];
 }
 /** Applies bulkPoint to every x y pair of a path (all paths here use absolute M, L, C and Z only). */
