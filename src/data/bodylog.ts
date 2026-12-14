@@ -29,6 +29,8 @@ export interface BodyLog {
   cardio: Cardio[];
   vo2: Vo2[];
   actions: WeekAction[];
+  /** Daily steps from Health (table from migration 0003). */
+  steps?: { date: string; steps: number }[];
 }
 
 const KEY = 'gym:bodylog-cache';
@@ -61,6 +63,7 @@ export async function loadBodyLog(): Promise<BodyLog> {
     cardio: (ca.data ?? []).map((x) => ({ ...x, minutes: num(x.minutes), hard_watts: num(x.hard_watts), easy_watts: num(x.easy_watts), intervals: x.intervals ?? [] })),
     vo2: (v.data ?? []).map((x) => ({ ...x, value: Number(x.value) })),
     actions: a.data ?? [],
+    steps: await loadSteps(),
   };
   store(d);
   return d;
@@ -103,4 +106,10 @@ export async function loadHr(since: string): Promise<{ t: string; v: number }[]>
     .gte('start_at', since + 'T00:00:00Z').order('start_at').limit(20000);
   if (error) return [];
   return (data ?? []).map((x) => ({ t: x.start_at as string, v: Number(x.value) }));
+}
+
+async function loadSteps(): Promise<{ date: string; steps: number }[]> {
+  const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
+  const { data, error } = await supabase!.from('steps').select('date,steps').is('deleted_at', null).gte('date', since).order('date').limit(500);
+  return error ? [] : (data ?? []).map((x) => ({ date: x.date as string, steps: Number(x.steps) }));
 }

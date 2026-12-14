@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
-import { nextWatts, clash, suggest4x4, sprintReps, sprintDue, vo2Trend, hrCheck, detectEfforts } from './cardio';
+import { addDays } from '../lib/dates';
+import { nextWatts, clash, suggest4x4, sprintReps, sprintDue, vo2Trend, hrCheck, detectEfforts, stepsSummary } from './cardio';
 
 const fb = { ...DEFAULTS.cardio.fourByFour, startWatts: 190, hrBand: { min: 165, max: 180 } };
 const iv = (n: number, arm = false, hr: number | null = 170) => ({ n, watts: 190, peak_hr: hr, arm_help: arm });
@@ -104,5 +105,23 @@ describe('efforts from Health heart rate', () => {
     const t0 = Date.parse('2026-12-13T16:00:00Z');
     const e = detectEfforts([0, 1, 2, 3].map((i) => ({ t: new Date(t0 + i * 420_000).toISOString(), v: 165 + i })), fb);
     expect(e[0].peaks).toEqual([165, 166, 167, 168]);
+  });
+});
+
+describe('steps', () => {
+  const rows = [...Array(28).keys()].map((i) => ({ date: addDays('2026-12-14', -(i + 1)), steps: i < 7 ? 6000 : 9000 }));
+  it('averages full days and compares weeks', () => {
+    const x = stepsSummary([...rows, { date: '2026-12-14', steps: 2100 }], '2026-12-14', null);
+    expect(x.today).toBe(2100);
+    expect(x.avg7).toBe(6000);
+    expect(x.prev7).toBe(9000);
+    expect(x.avg28).toBe(8250);
+    expect(x.goal).toBe(8250);
+    expect(x.daysAtGoal7).toBe(0);
+  });
+  it('uses the goal when set and skips missing days', () => {
+    const x = stepsSummary(rows.filter((r) => r.date !== '2026-12-13'), '2026-12-14', 5000);
+    expect(x.avg7).toBe(6000);
+    expect(x.daysAtGoal7).toBe(6);
   });
 });

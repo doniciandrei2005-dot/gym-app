@@ -5,6 +5,7 @@ Phase 3, step 6b: cardio from Apple Health. Needs migration 0009 and two new blo
 - The Shortcut can send heart rate (from 100 bpm up) and VO2max. VO2max readings go straight into the VO2max chart (one per day; a value you typed is never replaced).
 - Cardio tab, "Found in Health": hard efforts in your heart rate over the last 3 weeks that aren't logged yet, with the peak of each interval. Log opens the 4x4 form with the date and peaks filled in; add the watts and arm help.
 - Monday's sync notification ends with "Scorecard ready".
+- Cardio tab, Steps: today so far, 7-day average against the week before, 4-week average (or your goal, set in Cardio settings), days at goal, and 28 days of bars. A recommendation shows when steps drop over 15% on the week before. Steps already came from the Health sync; this only shows them.
 
 ## 0.20.0 (2026-12-14)
 Phase 3, step 6a: Cardio tab.

@@ -124,3 +124,19 @@ function localDateOf(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+export interface StepsSummary { today: number | null; avg7: number | null; prev7: number | null; avg28: number | null; goal: number | null; daysAtGoal7: number }
+
+/** Steps: today, average of the last 7 full days, the 7 before, and 28 days. The goal is the
+ *  setting, or else the 28-day average. Days with no number count as missing, not as zero. */
+export function stepsSummary(rows: { date: string; steps: number }[], today: string, goal: number | null): StepsSummary {
+  const by = new Map(rows.map((r) => [r.date, r.steps]));
+  const avg = (from: number, n: number) => {
+    const xs = [...Array(n).keys()].map((i) => by.get(addDays(today, -(from + i)))).filter((x): x is number => x !== undefined && x > 0);
+    return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+  };
+  const avg28 = avg(1, 28);
+  const g = goal ?? avg28;
+  const daysAtGoal7 = g === null ? 0 : [...Array(7).keys()].filter((i) => (by.get(addDays(today, -(1 + i))) ?? 0) >= g).length;
+  return { today: by.get(today) ?? null, avg7: avg(1, 7), prev7: avg(8, 7), avg28, goal: g, daysAtGoal7 };
+}
