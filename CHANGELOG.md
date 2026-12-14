@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.2 (2026-12-14)
+- Typing in a panel: the area behind the see-through iPhone keyboard and its bar is now filled with the panel's colour, so the page behind no longer shows through in a gap under the panel.
+
 ## 0.14.1 (2026-12-14)
 - Food summary: next to each day bar (calories, protein, carbs, fat) a small upright bar fills to your 7-day average on the same scale, with the same target line and colours. Carbs and fat average only fully logged days (an estimated day has calories and protein only).
 
