@@ -35,10 +35,10 @@ action by the name in bold.
 1. **Text**: paste the Health key. Then **Set Variable** → name it `Key`.
 2. **Number**: `2`. Then **Set Variable** → `Days`.
    For the very first run, set it to `90` to load the last 90 days. After that run, set it back to `2`.
-3. **Adjust Date**: Subtract `Days` days from `Current Date`. Then **Set Variable** → `Since`.
 
 **HRV** (repeat this block for the other types, see the table below)
-4. **Find Health Samples** where *Type* is *Heart Rate Variability* and *Start Date* is after `Since`.
+4. **Find Health Samples** where *Type* is *Heart Rate Variability* and *Start Date* is in the last `Days` days
+   (tap the number and pick the `Days` variable).
    Sort by Start Date, Oldest First, with no limit.
 5. **Repeat with Each** item in Health Samples. Inside the repeat:
    - **Format Date**: *Start Date* of `Repeat Item`. Date Format: **ISO 8601**, with *Include ISO 8601 Time* on.
@@ -58,7 +58,7 @@ Do the same block for each of these types:
 | Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
 
 **Steps** (one total per day)
-7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is after `Since`, with **Group By: Day**.
+7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is in the last `Days` days, with **Group By: Day**.
 8. **Repeat with Each**:
    - **Format Date**: *Start Date* in ISO 8601 format.
    - **Text**: `Formatted Date;;Value;`
