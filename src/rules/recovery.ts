@@ -19,6 +19,7 @@ export interface RecoveryRules {
   reduceClearRestingHrWithin: number;
   restAfterReduceMornings: number;
   stopShortBelowScore?: number;
+  restSleepBelowH?: number | null;
 }
 /** Extra context: trip dates (away) and party days (alcohol the night before). */
 export interface RecoveryContext { trips: { start_date: string; end_date: string }[]; partyDates: string[] }
@@ -153,6 +154,9 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
 
   let v: Verdict = 'train';
   if (row.illness === 'fever_aches_chest') { v = 'rest'; reasons.unshift('Fever, aches or chest symptoms.'); }
+  else if (r.restSleepBelowH != null && row.sleep_h !== null && row.sleep_h < r.restSleepBelowH) {
+    v = 'rest'; reasons.unshift(`Slept ${row.sleep_h.toFixed(1)} h (under ${r.restSleepBelowH}): rest today.`);
+  }
   else if (el && r.restRestingHrAbove !== null && row.resting_hr && row.resting_hr > r.restRestingHrAbove && sc.value !== null && sc.value < r.restScoreBelow) {
     v = 'rest'; reasons.unshift(`Resting HR ${row.resting_hr} (above ${r.restRestingHrAbove}) and score ${sc.value} (under ${r.restScoreBelow}).`);
   } else if (flag.on && flag.run >= r.restAfterReduceMornings) {

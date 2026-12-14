@@ -57,6 +57,8 @@ export interface Settings {
     restAfterReduceMornings: number;
     /** A score under this (or sleep under shortSleepH) makes every set of the session stop 2 reps short. */
     stopShortBelowScore: number;
+    /** A night under this many hours makes the verdict Rest (null = off). */
+    restSleepBelowH: number | null;
   };
   lifestyle: { partyDaysPerMonth: number };
   health: {
@@ -121,6 +123,7 @@ export const DEFAULTS: Settings = {
     reduceClearRestingHrWithin: 2,
     restAfterReduceMornings: 3,
     stopShortBelowScore: 40,
+    restSleepBelowH: 5,
   },
   lifestyle: { partyDaysPerMonth: 3 },
   health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch' },

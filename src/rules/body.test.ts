@@ -121,3 +121,14 @@ describe('session adjust from recovery (decided 14 Dec: fewer sets or stop short
     expect(sessionAdjust(v('unknown', null), null, R).mode).toBe('normal');
   });
 });
+
+describe('very short night (decided 14 Dec: rest under 5 h)', () => {
+  it('2 h of sleep means rest; 6 h means train, not counted', () => {
+    const R = { ...DEFAULTS.recovery };
+    const day = (date: string, sleep_h: number): RecoveryDay => ({ date, sleep_h, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null });
+    const ctx = { trips: [], partyDates: [] };
+    expect(verdictFor([day('2026-12-01', 2)], '2026-12-01', ctx, R).verdict).toBe('rest');
+    expect(verdictFor([day('2026-12-01', 6)], '2026-12-01', ctx, R).verdict).toBe('train_excluded');
+    expect(verdictFor([day('2026-12-01', 2)], '2026-12-01', ctx, { ...R, restSleepBelowH: null }).verdict).toBe('train_excluded');
+  });
+});
