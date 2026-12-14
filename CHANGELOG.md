@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 (2026-12-14)
+Phase 4 (polish), update 4: feel and accessibility.
+- While a screen loads you see grey placeholder cards instead of "Loading…".
+- Pull down at the top of any screen to load it again (also sends anything waiting).
+- A bar under the title when you're offline ("saved on this phone") or when changes are still waiting to be sent, with Retry now.
+- Text follows the iPhone text size setting (Settings › Display › Text Size), kept between 15 and 21 px so screens still fit. At the default size nothing changes.
+- The weight and reps buttons are labelled for VoiceOver ("More weight", "Less reps"); the loading placeholder is announced; animations calm down when Reduce Motion is on.
+
 ## 0.23.0 (2026-12-14)
 Phase 4 (polish), updates 2 and 3: shorter screens and one Settings page.
 - Settings › Your numbers: Training, Recovery, Body and check-ins, Food and lifestyle, Cardio and Weekly scorecard, each with a one-line summary. Tap one to change its numbers (rest timer, sessions in a row, sleep goal and short-night limits, HRV and resting HR limits, check-in interval and height, party days, target check, 4x4 watts and HR band, sprint finisher, steps goal, planned sessions). Saved to your settings in the database; the morning notification uses the same recovery numbers.
