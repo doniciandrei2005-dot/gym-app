@@ -60,6 +60,26 @@ language sql immutable as $$
   select lower(coalesce(cat, '')) !~ '(in ?bed|awake|treaz|în pat|in pat)'
 $$;
 
+-- Turns "hrv = a\nb\nrhr = c" (how Shortcuts writes a dictionary as text) into {"hrv":"a\nb","rhr":"c"}.
+create or replace function public.health_unwrap_text(t text) returns jsonb
+language plpgsql immutable as $$
+declare
+  l text; k text := null; m text[];
+  acc jsonb := '{}'; buf text := '';
+begin
+  foreach l in array regexp_split_to_array(coalesce(t, ''), E'\r?\n') loop
+    m := regexp_match(l, '^\s*(hrv|rhr|weight|sleep|steps)\s*[=:]\s*(.*)$', 'i');
+    if m is not null then
+      if k is not null then acc := acc || jsonb_build_object(k, buf); end if;
+      k := lower(m[1]); buf := m[2];
+    elsif k is not null then
+      buf := buf || E'\n' || l;
+    end if;
+  end loop;
+  if k is not null then acc := acc || jsonb_build_object(k, buf); end if;
+  return acc;
+end $$;
+
 -- ---------------------------------------------------------------- daily rollup
 -- Rebuilds sleep, HRV and resting HR for one user's morning d from the raw samples.
 -- The night belongs to the morning it ends on (asleep segments ending between 18:00 the day before and 18:00 on d).
@@ -138,8 +158,12 @@ begin
     begin
       p_data := (p_data #>> '{}')::jsonb;
     exception when others then
-      raw := left(p_data #>> '{}', 300);
+      -- Or as the text of a Shortcuts dictionary: "hrv = line\nline\nrhr = line...".
+      p_data := health_unwrap_text(p_data #>> '{}');
     end;
+  end if;
+  if not exists (select 1 from jsonb_object_keys(coalesce(p_data, '{}')) k where k in ('hrv','rhr','weight','sleep','steps')) then
+    raw := left(p_data #>> '{}', 300);
   end if;
 
   update health_tokens set last_used_at = now()
