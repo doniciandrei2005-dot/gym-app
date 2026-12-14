@@ -249,7 +249,7 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
   const raw = q.trim().length >= 2 && usda ? searchFoods(usda.filter((f) => !mine.has(f.source_ref)), q, 25) : [];
   const label = s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
   return (
-    <Sheet title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
+    <Sheet full title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
       <div class="add-row" style="margin-top:0">
         <input type="search" placeholder="Search foods" aria-label="Search foods" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <button class="primary" onClick={onScan}>Scan</button>
@@ -363,7 +363,7 @@ function NewFoodSheet({ name, barcode, note, s, onClose, onSave }: { name: strin
   const mismatch = ok && n.kcal! > 0 && Math.abs(calc - n.kcal!) / n.kcal! > 0.15;
   const sg = parse(v.servGrams);
   return (
-    <Sheet title="New food" onClose={onClose} closeLabel="Cancel">
+    <Sheet full title="New food" onClose={onClose} closeLabel="Cancel">
       {note && <p class="note">{note}</p>}
       <div class="form">
         <label>Name<input type="text" value={v.name} onInput={(e) => set('name', (e.target as HTMLInputElement).value)} /></label>

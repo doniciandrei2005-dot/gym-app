@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.1 (2026-12-14)
+- Search panels (Add food, New food, Recipes, recipe editor) now always fill the screen from the top, so the search box stays put when results appear, grow or disappear. Any panel also counts the keyboard as open as soon as you tap a text box, since iPhone home-screen apps don't always report it. The page behind a panel no longer scrolls.
+
 ## 0.13.0 (2026-12-14)
 Phase 2 (food), step 5: recipes and leftovers.
 - Add food > Recipes: make a recipe from your foods or basic foods, with raw grams as you weigh them.

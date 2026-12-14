@@ -6,26 +6,53 @@ import { useEffect, useState } from 'preact/hooks';
  * The part of the screen the keyboard leaves visible (iPhone). While the keyboard is open, sheets fill exactly
  * that area, so they neither hide under the keyboard nor jump when their content (e.g. search results) changes.
  */
+function isTyping(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  return el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range'].includes((el as HTMLInputElement).type);
+}
+
+/** The part of the screen not covered by the keyboard. iPhone home-screen apps don't always
+ *  shrink innerHeight, so a focused text field also counts as "keyboard open". */
 function useVisibleArea(): { top: number; height: number; keyboard: boolean } | null {
   const [a, setA] = useState<{ top: number; height: number; keyboard: boolean } | null>(null);
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
-    const on = () => setA({ top: vv.offsetTop, height: vv.height, keyboard: window.innerHeight - vv.height > 120 });
+    const on = () => {
+      const h = vv ? vv.height : window.innerHeight;
+      setA({ top: vv ? vv.offsetTop : 0, height: h, keyboard: window.innerHeight - h > 120 || isTyping() });
+    };
+    const later = () => setTimeout(on, 50);
     on();
-    vv.addEventListener('resize', on);
-    vv.addEventListener('scroll', on);
-    return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); };
+    vv?.addEventListener('resize', on);
+    vv?.addEventListener('scroll', on);
+    document.addEventListener('focusin', later);
+    document.addEventListener('focusout', later);
+    return () => {
+      vv?.removeEventListener('resize', on);
+      vv?.removeEventListener('scroll', on);
+      document.removeEventListener('focusin', later);
+      document.removeEventListener('focusout', later);
+    };
   }, []);
   return a;
 }
 
-export function Sheet({ title, children, onClose, closeLabel = 'Close' }: { title?: string; children: ComponentChildren; onClose: () => void; closeLabel?: string }) {
+/** A bottom panel. `full`: always fills the visible screen from the top, so a list that grows
+ *  or shrinks under a search box never moves the box. */
+export function Sheet({ title, children, onClose, closeLabel = 'Close', full = false }: { title?: string; children: ComponentChildren; onClose: () => void; closeLabel?: string; full?: boolean }) {
   const area = useVisibleArea();
-  const kb = !!area?.keyboard;
+  const fixed = full || !!area?.keyboard;
+  useEffect(() => {
+    const root = document.documentElement;
+    const prev = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => { root.style.overflow = prev; };
+  }, []);
   return (
-    <div class={kb ? 'sheet-bg kb' : 'sheet-bg'} style={area && kb ? { top: `${area.top}px`, height: `${area.height}px`, bottom: 'auto' } : undefined} onClick={onClose}>
-      <div class="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <div class={fixed ? 'sheet-bg kb' : 'sheet-bg'} style={area && fixed ? { top: `${area.top}px`, height: `${area.height}px`, bottom: 'auto' } : undefined} onClick={onClose}>
+      <div class={full ? 'sheet full' : 'sheet'} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div class="sheet-grip" aria-hidden="true" />
         {title && <h2 class="sheet-title">{title}</h2>}
         {children}
