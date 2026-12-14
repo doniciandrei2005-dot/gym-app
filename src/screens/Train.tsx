@@ -13,7 +13,8 @@ import { warmups } from '../rules/warmup';
 import { gateVerdict, goHome } from '../rules/gate';
 import { platesPerSide } from '../rules/plates';
 import type { Exercise } from '../rules/types';
-import { uuid } from '../lib/dates';
+import { uuid, fmtDay } from '../lib/dates';
+import { Sheet, Switch, Loading } from './ui';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
 
@@ -35,7 +36,7 @@ export function Train() {
   const [summary, setSummary] = useState<{ s: ActiveSession; d: TrainingData } | null>(null);
   useWakeLock(!!active);
 
-  if (!settings || !data) return <section class="card muted">{err || 'Loading…'}</section>;
+  if (!settings || !data) return <Loading err={err} />;
   if (summary) return <Summary s={summary.s} d={summary.d} onClose={() => { setSummary(null); reload(); }} />;
   if (!active) return <Start d={data} s={settings} err={err} onChange={setData} />;
   return <SessionView a={active} d={data} s={settings} onFinish={(s) => setSummary({ s, d: data })} />;
@@ -67,51 +68,56 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     sets: it.plan.length,
     warmups: it.plan[0] ? (i < s.training.warmupFirstExercises.count ? s.training.warmupFirstExercises.sets.length : s.training.warmupOtherExercises.length) : 0,
   })), s.training);
-  if (!d.slots.length) return <section class="card"><p class="muted">No program found. Import your data in Settings first.</p></section>;
+  if (!d.slots.length) return <section class="card empty">No program yet. Import your data in Settings, or <button class="link inline" onClick={() => go('program')}>build one</button>.</section>;
+  const sel = confirm ? d.sessions.find((x) => x.id === confirm) : null;
   return (
     <>
-      {err && <p class="muted small-left">{err}</p>}
+      {err && <p class="note">{err}</p>}
       {sug.inARow >= s.training.maxSessionsInARow && (
-        <section class="card warn">{sug.inARow} sessions in a row: rest day recommended.</section>
+        <div class="banner warn">{sug.inARow} sessions in a row. A rest day is due.</div>
       )}
-      <div class="chips">
+      <div class="segmented" role="group" aria-label="Session">
         {s.training.rotation.map((t) => (
-          <button class={t === day ? 'chip active' : 'chip'} onClick={() => setDay(t)}>
-            {DAY_LABEL[t] ?? t}{t === sug.dayType ? ' · next' : ''}
+          <button class={t === day ? 'seg on' : 'seg'} aria-pressed={t === day} onClick={() => setDay(t)}>
+            {DAY_LABEL[t] ?? t}{t === sug.dayType && <small>next</small>}
           </button>
         ))}
       </div>
       <section class="card">
-        {preview.items.map((it) => (
-          <div class="row-between">
-            <span>{name(it.exerciseId)}</span>
-            <span class="muted">{it.plan.length} × {fmt(it.plan[0].weight)} kg · {it.plan[0].reps}{it.plan[0].min ? '+' : ''}</span>
-          </div>
-        ))}
-        <p class="muted" style="margin:0.5rem 0 0">About {minutes} min{perSet !== null ? ` (your last sessions: ${perSet.toFixed(1)} min per working set)` : ''}</p>
+        <div class="card-head">
+          <h2 class="card-title">{preview.items.length} exercises</h2>
+          <span class="muted small">About {minutes} min</span>
+        </div>
+        <ol class="plan-list">
+          {preview.items.map((it) => (
+            <li>
+              <span class="plan-name">{name(it.exerciseId)}</span>
+              <span class="plan-detail">{it.plan.length} × {fmt(it.plan[0].weight)} kg, {it.plan[0].reps}{it.plan[0].min ? '+' : ''}</span>
+            </li>
+          ))}
+        </ol>
+        {ab.next && (
+          <Switch label="Abs today" checked={absOn} onChange={setAbsOn}
+            hint={ab.suggested ? 'Due this session' : day === 'legs' ? 'Off on leg days' : 'Not due, done last session'} />
+        )}
       </section>
-      {ab.next && (
-        <label class="check abs-toggle">
-          <input type="checkbox" checked={absOn} onChange={(e) => setAbsOn((e.target as HTMLInputElement).checked)} />
-          Abs today{ab.suggested ? ' (due)' : day === 'legs' ? ' (off on leg days)' : ' (not due: done last session)'}
-        </label>
-      )}
-      <button class="primary" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day, absOn)); }}>Start {DAY_LABEL[day] ?? day}</button>
-      <button class="link" style="display:block;margin:0.5rem auto" onClick={() => go('program')}>Edit program and exercises</button>
-      <section class="card" style="margin-top:1rem">
-        <h2>Recent sessions</h2>
+      <button class="primary big" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day, absOn)); }}>Start {DAY_LABEL[day] ?? day}</button>
+      {perSet !== null && <p class="hint center-text">Time based on your pace: {perSet.toFixed(1)} min per working set.</p>}
+      <button class="link center-link" onClick={() => go('program')}>Edit program and exercises</button>
+      <section class="card">
+        <h2 class="card-title">Recent sessions</h2>
         {recent.map((x) => (
-          <div class="row-between">
-            <span>{x.date} · {DAY_LABEL[x.day_type] ?? x.day_type} <span class="muted">· {countSets(x.id)} sets</span></span>
-            <button class="link danger-text" onClick={() => setConfirm(x.id)}>Delete</button>
-          </div>
+          <button class="list-row" onClick={() => setConfirm(x.id)}>
+            <span><strong>{DAY_LABEL[x.day_type] ?? x.day_type}</strong> <span class="muted">{fmtDay(x.date)}</span></span>
+            <span class="muted">{countSets(x.id)} sets <span class="chev">›</span></span>
+          </button>
         ))}
+        {!recent.length && <p class="muted">Your sessions show up here.</p>}
       </section>
-      {confirm && (
-        <Sheet onClose={() => setConfirm(null)}>
-          <h2>Delete this session?</h2>
-          <p class="muted">It disappears from the app and from all stats. It stays recoverable in the database history.</p>
-          <button class="primary danger" onClick={() => { const c = deleteSession(d, confirm); setConfirm(null); if (c) onChange(c); }}>Delete session</button>
+      {sel && (
+        <Sheet title={`${DAY_LABEL[sel.day_type] ?? sel.day_type}, ${fmtDay(sel.date, false)}`} onClose={() => setConfirm(null)}>
+          <p class="muted">{countSets(sel.id)} sets logged. Deleting removes it from the app and all stats; the database keeps a recoverable copy.</p>
+          <button class="secondary danger" onClick={() => { const c = deleteSession(d, sel.id); setConfirm(null); if (c) onChange(c); }}>Delete session</button>
         </Sheet>
       )}
     </>
@@ -202,20 +208,28 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     if (anyLogged) onFinish(done);
   }
 
+  const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
+  const currentKey = a.items.find((i) => i.logged.length < i.plan.length && !i.stoppedForPain)?.key;
   return (
     <>
-      {a.restEndsAt && <RestBar endsAt={a.restEndsAt} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />}
-      <div class="row-between session-head">
-        <strong>{DAY_LABEL[a.dayType] ?? a.dayType}</strong>
-        <span class="muted">{pending ? `${pending} not synced` : 'Synced'}</span>
-      </div>
-      {a.readiness === 'reduced' && <section class="card warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</section>}
-      {a.readiness === 'all_sets_2_short' && <section class="card warn">All sets: stop 2 reps short.</section>}
-      {a.readiness === 'full' && <section class="card ok">Gate passed: full session.</section>}
-      {a.goHome && <section class="card bad">Go home recommended. <button class="link" onClick={() => finish()}>End session</button></section>}
+      {a.restEndsAt ? (
+        <RestBar endsAt={a.restEndsAt} total={s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
+      ) : (
+        <div class="session-bar">
+          <div>
+            <strong>{DAY_LABEL[a.dayType] ?? a.dayType}</strong> <span class="muted small">{doneCount} of {a.items.length} done</span>
+            <div class="progress"><span style={{ width: `${(doneCount / Math.max(1, a.items.length)) * 100}%` }} /></div>
+          </div>
+          <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
+        </div>
+      )}
+      {a.readiness === 'reduced' && <div class="banner warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</div>}
+      {a.readiness === 'all_sets_2_short' && <div class="banner warn">Stop every set 2 reps short today.</div>}
+      {a.readiness === 'full' && <div class="banner ok">Readiness check passed. Full session.</div>}
+      {a.goHome && <div class="banner bad">Going home is the better call today. <button class="link" onClick={() => finish()}>End session</button></div>}
       {needsBw && (
         <section class="card">
-          <label>Bodyweight today (kg), for pull-ups
+          <label>Your bodyweight today in kg, for pull-ups
             <input type="number" inputMode="decimal" step="0.1" onChange={(e) => {
               const v = parseFloat((e.target as HTMLInputElement).value);
               if (v > 30) update({ ...a, bodyweight: v });
@@ -224,17 +238,16 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         </section>
       )}
       {a.items.map((it, idx) => (
-        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight}
+        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })} />
       ))}
-      <button class="primary" onClick={() => finish()}>{anyLogged ? 'Finish session' : 'Cancel session'}</button>
-      <button class="danger-link" onClick={() => setSheet('stop')}>Stop rule: I feel unwell</button>
+      <button class="primary big" onClick={() => finish()}>{anyLogged ? 'Finish session' : 'Cancel session'}</button>
+      <button class="danger-link" onClick={() => setSheet('stop')}>I feel unwell</button>
       {anyLogged && <button class="danger-link muted" onClick={() => setSheet('discard')}>Discard this session</button>}
       {sheet === 'discard' && (
-        <Sheet onClose={() => setSheet(null)}>
-          <h2>Discard this session?</h2>
+        <Sheet title="Discard this session?" onClose={() => setSheet(null)} closeLabel="Keep it">
           <p class="muted">All sets logged in it are removed from the app and the stats.</p>
-          <button class="primary danger" onClick={() => {
+          <button class="secondary danger" onClick={() => {
             deleteSession(d, a.id, a.items.flatMap((i) => i.logged.map((x) => x.id)));
             setSheet(null); setActive(null);
           }}>Discard session</button>
@@ -242,9 +255,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       )}
 
       {sheet === 'stop' && (
-        <Sheet onClose={() => setSheet(null)}>
-          <h2>Stop now?</h2>
-          <p>Lightheaded, dizzy, chest pain, palpitations or blurred vision: stop, sit down, drink and eat something.</p>
+        <Sheet title="Stop now?" onClose={() => setSheet(null)} closeLabel="Keep training">
+          <p>If you feel lightheaded or dizzy, or have chest pain, palpitations or blurred vision: stop, sit down, drink and eat something.</p>
           <p class="muted">The session is saved as stopped and left out of the stall rule.</p>
           <button class="primary danger" onClick={() => { setSheet(null); finish(true); }}>Stop session</button>
         </Sheet>
@@ -255,10 +267,9 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         const opts = d.exercises.filter((e) => e.id !== cur.id && e.muscle === cur.muscle)
           .sort((x, y) => Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
         return (
-          <Sheet onClose={() => setSheet(null)}>
-            <h2>Swap {cur.name}</h2>
-            {opts.length ? opts.map((e) => <button class="list-btn" onClick={() => swap(it, e.id)}>{e.name}{e.active ? '' : ' (old)'}</button>)
-              : <p class="muted">No other exercise for this muscle.</p>}
+          <Sheet title={`Swap ${cur.name}`} onClose={() => setSheet(null)}>
+            {opts.length ? opts.map((e) => <button class="list-btn" onClick={() => swap(it, e.id)}>{e.name}{e.active ? '' : <span class="muted"> (not in program)</span>}</button>)
+              : <p class="muted">No other exercise for this muscle yet. Add one in Edit program.</p>}
           </Sheet>
         );
       })()}
@@ -266,30 +277,45 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   );
 }
 
-function ExerciseCard({ item, ex, idx, s, bw, onLog, onEdit, onPain, onSwap }: {
-  item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null;
+function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, onSwap }: {
+  item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
 }) {
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
+  const [open, setOpen] = useState(false);
   const wu = n === 0 && item.plan[0] ? warmups(idx, item.plan[0].weight, ex.weight_step, s.training.warmupFirstExercises, s.training.warmupOtherExercises) : [];
-  const unit = ex.loading === 'plates_per_side' ? 'kg/side' : ex.loading === 'bodyweight_plus_load' ? 'kg added' : 'kg';
+  const unit = ex.loading === 'plates_per_side' ? 'kg per side' : ex.loading === 'bodyweight_plus_load' ? 'kg added' : 'kg';
+  if (done && !open) return (
+    <section class="card ex done">
+      <button class="ex-done-line" onClick={() => setOpen(true)} aria-label={`${ex.name}, done. Tap to edit sets`}>
+        <span class="tick" aria-hidden="true">✓</span>
+        <span style="flex:1;min-width:0">
+          <span class="ex-name" style="display:block">{ex.name}</span>
+          <span class="summary">{item.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}{item.stoppedForPain ? '   stopped: pain' : ''}</span>
+        </span>
+        <span class="chev muted">›</span>
+      </button>
+    </section>
+  );
   return (
-    <section class={done ? 'card ex done' : 'card ex'}>
-      <div class="row-between">
-        <h2>{ex.name}</h2>
-        {!done && <button class="link" onClick={onSwap}>Swap</button>}
+    <section class={'card ex' + (current ? ' current' : '')}>
+      <div class="ex-head">
+        <div>
+          <h2 class="ex-name">{ex.name}</h2>
+          <p class="tiny">{ex.rep_min} to {ex.rep_max} reps, {unit}{ex.loading === 'bodyweight_plus_load' && bw ? `, bodyweight ${fmt(bw)}` : ''}</p>
+        </div>
+        {done ? <button class="small-btn" onClick={() => setOpen(false)}>Done</button> : <button class="small-btn" onClick={onSwap}>Swap</button>}
       </div>
-      <p class="muted tiny">{ex.rep_min}-{ex.rep_max} reps · {unit}{ex.loading === 'bodyweight_plus_load' && bw ? ` · bw ${fmt(bw)}` : ''}</p>
       {!done && wu.length > 0 && ex.loading !== 'bodyweight_plus_load' && (
-        <p class="muted tiny">Warm-up: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', ')}</p>
+        <div class="warmup">Warm-up first: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', then ')}</div>
       )}
       {item.logged.map((set) => <LoggedRow set={set} ex={ex} onSave={(w, r) => onEdit(set, w, r)} />)}
       {!done && item.plan.slice(n).map((p, i) => i === 0
         ? <ActiveRow key={`${item.key}-${n}`} num={n + 1} plan={p} ex={ex} plates={s.training.plates} onLog={onLog} />
-        : <div class="set-row muted"><span class="set-num">{n + i + 1}</span><span>{fmt(p.weight)} × {p.reps}{p.min ? '+' : ''}</span></div>)}
-      {item.stoppedForPain && <p class="bad-text">Stopped for pain. If it was joint or sharp pain, see a physio before training it again.</p>}
-      {!done && n > 0 && <button class="link danger-text" onClick={onPain}>Joint or sharp pain: stop this exercise</button>}
+        : <div class="set-row upcoming"><span class="set-num">{n + i + 1}</span><span>{fmt(p.weight)} kg × {p.reps}{p.min ? '+' : ''}</span></div>)}
+      {item.stoppedForPain && <p class="bad-text small">Stopped for pain. If it was joint or sharp pain, see a physio before training it again.</p>}
+      {!done && n > 0 && <button class="pain-link" onClick={onPain}>Joint or sharp pain? Stop this exercise</button>}
     </section>
   );
 }
@@ -341,38 +367,32 @@ function LoggedRow({ set, ex, onSave }: { set: LoggedSet; ex: Exercise; onSave: 
   );
   const hit = set.recommended_reps === null || set.reps >= set.recommended_reps;
   return (
-    <button class="set-row logged" onClick={() => setEditing(true)}>
+    <button class="set-row logged" onClick={() => setEditing(true)} aria-label={`Set ${set.set_number}: ${fmt(set.weight)} kg for ${set.reps} reps. Tap to edit`}>
       <span class="set-num">{set.set_number}</span>
-      <span>{fmt(set.weight)} × {set.reps}</span>
-      <span class={hit ? 'ok-text' : 'muted'}>{set.newBest ? 'New best' : hit ? '✓' : `target ${set.recommended_reps}`}{set.pain ? ' · pain' : ''}</span>
+      <span class="set-main">{fmt(set.weight)} kg × {set.reps}</span>
+      <span class={'set-tag ' + (set.newBest ? 'best' : hit ? 'ok-text' : 'muted')}>{set.newBest ? 'New best' : hit ? 'Hit' : `Target was ${set.recommended_reps}`}{set.pain ? ', pain' : ''}</span>
     </button>
   );
 }
 
-function RestBar({ endsAt, onDone, onAdd }: { endsAt: number; onDone: () => void; onAdd: () => void }) {
+function RestBar({ endsAt, total, onDone, onAdd }: { endsAt: number; total: number; onDone: () => void; onAdd: () => void }) {
   const [now, setNow] = useState(Date.now());
   const [beeped, setBeeped] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
   const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
   useEffect(() => { if (left === 0 && !beeped) { beep(); setBeeped(true); } }, [left, beeped]);
+  const frac = Math.min(1, left / Math.max(1, total));
   return (
-    <div class={left === 0 ? 'rest-bar over' : 'rest-bar'}>
-      <span>{left === 0 ? 'Rest done' : `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span>
+    <div class={left === 0 ? 'rest-bar over' : 'rest-bar'} role="timer" aria-live="off">
+      <span class="rest-fill" style={{ width: `${frac * 100}%` }} />
+      <div>
+        <span class="rest-label">{left === 0 ? 'Rest done' : 'Rest'}</span>
+        <span class="rest-time">{left === 0 ? 'Go' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span>
+      </div>
       <span>
-        <button class="link" onClick={onAdd}>+30 s</button>
+        {left > 0 && <button class="link" onClick={onAdd}>+30 s</button>}
         <button class="link" onClick={onDone}>{left === 0 ? 'Close' : 'Skip'}</button>
       </span>
-    </div>
-  );
-}
-
-function Sheet({ children, onClose }: { children: preact.ComponentChildren; onClose: () => void }) {
-  return (
-    <div class="sheet-bg" onClick={onClose}>
-      <div class="sheet" onClick={(e) => e.stopPropagation()}>
-        {children}
-        <button class="secondary" onClick={onClose}>Close</button>
-      </div>
     </div>
   );
 }
@@ -387,20 +407,25 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
     const trend = !prev ? '' : now > before * 1.005 ? '↑' : now < before * 0.995 ? '↓' : '=';
     return { ex, i, prev, trend };
   });
+  const ups = rows.filter((r) => r.trend === '↑').length;
   return (
     <>
-      <section class="card">
-        <h2>Session saved{s.stopped ? ' (stopped)' : ''}</h2>
-        <p class="muted">Best e1RM vs the last {DAY_LABEL[s.dayType] ?? s.dayType} session.</p>
+      <section class="card summary-hero">
+        <div class="big" aria-hidden="true">{s.stopped ? '■' : '✓'}</div>
+        <h2 class="hero-title" style="margin-top:0.5rem">{s.stopped ? 'Session saved as stopped' : 'Session saved'}</h2>
+        <p class="muted">{ups ? `Stronger on ${ups} of ${rows.length} exercises` : 'Compared with your last'} {DAY_LABEL[s.dayType] ?? s.dayType} session.</p>
       </section>
       {rows.map(({ ex, i, prev, trend }) => (
         <section class="card">
-          <div class="row-between"><strong>{ex.name}</strong><span class="trend">{trend}</span></div>
-          <p>{i.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('  ')}</p>
-          {prev && <p class="muted tiny">Last: {prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('  ')}</p>}
+          <div class="row-between">
+            <strong>{ex.name}</strong>
+            {trend && <span class={'trend ' + (trend === '↑' ? 'up' : trend === '↓' ? 'down' : 'same')}>{trend === '↑' ? 'Up' : trend === '↓' ? 'Down' : 'Same'}</span>}
+          </div>
+          <p class="sets-line">{i.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>
+          {prev && <p class="tiny sets-line">Last time: {prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>}
         </section>
       ))}
-      <button class="primary" onClick={onClose}>Done</button>
+      <button class="primary big" onClick={onClose}>Done</button>
     </>
   );
 }

@@ -4,17 +4,19 @@ import { useBody, type BodyData } from '../data/body';
 import { save, softDelete, patch } from '../data/outbox';
 import { flagWeighIns, cleanAverage, trend, clean, type FlaggedWeighIn, type Flag } from '../rules/weight';
 import { verdictFor, VERDICT_LABEL } from '../rules/recovery';
-import { addDays, localDate, uuid } from '../lib/dates';
+import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
+import { Sheet, Loading } from './ui';
+import { ScoreBar, scoreColor } from './ScoreBar';
 import type { Settings } from '../config/defaults';
 
-const FLAG_LABEL: Record<Flag, string> = { before_start: 'before start', post_trip: 'after trip', not_fasted: 'not fasted', off_median: 'off median' };
+const FLAG_LABEL: Record<Flag, string> = { before_start: 'Before start', post_trip: 'After trip', not_fasted: 'Not fasted', off_median: 'Far from week' };
 const kg = (x: number) => x.toFixed(1);
 const sign = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
 
 export function Body() {
   const s = useSettings();
   const [d, err, update] = useBody();
-  if (!s || !d) return <section class="card muted">{err || 'Loading…'}</section>;
+  if (!s || !d) return <Loading err={err} />;
   return <BodyView d={d} s={s} err={err} update={update} />;
 }
 
@@ -38,45 +40,46 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
     setSel(null);
   }
 
+  const [all, setAll] = useState(false);
+  const list = [...flagged].reverse().slice(0, all ? 90 : 10);
   return (
     <>
-      {err && <p class="muted small-left">{err}</p>}
+      {err && <p class="note">{err}</p>}
       <section class="card">
-        <h2>Weight</h2>
-        <div class="big-stat">
-          <span class={avg.lowConfidence ? 'muted' : ''}>{avg.avg !== null ? `${kg(avg.avg)} kg` : '–'}</span>
-          <small class="muted">7-day average of {avg.n} clean weigh-in{avg.n === 1 ? '' : 's'}{avg.lowConfidence ? ' · low confidence' : ''}</small>
+        <h2 class="card-title">Weight</h2>
+        <div class={avg.lowConfidence ? 'big-stat muted' : 'big-stat'}>{avg.avg !== null ? kg(avg.avg) : '–'}<small> kg</small></div>
+        <p class="stat-sub">Average of the last 7 days, from {avg.n} clean weigh-in{avg.n === 1 ? '' : 's'}{avg.lowConfidence ? '. Too few to trust yet' : ''}</p>
+        <div class="facts">
+          <div class="fact"><span>vs a week ago</span><strong>{avg.avg !== null && prev.avg !== null ? `${sign(avg.avg - prev.avg)} kg` : '–'}</strong></div>
+          <div class="fact"><span>Trend, 14 days</span><strong>{tr ? `${sign(tr.perWeek)} kg/wk` : '–'}</strong>{tr && <small>likely {sign(tr.low)} to {sign(tr.high)}</small>}</div>
+          {start && avg.avg !== null && <div class="fact" style="grid-column:1/3"><span>Since you started on {fmtDay(start.date, false)}</span><strong>{sign(avg.avg - start.weight_kg)} kg</strong> <small>from {kg(start.weight_kg)} kg</small></div>}
         </div>
-        {avg.avg !== null && prev.avg !== null && <p class="muted">vs a week ago: {sign(avg.avg - prev.avg)} kg</p>}
-        {tr && <p class="muted">Trend (14 days): {sign(tr.perWeek)} kg/week, likely between {sign(tr.low)} and {sign(tr.high)}</p>}
-        {start && avg.avg !== null && <p class="muted">Since {start.date}: {sign(avg.avg - start.weight_kg)} kg (from {kg(start.weight_kg)})</p>}
         <AddWeighIn onAdd={(row) => { save('weigh_ins', row); update({ ...d, weighIns: [...d.weighIns, row] }); }} />
       </section>
 
       <section class="card">
-        <h2>Weigh-ins</h2>
-        {[...flagged].reverse().slice(0, 21).map((w) => (
+        <h2 class="card-title">Weigh-ins</h2>
+        {list.map((w) => (
           <button class="list-row" onClick={() => setSel(w)}>
-            <span>{w.date} · <strong>{kg(w.weight_kg)}</strong>{w.source === 'manual' ? ' · typed' : ''}</span>
-            <span class="badges">{clean(w) ? <span class="badge ok">clean</span> : w.flags.map((f) => <span class="badge">{FLAG_LABEL[f]}</span>)}</span>
+            <span><strong>{kg(w.weight_kg)}</strong> <span class="muted">{fmtDay(w.date)}{w.source === 'manual' ? ', typed' : ''}</span></span>
+            <span class="badges">{clean(w) ? <span class="badge ok">Counts</span> : w.flags.map((f) => <span class="badge warn">{FLAG_LABEL[f]}</span>)}</span>
           </button>
         ))}
-        {!flagged.length && <p class="muted">No weigh-ins yet.</p>}
+        {!flagged.length && <p class="muted">No weigh-ins yet. Type today's weight above, or let the scale app sync through Health.</p>}
+        {flagged.length > 10 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older weigh-ins'}</button>}
+        <p class="hint">Only weigh-ins marked Counts go into the average. Tap one to change it.</p>
       </section>
 
       <RecoveryLog d={d} s={s} />
       <Trips d={d} update={update} />
 
       {sel && (
-        <div class="sheet-bg" onClick={() => setSel(null)}>
-          <div class="sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>{sel.date} · {kg(sel.weight_kg)} kg</h2>
-            {sel.median !== null && <p class="muted">Week median {kg(sel.median)} kg</p>}
-            <button class="secondary" onClick={() => toggleFasted(sel)}>{sel.not_fasted ? 'Mark as fasted' : 'Mark as not fasted'}</button>
-            <button class="secondary danger-text" onClick={() => remove(sel)}>Delete weigh-in</button>
-            <button class="link" style="display:block;margin:0.5rem auto 0" onClick={() => setSel(null)}>Close</button>
-          </div>
-        </div>
+        <Sheet title={`${kg(sel.weight_kg)} kg, ${fmtDay(sel.date, false)}`} onClose={() => setSel(null)}>
+          {sel.median !== null && <p class="muted">The median for that week is {kg(sel.median)} kg.</p>}
+          {!clean(sel) && <p class="muted">Left out of the average: {sel.flags.map((f) => FLAG_LABEL[f].toLowerCase()).join(', ')}.</p>}
+          <button class="secondary" onClick={() => toggleFasted(sel)}>{sel.not_fasted ? 'Mark as fasted' : 'Mark as not fasted'}</button>
+          <button class="secondary danger" onClick={() => remove(sel)}>Delete weigh-in</button>
+        </Sheet>
       )}
     </>
   );
@@ -89,8 +92,8 @@ function AddWeighIn({ onAdd }: { onAdd: (row: { id: string; date: string; measur
   const ok = n >= 20 && n <= 400;
   return (
     <div class="add-row">
-      <input type="text" inputMode="decimal" placeholder="Weight kg" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)} />
-      <label class="check"><input type="checkbox" checked={nf} onChange={(e) => setNf((e.target as HTMLInputElement).checked)} /> not fasted</label>
+      <input type="text" inputMode="decimal" placeholder="Weight, kg" aria-label="Today's weight in kg" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)} />
+      <button class={nf ? 'toggle on' : 'toggle'} aria-pressed={nf} onClick={() => setNf(!nf)}>Not fasted</button>
       <button class="primary" disabled={!ok} onClick={() => {
         onAdd({ id: uuid(), date: localDate(), measured_at: new Date().toISOString(), weight_kg: Math.round(n * 100) / 100, not_fasted: nf, source: 'manual' });
         setV(''); setNf(false);
@@ -104,21 +107,21 @@ function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
   const rows = useMemo(() => [...d.recovery].reverse().slice(0, 14).map((r) => ({ r, v: verdictFor(d.recovery, r.date, ctx, s.recovery) })), [d, s]);
   return (
     <section class="card">
-      <h2>Sleep and recovery</h2>
-      <div class="table">
-        <div class="tr th"><span>Morning</span><span>Sleep</span><span>HRV</span><span>RHR</span><span>Score</span></div>
-        {rows.map(({ r, v }) => (
-          <div class="tr" title={VERDICT_LABEL[v.verdict]}>
-            <span>{r.date.slice(5)}{r.alcohol ? ' 🍷' : ''}{v.eligible ? '' : ' ·'}</span>
-            <span>{r.sleep_h !== null ? r.sleep_h.toFixed(1) : '–'}</span>
-            <span>{r.hrv_ms !== null ? Math.round(r.hrv_ms) : '–'}{v.hrvIgnored ? '?' : ''}</span>
-            <span>{r.resting_hr !== null ? Math.round(r.resting_hr) : '–'}</span>
-            <span class={'v-' + v.verdict}>{v.score ?? '–'}</span>
-          </div>
-        ))}
-      </div>
+      <h2 class="card-title">Sleep and recovery</h2>
+      {rows.map(({ r, v }) => (
+        <div class="rec-row" title={VERDICT_LABEL[v.verdict]}>
+          <span class="rec-date">{fmtDay(r.date)}<small>{r.alcohol ? 'after alcohol' : r.away ? 'slept away' : !v.eligible ? 'not counted' : ''}</small></span>
+          <ScoreBar score={v.score} compact />
+          <span class="rec-score" style={{ color: scoreColor(v.score) }}>{v.score ?? '–'}</span>
+          <span class="rec-detail">
+            Sleep {r.sleep_h !== null ? `${Math.floor(r.sleep_h)}h${String(Math.round((r.sleep_h % 1) * 60)).padStart(2, '0')}` : '–'},
+            HRV {r.hrv_ms !== null ? Math.round(r.hrv_ms) : '–'}{v.hrvIgnored ? ' (ignored)' : ''},
+            resting HR {r.resting_hr !== null ? Math.round(r.resting_hr) : '–'}
+          </span>
+        </div>
+      ))}
       {!rows.length && <p class="muted">No mornings yet. They arrive with the Health sync.</p>}
-      <p class="muted small">Score: 50 is your normal morning. Colour shows the verdict. “·” marks a morning after alcohol or away, which the flags skip.</p>
+      <p class="hint">The middle line on each bar is your normal morning (50). Mornings after alcohol or away from home are shown but don't count toward your normal.</p>
     </section>
   );
 }
@@ -130,29 +133,35 @@ function Trips({ d, update }: { d: BodyData; update: (d: BodyData) => void }) {
   const [place, setPlace] = useState('');
   const month = localDate().slice(0, 7);
   const parties = d.partyDates.filter((x) => x.startsWith(month)).length;
+  const yesterday = addDays(localDate(), -1);
+  const partied = d.partyDates.includes(yesterday);
   return (
     <section class="card">
-      <h2>Trips and party days</h2>
-      <p class="muted">Party days this month: {parties}</p>
-      {[...d.trips].reverse().slice(0, 5).map((t) => <p>{t.start_date} → {t.end_date}{t.place ? ` · ${t.place}` : ''}</p>)}
+      <h2 class="card-title">Trips and party days</h2>
+      <p class="muted small">{parties} party day{parties === 1 ? '' : 's'} this month. Weigh-ins right after a trip are left out of the average.</p>
+      {[...d.trips].reverse().slice(0, 5).map((t) => (
+        <div class="trip"><span>{t.place || 'Trip'}</span><span class="muted">{fmtDay(t.start_date, false)} to {fmtDay(t.end_date, false)}</span></div>
+      ))}
       {open ? (
-        <div class="form">
-          <label>From<input type="date" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} /></label>
-          <label>To<input type="date" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} /></label>
-          <label>Place<input type="text" value={place} onInput={(e) => setPlace((e.target as HTMLInputElement).value)} /></label>
+        <div class="form" style="margin-top:0.75rem">
+          <div class="row-gap">
+            <label>From<input type="date" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} /></label>
+            <label>To<input type="date" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} /></label>
+          </div>
+          <label>Where (optional)<input type="text" value={place} onInput={(e) => setPlace((e.target as HTMLInputElement).value)} /></label>
           <button class="primary" disabled={!a || !b || b < a} onClick={() => {
             const row = { id: uuid(), start_date: a, end_date: b, place: place || null };
             save('trips', row); update({ ...d, trips: [...d.trips, row] }); setOpen(false); setPlace('');
           }}>Save trip</button>
+          <button class="ghost" onClick={() => setOpen(false)}>Cancel</button>
         </div>
       ) : (
         <div class="row-gap">
-          <button class="secondary" onClick={() => setOpen(true)}>Add trip</button>
-          <button class="secondary" onClick={() => {
-            const date = addDays(localDate(), -1);
-            if (d.partyDates.includes(date)) return;
-            save('party_days', { id: uuid(), date }); update({ ...d, partyDates: [...d.partyDates, date] });
-          }}>Party last night</button>
+          <button class="secondary" onClick={() => setOpen(true)}>Add a trip</button>
+          <button class="secondary" disabled={partied} onClick={() => {
+            if (partied) return;
+            save('party_days', { id: uuid(), date: yesterday }); update({ ...d, partyDates: [...d.partyDates, yesterday] });
+          }}>{partied ? 'Party logged' : 'Party last night'}</button>
         </div>
       )}
     </section>

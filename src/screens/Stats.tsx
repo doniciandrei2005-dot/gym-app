@@ -1,7 +1,7 @@
 export function Stats() {
   return (
-    <section class="card">
-      <p class="muted">Strength, weekly sets, stall table and charts arrive in step 7.</p>
+    <section class="card empty">
+      <p>Strength per lift, weekly sets per muscle, stalls and charts are coming next.</p>
     </section>
   );
 }

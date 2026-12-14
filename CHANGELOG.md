@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 (2026-12-14)
+- Friendlier look on every screen: one set of colours, sizes and controls in light and dark.
+- Today: recovery score on a red to yellow to green bar, with your normal marked; sleep, HRV and resting HR tiles against your normal; one-tap morning check-in that saves straight away.
+- Train: segmented day picker, cleaner plan list, Abs switch, big Start button; recent sessions open a sheet to delete.
+- Session: progress and sync status at the top, current exercise highlighted, finished exercises fold into one line, bigger rest timer with a draining bar, warm-ups in their own box.
+- Body: weight facts in tiles, weigh-ins with plain-language badges, recovery log with mini score bars.
+- Program, Settings and Login tidied; gear icon for Settings.
+
 ## 0.7.1 - 2026-12-14
 - Off-median weigh-in flag uses the calendar week (Monday-Sunday) median (setting body.noiseMedianMode; "trailing" keeps the old way).
 

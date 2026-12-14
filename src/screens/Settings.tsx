@@ -24,39 +24,41 @@ export function Settings({ email }: { email: string }) {
 
   return (
     <>
+      <HealthLink />
       <section class="card">
-        <h2>Backup</h2>
-        <p class="muted">Everything you have logged, as one JSON file (complete, re-importable) or one CSV per table.</p>
-        <button class="primary" disabled={!!busy} onClick={() => run('JSON export', exportJson)}>
-          {busy === 'JSON export' ? 'Exporting…' : 'Export JSON'}
-        </button>
-        <button class="secondary" disabled={!!busy} onClick={() => run('CSV export', exportCsv)}>
-          {busy === 'CSV export' ? 'Exporting…' : 'Export CSV'}
-        </button>
+        <h2 class="card-title">Backup</h2>
+        <p class="muted small">Download everything you have logged. JSON is complete and can be loaded back; CSV gives one sheet per table.</p>
+        <div class="row-gap" style="margin-top:0.5rem">
+          <button class="secondary" disabled={!!busy} onClick={() => run('JSON export', exportJson)}>
+            {busy === 'JSON export' ? 'Exporting…' : 'Export JSON'}
+          </button>
+          <button class="secondary" disabled={!!busy} onClick={() => run('CSV export', exportCsv)}>
+            {busy === 'CSV export' ? 'Exporting…' : 'Export CSV'}
+          </button>
+        </div>
       </section>
       <section class="card">
-        <h2>Import</h2>
-        <p class="muted">Load an import or backup file. Rows that already exist are skipped, so loading the same file twice is safe.</p>
+        <h2 class="card-title">Import</h2>
+        <p class="muted small">Load an import or backup file. Rows you already have are skipped, so loading the same file twice is safe.</p>
         <label class="file-btn">
-          {busy === 'Import' ? 'Importing…' : 'Choose file'}
+          {busy === 'Import' ? 'Importing…' : 'Choose a file'}
           <input type="file" accept=".json,application/json" disabled={!!busy} onChange={(e) => {
             const f = (e.target as HTMLInputElement).files?.[0];
             (e.target as HTMLInputElement).value = '';
             if (f) run('Import', async () => {
               const res = await importFile(f, setMsg);
-              setMsg(res.map((r) => `${r.table} ${r.rows}`).join(', '));
+              setMsg('Imported: ' + res.map((r) => `${r.table} ${r.rows}`).join(', '));
             });
           }} />
         </label>
       </section>
-      <HealthLink />
+      {msg && <div class="banner ok">{msg}</div>}
       <section class="card">
-        <h2>Account</h2>
-        <p>{email}</p>
-        <button class="secondary" onClick={() => supabase!.auth.signOut()}>Sign out</button>
+        <h2 class="card-title">Account</h2>
+        <p class="muted">Signed in as {email}</p>
+        <button class="ghost danger-text" onClick={() => supabase!.auth.signOut()}>Sign out</button>
       </section>
-      {msg && <p class="card muted">{msg}</p>}
-      <p class="muted small">Version {APP_VERSION}</p>
+      <p class="version">Version {APP_VERSION}</p>
     </>
   );
 }

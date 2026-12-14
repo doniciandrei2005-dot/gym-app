@@ -127,6 +127,8 @@ export interface DayVerdict {
   verdict: Verdict; reasons: string[]; score: number | null;
   parts: { hrv?: number; restingHr?: number; sleep?: number };
   hrvIgnored: boolean; baselineN: number; eligible: boolean; hrv7: number | null;
+  /** Your normal: typical HRV (geometric mean) and resting HR of the baseline mornings. */
+  normal: { hrv: number | null; restingHr: number | null };
 }
 
 export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryContext, r: RecoveryRules): DayVerdict {
@@ -135,7 +137,8 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   const b = baseline(byDate, date, ctx, r);
   const el = eligible(date, ctx, row);
   const h7 = [...Array(7).keys()].map((i) => byDate.get(addDays(date, -i))?.hrv_ms).filter((x): x is number => !!x);
-  const base = { baselineN: b.n, eligible: el, hrv7: h7.length ? mean(h7) : null };
+  const base = { baselineN: b.n, eligible: el, hrv7: h7.length ? mean(h7) : null,
+    normal: { hrv: b.lnHrv ? Math.exp(b.lnHrv.m) : null, restingHr: b.rhr ? b.rhr.m : null } };
   if (!row || (!row.hrv_ms && !row.resting_hr && !row.sleep_h && !row.illness)) {
     return { verdict: 'unknown', reasons: ['No sleep or heart data for this morning yet. Sync Health or wait for the 9:00 run.'], score: null, parts: {}, hrvIgnored: false, ...base };
   }

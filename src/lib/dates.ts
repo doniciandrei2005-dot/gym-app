@@ -10,3 +10,13 @@ export function addDays(date: string, n: number): string {
 export function uuid(): string {
   return crypto.randomUUID();
 }
+/** "Mon 14 Dec" for a yyyy-mm-dd date; "Today" and "Yesterday" when they apply. */
+export function fmtDay(date: string, relative = true): string {
+  if (relative) {
+    const t = localDate();
+    if (date === t) return 'Today';
+    if (date === addDays(t, -1)) return 'Yesterday';
+  }
+  const d = new Date(date + 'T12:00:00');
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}

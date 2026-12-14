@@ -4,14 +4,19 @@ import { useBody, dayId, type BodyData, type RecoveryRow } from '../data/body';
 import { cached as cachedTraining } from '../data/training';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
-import { verdictFor, VERDICT_LABEL } from '../rules/recovery';
+import { verdictFor, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
 import { localDate } from '../lib/dates';
 import { go } from '../lib/route';
 import type { Settings } from '../config/defaults';
+import { ScoreBar, scoreColor } from './ScoreBar';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
+const HEADLINE: Record<Verdict, string> = {
+  train: 'Good to train', train_excluded: 'Train, but it won\'t count', reduce: 'Go lighter today', rest: 'Rest today', unknown: 'Waiting for last night',
+};
+const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 export function Today() {
   const s = useSettings();
@@ -25,6 +30,7 @@ function TodayView({ d, s, err, update, reload }: { d: BodyData; s: Settings; er
   const ctx = { trips: d.trips, partyDates: d.partyDates };
   const v = useMemo(() => verdictFor(d.recovery, today, ctx, s.recovery), [d, s]);
   const row = d.recovery.find((r) => r.date === today) ?? null;
+  const [more, setMore] = useState(false);
   const flagged = useMemo(() => flagWeighIns(d.weighIns, d.trips, s.body), [d, s]);
   const avg = cleanAverage(flagged, today, s.body);
   const weighedToday = d.weighIns.some((w) => w.date === today);
@@ -32,28 +38,30 @@ function TodayView({ d, s, err, update, reload }: { d: BodyData; s: Settings; er
   const next = t ? suggestedDay(t, s) : null;
   const plannedSets = t && next ? t.slots.filter((x) => x.day_type === next.dayType && !x.backup_for).reduce((n, x) => n + x.sets, 0) : 0;
   const pace = t ? minutesPerSet(t.sessions, t.sets) : null;
-  const month = today.slice(0, 7);
-  const parties = d.partyDates.filter((x) => x.startsWith(month)).length;
+  const parties = d.partyDates.filter((x) => x.startsWith(today.slice(0, 7))).length;
   const allowed = s.lifestyle.partyDaysPerMonth;
+  const tooMany = next && next.inARow >= s.training.maxSessionsInARow;
 
   return (
     <>
       {err && <p class="muted small-left">{err}</p>}
-      <section class={'card verdict v-' + v.verdict}>
-        <div class="row-between">
-          <h2 style="margin:0">{VERDICT_LABEL[v.verdict]}</h2>
-          {v.score !== null && <span class="score">{v.score}</span>}
+      <section class={'card hero v-' + v.verdict}>
+        <div class="hero-top">
+          <h2 class="hero-title">{HEADLINE[v.verdict]}</h2>
+          <span class="hero-score" style={{ color: scoreColor(v.score) }}>{v.score ?? '–'}</span>
         </div>
-        {v.reasons.map((r) => <p class="muted">{r}</p>)}
+        <ScoreBar score={v.score} />
+        {v.reasons[0] && <p class="hero-reason">{v.reasons[0]}</p>}
+        {v.reasons.length > 1 && (more
+          ? v.reasons.slice(1).map((r) => <p class="hero-reason muted">{r}</p>)
+          : <button class="link inline" onClick={() => setMore(true)}>{v.reasons.length - 1} more note{v.reasons.length > 2 ? 's' : ''}</button>)}
         {row && (
-          <p class="small">
-            {row.sleep_h !== null && <>Sleep {Math.floor(row.sleep_h)}h{String(Math.round((row.sleep_h % 1) * 60)).padStart(2, '0')} · </>}
-            {row.hrv_ms !== null && <>HRV {Math.round(row.hrv_ms)} ms · </>}
-            {row.resting_hr !== null && <>RHR {Math.round(row.resting_hr)}</>}
-            {row.soreness !== null && <> · soreness {row.soreness}/10</>}
-          </p>
+          <div class="tiles">
+            <Tile label="Sleep" value={row.sleep_h !== null ? hm(row.sleep_h) : '–'} hint={`goal ${s.recovery.sleepTargetH}h`} good={row.sleep_h === null ? null : row.sleep_h >= s.recovery.shortSleepH} />
+            <Tile label="HRV" value={row.hrv_ms !== null ? `${Math.round(row.hrv_ms)}` : '–'} unit="ms" hint={v.normal.hrv ? `normal ${Math.round(v.normal.hrv)}` : ''} good={row.hrv_ms === null || !v.normal.hrv || v.hrvIgnored ? null : row.hrv_ms >= v.normal.hrv * 0.9} />
+            <Tile label="Resting HR" value={row.resting_hr !== null ? `${Math.round(row.resting_hr)}` : '–'} unit="bpm" hint={v.normal.restingHr ? `normal ${Math.round(v.normal.restingHr)}` : ''} good={row.resting_hr === null || !v.normal.restingHr ? null : row.resting_hr <= v.normal.restingHr + 2} />
+          </div>
         )}
-        {v.hrv7 !== null && <p class="muted small">7-day HRV average {Math.round(v.hrv7)} ms (context only, it lags)</p>}
         {v.verdict === 'unknown' && (
           <button class="secondary" onClick={() => { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(s.health.shortcutName); setTimeout(reload, 15000); }}>Sync Health now</button>
         )}
@@ -62,76 +70,69 @@ function TodayView({ d, s, err, update, reload }: { d: BodyData; s: Settings; er
       <CheckIn d={d} row={row} update={update} />
 
       {next && (
-        <section class="card">
-          <div class="row-between">
-            <span>Next: <strong>{DAY_LABEL[next.dayType] ?? next.dayType}</strong>{pace !== null && plannedSets ? ` · about ${Math.round(pace * plannedSets)} min` : ''}</span>
-            <button class="link" onClick={() => go('train')}>Open</button>
+        <section class="card next">
+          <div>
+            <div class="muted small">Next session</div>
+            <div class="next-day">{DAY_LABEL[next.dayType] ?? next.dayType}</div>
+            <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
           </div>
-          {next.inARow >= s.training.maxSessionsInARow && <p class="muted">{next.inARow} sessions in a row: rest day recommended.</p>}
-          {(v.verdict === 'rest') && <p class="muted">Recovery says rest today, cardio included.</p>}
+          <button class="primary pill" onClick={() => go('train')}>{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
         </section>
       )}
 
-      <section class="card">
-        <div class="row-between">
-          <span>Weight: <strong>{avg.avg !== null ? `${avg.avg.toFixed(1)} kg` : '–'}</strong> <small class="muted">7-day avg{avg.lowConfidence ? ', low confidence' : ''}</small></span>
-          <button class="link" onClick={() => go('body')}>Body</button>
+      <section class="card next" onClick={() => go('body')}>
+        <div>
+          <div class="muted small">Weight, 7-day average</div>
+          <div class={avg.lowConfidence ? 'next-day muted' : 'next-day'}>{avg.avg !== null ? `${avg.avg.toFixed(1)} kg` : '–'}</div>
+          <div class="muted small">{weighedToday ? 'Weighed in today' : 'Not weighed in yet today'}{avg.lowConfidence ? '. Few clean readings this week' : ''}</div>
         </div>
-        <p class="muted">{weighedToday ? 'Weighed in today.' : 'No weigh-in yet today.'}</p>
-        <p class={parties > allowed ? 'bad' : parties === allowed ? 'warn-text' : 'muted'}>Party days this month: {parties} of {allowed}</p>
+        <div class={'party ' + (parties > allowed ? 'bad' : parties === allowed ? 'warn-text' : 'muted')}>
+          <strong>{parties}/{allowed}</strong><span class="small">party days</span>
+        </div>
       </section>
     </>
   );
 }
 
-const ILL = [['none', 'No'], ['cold_above_neck', 'Cold above neck'], ['fever_aches_chest', 'Fever, aches or chest']] as const;
+function Tile({ label, value, unit, hint, good }: { label: string; value: string; unit?: string; hint: string; good: boolean | null }) {
+  return (
+    <div class="tile">
+      <div class="tile-label">{label}</div>
+      <div class="tile-value">{value}{unit && <small> {unit}</small>}</div>
+      <div class={'tile-hint ' + (good === null ? '' : good ? 'ok' : 'off')}>{hint}</div>
+    </div>
+  );
+}
 
+const ILL = [['none', 'Fine'], ['cold_above_neck', 'Cold'], ['fever_aches_chest', 'Fever']] as const;
+
+/** One-tap morning check-in: every tap saves straight away. */
 function CheckIn({ d, row, update }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void }) {
-  const [open, setOpen] = useState(false);
-  const [alcohol, setAlcohol] = useState(!!row?.alcohol);
-  const [away, setAway] = useState(!!row?.away);
-  const [ill, setIll] = useState<string>(row?.illness ?? 'none');
-  const [sore, setSore] = useState<number>(row?.soreness ?? 0);
-  const done = !!row && (row.alcohol !== null || row.illness !== null || row.soreness !== null || row.away !== null);
-
-  async function submit() {
+  async function set(changes: Partial<RecoveryRow>) {
     const date = localDate();
     const id = row?.id ?? (await dayId(d.userId, date));
-    const changes = { alcohol, away, illness: ill, soreness: sore };
-    save('recovery_days', { id, date, ...changes });
     const base: RecoveryRow = row ?? { id, date, sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null };
-    update({ ...d, recovery: [...d.recovery.filter((r) => r.date !== date), { ...base, ...changes }].sort((a, b) => a.date.localeCompare(b.date)) });
-    setOpen(false);
+    const next = { ...base, ...changes };
+    save('recovery_days', { id, date, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness });
+    update({ ...d, recovery: [...d.recovery.filter((r) => r.date !== date), next].sort((a, b) => a.date.localeCompare(b.date)) });
   }
-
-  if (!open) {
-    return (
-      <section class="card">
-        <div class="row-between">
-          <span>{done ? 'Morning check-in done' : 'Morning check-in'}</span>
-          <button class="link" onClick={() => setOpen(true)}>{done ? 'Edit' : 'Start'}</button>
-        </div>
-      </section>
-    );
-  }
+  const ill = row?.illness ?? 'none';
+  const sore = row?.soreness ?? null;
   return (
-    <section class="card form">
-      <h2>Morning check-in</h2>
-      <label class="check"><input type="checkbox" checked={alcohol} onChange={(e) => setAlcohol((e.target as HTMLInputElement).checked)} /> Alcohol last night</label>
-      <label class="check"><input type="checkbox" checked={away} onChange={(e) => setAway((e.target as HTMLInputElement).checked)} /> Slept away from home</label>
-      <label>Sick?
-        <select value={ill} onChange={(e) => setIll((e.target as HTMLSelectElement).value)}>
-          {ILL.map(([k, l]) => <option value={k}>{l}</option>)}
-        </select>
-      </label>
-      <label>Soreness</label>
-      <div class="mini-stepper">
-        <button onClick={() => setSore(Math.max(0, sore - 1))}>−</button>
-        <strong>{sore} / 10</strong>
-        <button onClick={() => setSore(Math.min(10, sore + 1))}>+</button>
+    <section class="card">
+      <h2 class="card-title">This morning</h2>
+      <div class="toggles">
+        <button class={row?.alcohol ? 'toggle on' : 'toggle'} aria-pressed={!!row?.alcohol} onClick={() => set({ alcohol: !row?.alcohol })}>Drank last night</button>
+        <button class={row?.away ? 'toggle on' : 'toggle'} aria-pressed={!!row?.away} onClick={() => set({ away: !row?.away })}>Slept away</button>
       </div>
-      <button class="primary" onClick={submit}>Save</button>
-      <button class="link" style="display:block;margin:0.5rem auto 0" onClick={() => setOpen(false)}>Cancel</button>
+      <div class="segmented" role="group" aria-label="How do you feel">
+        {ILL.map(([k, l]) => <button class={ill === k ? 'seg on' : 'seg'} aria-pressed={ill === k} onClick={() => set({ illness: k })}>{l}</button>)}
+      </div>
+      <div class="sore">
+        <span>Soreness</span>
+        <input type="range" min={0} max={10} step={1} value={sore ?? 0} onChange={(e) => set({ soreness: Number((e.target as HTMLInputElement).value) })} aria-label="Soreness from 0 to 10" />
+        <strong>{sore === null ? <span class="muted small">not set</span> : sore}</strong>
+      </div>
     </section>
   );
 }

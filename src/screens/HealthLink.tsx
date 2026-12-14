@@ -59,29 +59,30 @@ export function HealthLink() {
 
   return (
     <section class="card">
-      <h2>Apple Health</h2>
-      <p class="muted">An iPhone Shortcut sends sleep, HRV, resting heart rate, steps and weight here every morning. It uses its own key, which you can revoke any time.</p>
+      <h2 class="card-title">Apple Health</h2>
+      <p class="muted small">Every morning an iPhone Shortcut sends sleep, HRV, resting heart rate, steps and weight here, using its own key. You can revoke the key any time.</p>
+      <div style="height:0.5rem" />
       <button class="primary" onClick={() => {
         location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(s.health.shortcutName);
       }}>Sync Health now</button>
       {tokens?.map((t) => (
-        <div class="row-between">
-          <span>{t.label ?? 'Link'} · last sync {day(t.last_used_at)}</span>
-          <button class="link" onClick={() => revoke(t.id)}>Revoke</button>
+        <div class="token-row">
+          <span>{t.label ?? 'Link'}<span class="muted small" style="display:block">Last sync {day(t.last_used_at)}</span></span>
+          <button class="small-btn danger-text" onClick={() => revoke(t.id)}>Revoke</button>
         </div>
       ))}
       {fresh ? (
-        <div class="card warn">
+        <div class="callout">
           <p><strong>Copy these into the Shortcut now.</strong> The key is shown only once.</p>
           <CopyRow label="Address" value={healthEndpoint} />
           <CopyRow label="apikey (public app key)" value={publishableKey} />
           <CopyRow label="Health key (secret)" value={fresh} />
-          <button class="secondary" onClick={() => setFresh(null)}>Done</button>
+          <button class="primary" onClick={() => setFresh(null)}>Done</button>
         </div>
       ) : (
         <button class="secondary" onClick={create}>{tokens?.length ? 'Link another iPhone' : 'Link iPhone'}</button>
       )}
-      {err && <p class="muted">{err}</p>}
+      {err && <p class="error small">{err}</p>}
     </section>
   );
 }

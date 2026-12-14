@@ -5,6 +5,7 @@ import { cached, loadTraining, storeCache, type Slot, type TrainingData } from '
 import { save, softDelete } from '../data/outbox';
 import { uuid } from '../lib/dates';
 import { go } from '../lib/route';
+import { Switch } from './ui';
 import type { Exercise, Loading } from '../rules/types';
 
 const DAYS: [string, string][] = [['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['abs', 'Abs (rotation)']];
@@ -27,7 +28,7 @@ export function Program() {
   const [editEx, setEditEx] = useState<Exercise | null>(null);
   const [adding, setAdding] = useState(false);
   useEffect(() => { loadTraining().then(setD).catch(() => undefined); }, []);
-  if (!d || !settings) return <section class="card muted">Loading…</section>;
+  if (!d || !settings) return <section class="card empty">Loading…</section>;
 
   const commit = (next: TrainingData) => { storeCache(next); setD({ ...next }); };
   const slots = d.slots.filter((x) => x.day_type === day).sort((a, b) => a.position - b.position || (a.label ? 1 : -1));
@@ -82,11 +83,12 @@ export function Program() {
     const opts = d.exercises.filter((e) => !used.has(e.id)).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
     return (
       <>
-        <button class="link" onClick={() => setAdding(false)}>‹ Back</button>
-        <button class="primary" onClick={() => setEditEx({ id: uuid(), name: '', muscle: null, day_type: day === 'abs' ? 'abs' : day,
-          rep_min: 5, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true })}>New exercise</button>
-        <section class="card" style="margin-top:0.75rem">
-          {opts.map((e) => <button class="list-btn" onClick={() => addSlot(e.id)}>{e.name}<span class="muted">{e.active ? '' : ' (old)'}</span></button>)}
+        <button class="link back" onClick={() => setAdding(false)}>‹ Back to {DAYS.find(([k]) => k === day)?.[1]}</button>
+        <h2 class="card-title">Add an exercise</h2>
+        <button class="secondary" style="margin:0 0 0.75rem" onClick={() => setEditEx({ id: uuid(), name: '', muscle: null, day_type: day === 'abs' ? 'abs' : day,
+          rep_min: 5, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true })}>Create a new exercise</button>
+        <section class="card">
+          {opts.map((e) => <button class="list-btn" onClick={() => addSlot(e.id)}>{e.name}<span class="muted">{e.active ? '' : ' (not in program)'}</span></button>)}
         </section>
       </>
     );
@@ -94,30 +96,33 @@ export function Program() {
 
   return (
     <>
-      <button class="link" onClick={() => go('train')}>‹ Train</button>
-      <div class="chips">
-        {DAYS.map(([k, l]) => <button class={k === day ? 'chip active' : 'chip'} onClick={() => setDay(k)}>{l}</button>)}
+      <button class="link back" onClick={() => go('train')}>‹ Train</button>
+      <div class="segmented" role="group" aria-label="Day">
+        {DAYS.map(([k, l]) => <button class={k === day ? 'seg on' : 'seg'} aria-pressed={k === day} onClick={() => setDay(k)}>{l.replace(' (rotation)', '')}</button>)}
       </div>
-      {day === 'abs' && <p class="muted tiny">Abs run every other push or pull session, alternating these exercises, after the last main lift.</p>}
+      {day === 'abs' && <p class="note">Abs come every other push or pull session, after the last main lift. These exercises take turns.</p>}
       <section class="card">
         {slots.map((slot) => {
           const ex = d.exercises.find((e) => e.id === slot.exercise_id);
+          const main = slots.filter((x) => !x.backup_for);
+          const i = main.indexOf(slot);
           return (
-            <div class="slot">
-              <div class="row-between">
-                <button class="link slot-name" onClick={() => ex && setEditEx({ ...ex })}>
-                  {slot.backup_for ? '↳ backup: ' : `${slot.position}. `}{exName(slot.exercise_id)}
+            <div class={slot.backup_for ? 'slot backup' : 'slot'}>
+              <div class="slot-top">
+                <button class="slot-name" onClick={() => ex && setEditEx({ ...ex })}>
+                  {slot.backup_for ? <span class="slot-pos">Backup:</span> : <span class="slot-pos">{slot.position}</span>}{exName(slot.exercise_id)}
                 </button>
-                <span>
-                  {!slot.backup_for && <><button class="link" onClick={() => move(slot, -1)}>↑</button><button class="link" onClick={() => move(slot, 1)}>↓</button></>}
-                  <button class="link danger-text" onClick={() => remove(slot)}>Remove</button>
-                </span>
+                {!slot.backup_for && <>
+                  <button class="icon-sm" aria-label="Move up" disabled={i === 0} onClick={() => move(slot, -1)}>↑</button>
+                  <button class="icon-sm" aria-label="Move down" disabled={i === main.length - 1} onClick={() => move(slot, 1)}>↓</button>
+                </>}
+                <button class="icon-sm danger" aria-label={`Remove ${exName(slot.exercise_id)}`} onClick={() => remove(slot)}>✕</button>
               </div>
               {ex && (
-                <div class="row-between muted tiny">
-                  <span>{ex.rep_min}-{ex.rep_max} reps · step {ex.weight_step} kg</span>
+                <div class="slot-bottom">
+                  <span>{ex.rep_min} to {ex.rep_max} reps, steps of {ex.weight_step} kg</span>
                   <span class="mini-stepper">
-                    <button onClick={() => setSets(slot, slot.sets - 1)}>−</button>{slot.sets} sets<button onClick={() => setSets(slot, slot.sets + 1)}>+</button>
+                    <button aria-label="One set fewer" onClick={() => setSets(slot, slot.sets - 1)}>−</button>{slot.sets} sets<button aria-label="One set more" onClick={() => setSets(slot, slot.sets + 1)}>+</button>
                   </span>
                 </div>
               )}
@@ -127,7 +132,7 @@ export function Program() {
         {!slots.length && <p class="muted">No exercises for this day yet.</p>}
       </section>
       <button class="secondary" onClick={() => setAdding(true)}>Add exercise</button>
-      <p class="muted tiny" style="margin-top:0.75rem">Changes apply from the next session you start. Tap an exercise name to edit it.</p>
+      <p class="hint">Tap a name to edit the exercise. Changes apply from the next session you start.</p>
     </>
   );
 }
@@ -143,7 +148,7 @@ function ExerciseForm({ ex, muscles, onSave, onCancel }: { ex: Exercise; muscles
       <label>Name<input value={e.name} onInput={(x) => set('name', (x.target as HTMLInputElement).value)} /></label>
       <label>Muscle
         <select value={e.muscle ?? ''} onChange={(x) => set('muscle', (x.target as HTMLSelectElement).value || null)}>
-          <option value="">-</option>
+          <option value="">Choose</option>
           {Object.entries(muscles).map(([k, l]) => <option value={k}>{l}</option>)}
         </select>
       </label>
@@ -153,13 +158,14 @@ function ExerciseForm({ ex, muscles, onSave, onCancel }: { ex: Exercise; muscles
         </select>
       </label>
       <div class="grid3">
-        <label>Reps min<input type="number" inputMode="numeric" value={e.rep_min} onInput={(x) => set('rep_min', num((x.target as HTMLInputElement).value))} /></label>
-        <label>Reps max<input type="number" inputMode="numeric" value={e.rep_max} onInput={(x) => set('rep_max', num((x.target as HTMLInputElement).value))} /></label>
-        <label>Step kg<input type="number" inputMode="decimal" step="0.25" value={e.weight_step} onInput={(x) => set('weight_step', num((x.target as HTMLInputElement).value))} /></label>
+        <label>Min reps<input type="number" inputMode="numeric" value={e.rep_min} onInput={(x) => set('rep_min', num((x.target as HTMLInputElement).value))} /></label>
+        <label>Max reps<input type="number" inputMode="numeric" value={e.rep_max} onInput={(x) => set('rep_max', num((x.target as HTMLInputElement).value))} /></label>
+        <label>Step, kg<input type="number" inputMode="decimal" step="0.25" value={e.weight_step} onInput={(x) => set('weight_step', num((x.target as HTMLInputElement).value))} /></label>
       </div>
-      <label class="check"><input type="checkbox" checked={e.active} onChange={(x) => set('active', (x.target as HTMLInputElement).checked)} /> Active</label>
+      <Switch label="In my program" hint="Turn off to keep the history but hide it from swaps" checked={e.active} onChange={(v) => set('active', v)} />
+      <div style="height:0.75rem" />
       <button class="primary" disabled={!valid} onClick={() => onSave({ ...e, name: e.name.trim() })}>Save</button>
-      <button class="secondary" onClick={onCancel}>Cancel</button>
+      <button class="ghost" onClick={onCancel}>Cancel</button>
     </section>
   );
 }

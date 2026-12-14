@@ -20,6 +20,7 @@ export function Login() {
     <main class="center">
       <form class="card login" onSubmit={submit}>
         <h1>Gym</h1>
+        <p class="lead">Sign in to your training log.</p>
         <label>
           Email
           <input type="email" autocomplete="username" required value={email}
