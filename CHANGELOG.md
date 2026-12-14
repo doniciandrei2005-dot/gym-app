@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 (2026-12-14)
+Phase 2 (food), step 5: recipes and leftovers.
+- Add food > Recipes: make a recipe from your foods or basic foods, with raw grams as you weigh them.
+- Cook: enter the cooked weight of the pot (food only, no pot) and the date. Values per 100 g come from the raw ingredients and the cooked weight, so water lost while cooking is counted.
+- "In the fridge" lists pots you cooked in the last 60 days with grams left. Eating from a pot shows what is left before and after; Empty closes a pot.
+- Each cook keeps its own values, so changing a recipe later doesn't change what you already ate.
+
 ## 0.12.2 (2026-12-14)
 - Typing in a panel (search, new food, amounts) on iPhone: while the keyboard is open, the panel fills exactly the space above it, so it no longer jumps as results change or hides what you type.
 

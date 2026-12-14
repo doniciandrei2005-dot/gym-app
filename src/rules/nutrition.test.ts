@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, onTarget, weekAverage, creatineStreak, recentFoods, searchFoods,
-  kcalFromMacros, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
+  kcalFromMacros, recipePer100, batchLeft, rawWeight, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
 } from './nutrition';
 
 const N = DEFAULTS.nutrition;
@@ -90,5 +90,18 @@ describe('nutrition rules', () => {
     const mk = (name: string): Food => ({ id: name, kind: 'food', name, brand: null, barcode: null, source: 'usda', servings: [], favourite: false, ...per100 });
     const foods = ['Bananas, dehydrated, or banana powder', 'Bananas, raw', 'Banana chips'].map(mk);
     expect(searchFoods(foods, 'banana')[0].name).toBe('Bananas, raw');
+  });
+  it('recipe per 100 g = ingredients / cooked weight; leftovers = cooked minus eaten', () => {
+    const rice: Nutrients = { kcal: 360, protein: 7, net_carbs: 79, fat: 0.6, fibre: 1, sugar: null, salt: null, sat_fat: null, alcohol_g: null };
+    const chicken: Nutrients = { kcal: 120, protein: 22.5, net_carbs: 0, fat: 2.6, fibre: null, sugar: null, salt: 0.11, sat_fat: 0.6, alcohol_g: null };
+    const items = [{ food: rice, grams: 500 }, { food: chicken, grams: 1000 }];
+    expect(rawWeight(items)).toBe(1500);
+    const p = recipePer100(items, 2400); // rice absorbs water
+    expect(p.kcal).toBe(125);           // (1800 + 1200) / 2400 * 100
+    expect(p.protein).toBe(10.8);       // (35 + 225) / 24
+    expect(p.salt).toBe(0.05);          // only chicken has salt: 1.1 / 24
+    expect(p.sugar).toBeNull();
+    const b = { id: 'b', recipe_id: 'r', cooked_on: '2026-12-13', cooked_weight_g: 2400, per100: p, finished_at: null };
+    expect(batchLeft(b, [entry('2026-12-13', 1, 1, { batch_id: 'b', grams: 450 }), entry('2026-12-14', 1, 1, { batch_id: 'x', grams: 300 })])).toBe(1950);
   });
 });
