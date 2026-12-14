@@ -13,6 +13,7 @@ import { localDate, fmtDay } from '../lib/dates';
 import { go } from '../lib/route';
 import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
+import { Loading } from './ui';
 import { useFood, saveDay } from '../data/food';
 import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
 import { useBodyLog } from '../data/bodylog';
@@ -28,7 +29,7 @@ const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).p
 export function Today() {
   const s = useSettings();
   const [d, err, update] = useBody();
-  if (!s || !d) return <section class="card muted">{err || 'Loading…'}</section>;
+  if (!s || !d) return <Loading err={err} />;
   return <TodayView d={d} s={s} err={err} update={update} />;
 }
 

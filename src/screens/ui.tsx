@@ -72,6 +72,18 @@ export function Switch({ label, hint, checked, onChange }: { label: string; hint
   );
 }
 
+/** While a screen loads: grey placeholder cards in the shape of content. With an error: the message. */
 export function Loading({ err }: { err?: string }) {
-  return <section class="card empty">{err || 'Loading…'}</section>;
+  if (err) return <section class="card empty">{err}</section>;
+  return (
+    <div class="skeleton" role="status" aria-label="Loading">
+      {[0, 1, 2].map((i) => (
+        <section class="card">
+          <span class="sk sk-title" />
+          <span class="sk" style={{ width: i === 1 ? '60%' : '85%' }} />
+          <span class="sk" style={{ width: '45%' }} />
+        </section>
+      ))}
+    </div>
+  );
 }

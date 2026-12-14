@@ -394,11 +394,12 @@ function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, on
 }
 
 function Stepper({ value, step, onChange, suffix }: { value: number; step: number; onChange: (v: number) => void; suffix: string }) {
+  const what = suffix.includes('kg') ? 'weight' : 'reps';
   return (
     <div class="stepper">
-      <button onClick={() => onChange(Math.max(0, Math.round((value - step) * 100) / 100))}>−</button>
-      <span>{fmt(value)}<small>{suffix}</small></span>
-      <button onClick={() => onChange(Math.round((value + step) * 100) / 100)}>+</button>
+      <button aria-label={`Less ${what}`} onClick={() => onChange(Math.max(0, Math.round((value - step) * 100) / 100))}>−</button>
+      <span aria-live="polite">{fmt(value)}<small>{suffix}</small></span>
+      <button aria-label={`More ${what}`} onClick={() => onChange(Math.round((value + step) * 100) / 100)}>+</button>
     </div>
   );
 }

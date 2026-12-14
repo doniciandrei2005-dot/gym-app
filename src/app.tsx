@@ -10,6 +10,7 @@ import { Stats } from './screens/Stats';
 import { Settings } from './screens/Settings';
 import { Program } from './screens/Program';
 import { Cardio } from './screens/Cardio';
+import { NetBar, usePullToRefresh } from './screens/shell';
 
 const TABS: { id: Route; label: string; icon: string }[] = [
   { id: 'today', label: 'Today', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
@@ -23,6 +24,7 @@ const TABS: { id: Route; label: string; icon: string }[] = [
 export function App() {
   const session = useSession();
   const route = useRoute();
+  const { key, pull } = usePullToRefresh();
 
   if (!supabaseConfigured) {
     return (
@@ -59,7 +61,9 @@ export function App() {
           </button>
         )}
       </header>
-      <main class="content">
+      <NetBar />
+      {pull > 0 && <div class="ptr" style={{ height: `${Math.min(pull, 90)}px` }} aria-hidden="true"><span class={pull >= 70 ? 'ptr-dot ready' : 'ptr-dot'}>{pull >= 70 ? 'Release to refresh' : 'Pull to refresh'}</span></div>}
+      <main class="content" key={key}>
         {route === 'today' && <Today />}
         {route === 'train' && <Train />}
         {route === 'food' && <Food />}

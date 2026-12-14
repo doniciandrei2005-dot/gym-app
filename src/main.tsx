@@ -15,6 +15,19 @@ const updateSW = registerSW({
 });
 void updateSW;
 
+// Text size follows the iPhone's Settings > Display > Text Size (Dynamic Type), kept between 15 and 21 px
+// so the layout holds. Other browsers keep 16 px.
+(function textSize() {
+  const probe = document.createElement('span');
+  probe.style.font = '-apple-system-body';
+  if (!probe.style.font) return;
+  document.body.appendChild(probe);
+  const px = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  // iOS body text is 17 px at the default size; this app was laid out at 16.
+  if (px) document.documentElement.style.fontSize = `${Math.min(21, Math.max(15, Math.round(px * (16 / 17) * 10) / 10))}px`;
+})();
+
 // If drawing the app throws, show the error (see the safety net in index.html) instead of a blank screen.
 function Root() {
   const [err] = useErrorBoundary((e: Error) => console.error(e));
