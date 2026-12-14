@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.2 (2026-12-14)
+- Typing in a panel (search, new food, amounts) on iPhone: while the keyboard is open, the panel fills exactly the space above it, so it no longer jumps as results change or hides what you type.
+
 ## 0.12.1 (2026-12-14)
 - Safety net instead of a blank screen: if the app can't start (a script error, or stuck between an old and a new offline copy after an update), it shows the error with Reload and "Reset and reload" (clears this phone's offline copy of the app, not your data).
 - A phone copy of food data in an unexpected shape is ignored and reloaded instead of breaking Today.

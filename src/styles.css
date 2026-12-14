@@ -174,6 +174,8 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 /* Sheet */
 .sheet-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 10; display: flex; align-items: flex-end; animation: fade 0.15s ease-out; }
 .sheet { width: 100%; max-width: 640px; margin: 0 auto; max-height: 85dvh; overflow: auto; background: var(--card); border-radius: 20px 20px 0 0; padding: 0.5rem 1rem calc(env(safe-area-inset-bottom) + 1rem); animation: rise 0.2s ease-out; }
+.sheet-bg.kb { align-items: stretch; animation: none; }
+.sheet-bg.kb .sheet { max-height: none; height: 100%; border-radius: 0; padding-bottom: 1rem; animation: none; }
 .sheet-grip { width: 2.5rem; height: 5px; border-radius: 999px; background: var(--line); margin: 0 auto 0.75rem; }
 .sheet-title { font-size: 1.25rem; margin: 0 0 0.5rem; }
 @keyframes fade { from { opacity: 0; } }
