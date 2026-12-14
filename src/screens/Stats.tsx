@@ -29,7 +29,7 @@ export function Stats() {
   return (
     <>
       <CopyWeek t={t} b={b} s={s} />
-      <div class="segmented small-seg" role="tablist">
+      <div class="segmented small-seg stats-tabs" role="tablist">
         {TABS.map(([k, l]) => <button role="tab" aria-selected={k === tab} class={k === tab ? 'seg on' : 'seg'} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'week' && <WeekScorecard s={s} b={b} t={t} />}

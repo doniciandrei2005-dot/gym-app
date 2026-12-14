@@ -7,9 +7,12 @@ const t = (d: string) => Date.parse(d + 'T12:00:00Z');
 
 export interface Pt { date: string; y: number; hollow?: boolean; note?: string }
 
-function niceTicks(lo: number, hi: number): number[] {
+function tickStep(lo: number, hi: number): number {
   const span = hi - lo || 1;
-  const step = [0.1, 0.2, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find((s) => span / s <= 4) ?? 10000;
+  return [0.1, 0.2, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find((s) => span / s <= 4) ?? 10000;
+}
+function niceTicks(lo: number, hi: number): number[] {
+  const step = tickStep(lo, hi);
   const out: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
   return out;
@@ -21,6 +24,9 @@ function frame(dates: string[], ys: number[], H: number, yMin?: number) {
   const padY = (hi - lo) * 0.12 || 1;
   if (yMin === undefined) lo -= padY;
   hi += padY;
+  // Snap the range to whole axis steps, so there are always labels near both ends (no lone tick).
+  const step = tickStep(lo, hi);
+  lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step;
   const sx = (d: string) => PAD_L + ((t(d) - x0) / Math.max(1, x1 - x0)) * (W - PAD_L - PAD_R);
   const sy = (v: number) => PAD_T + (1 - (v - lo) / (hi - lo)) * (H - PAD_T - PAD_B);
   return { sx, sy, ticks: niceTicks(lo, hi), x0, x1 };

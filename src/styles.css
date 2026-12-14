@@ -127,7 +127,8 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
   position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between;
   padding: calc(env(safe-area-inset-top) + 0.6rem) 1rem 0.5rem; background: var(--bg);
 }
-.top .title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.top .back-btn { margin: 0 0.15rem 0.1rem -0.5rem; color: var(--accent); }
+.top .title { flex: 1; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
 .top .subtitle { display: block; font-size: 0.8125rem; color: var(--muted); font-weight: 500; letter-spacing: 0; margin-bottom: 0.1rem; }
 .content { flex: 1; padding: 0.5rem 1rem calc(env(safe-area-inset-bottom) + 5.5rem); max-width: 640px; width: 100%; margin: 0 auto; }
 .tabs {
@@ -366,6 +367,7 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 :root { --up: #2f5bea; --down: #e0712c; }
 @media (prefers-color-scheme: dark) { :root { --up: #5b7cf5; --down: #e0712c; } }
 .small-seg .seg { min-height: 2.2rem; font-size: 0.8125rem; }
+.stats-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
 .copy-week .pill { flex: none; }
 .copy-box { width: 100%; margin-top: 0.6rem; font: 0.8125rem/1.4 ui-monospace, Menlo, monospace; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--text); padding: 0.6rem; }
 .chart { margin: 0.25rem 0 0; }

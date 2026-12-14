@@ -4,10 +4,17 @@ import { APP_VERSION } from '../config/app';
 import { exportCsv, exportJson } from '../lib/export';
 import { importFile } from '../lib/import';
 import { HealthLink, BackupLink } from './HealthLink';
+import { loadSettings } from '../lib/settings';
+import type { Settings as S } from '../config/defaults';
+import { RulesSettings } from './SettingsRules';
+import { useEffect } from 'preact/hooks';
 
 export function Settings({ email }: { email: string }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [rules, setRules] = useState<S | null>(null);
+  const reloadRules = () => { loadSettings().then(setRules).catch(() => {}); };
+  useEffect(reloadRules, []);
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
@@ -24,6 +31,7 @@ export function Settings({ email }: { email: string }) {
 
   return (
     <>
+      {rules && <RulesSettings s={rules} onSaved={reloadRules} />}
       <HealthLink />
       <section class="card">
         <h2 class="card-title">Backup</h2>
