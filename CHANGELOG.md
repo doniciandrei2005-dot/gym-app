@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.1 (2026-12-14)
+- Settings > Import also takes a photo import file (format "gym-app-photos": date, pose, note and the image). Each photo is redrawn (metadata removed), uploaded to your private bucket and linked to that day's check-in. Photos already imported for a date and pose are skipped, so running it twice adds nothing. Used once for the old dashboard's 13 photos (file kept with the personal data, not in this repo).
+
 ## 0.19.0 (2026-12-14)
 Phase 3, step 4: progress photos.
 - Body > Progress photos: Take photos opens one row per pose (front, side and back, relaxed and flexed, abs flexed). Each pose: Camera or Library.
