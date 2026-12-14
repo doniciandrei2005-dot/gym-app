@@ -9,6 +9,7 @@ import { Sheet, Loading } from './ui';
 import { ScoreBar, scoreColor } from './ScoreBar';
 import type { Settings } from '../config/defaults';
 import { Checkins } from './Checkins';
+import { Photos } from './Photos';
 
 const FLAG_LABEL: Record<Flag, string> = { before_start: 'Before start', post_trip: 'After trip', not_fasted: 'Not fasted', off_median: 'Far from week' };
 const kg = (x: number) => x.toFixed(1);
@@ -72,6 +73,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
       </section>
 
       <Checkins s={s} b={d} />
+      <Photos s={s} />
       <RecoveryLog d={d} s={s} />
       <Trips d={d} update={update} />
 
