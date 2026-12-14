@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1 (2026-12-14)
+- Safety net instead of a blank screen: if the app can't start (a script error, or stuck between an old and a new offline copy after an update), it shows the error with Reload and "Reset and reload" (clears this phone's offline copy of the app, not your data).
+- A phone copy of food data in an unexpected shape is ignored and reloaded instead of breaking Today.
+
 ## 0.12.0 (2026-12-14)
 Phase 2 (food), step 4: barcode scanning.
 - Add food > Scan: the back camera reads EAN/UPC barcodes (or type the number). Your own foods are checked first (works offline), then Open Food Facts. A product that isn't found opens "New food" with the barcode filled in, so the next scan finds it.

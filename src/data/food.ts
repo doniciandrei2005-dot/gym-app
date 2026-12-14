@@ -22,7 +22,11 @@ const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
 const nutrients = (x: Record<string, unknown>) => Object.fromEntries(NUTRIENTS.map((k) => [k, num(x[k])]));
 
 export function cachedFood(): FoodData | null {
-  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    // A copy from an older version with a different shape is ignored (it reloads from the database).
+    return d && [d.foods, d.entries, d.days, d.targets].every(Array.isArray) ? d : null;
+  } catch { return null; }
 }
 function store(d: FoodData) { localStorage.setItem(KEY, JSON.stringify(d)); }
 

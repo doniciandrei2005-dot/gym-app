@@ -15,6 +15,37 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- Safety net: if the app hasn't drawn anything after 8 s, or a script error stops it, show what went wrong
+         and a way out (reload, or clear the app's offline copy and reload). Plain script so it runs even when the
+         app's own code can't load. -->
+    <div id="rescue" hidden style="padding:24px;font:16px -apple-system,sans-serif;color:#eceff3;background:#0e1013;min-height:100vh">
+      <h2 style="margin:40px 0 8px">The app didn't start</h2>
+      <p style="color:#9aa3af">Your data is safe in the database. Try Reload first; if that doesn't help, Reset clears this phone's offline copy of the app (not your data; anything not yet synced stays queued).</p>
+      <pre id="rescue-msg" style="white-space:pre-wrap;color:#ff6b6b;font-size:13px"></pre>
+      <button onclick="location.reload()" style="font:inherit;padding:12px 20px;margin:8px 8px 0 0;border-radius:12px;border:0;background:#6e8eff;color:#0e1013">Reload</button>
+      <button id="rescue-reset" style="font:inherit;padding:12px 20px;margin-top:8px;border-radius:12px;border:1px solid #9aa3af;background:none;color:#eceff3">Reset and reload</button>
+    </div>
+    <script>
+      (function () {
+        var errors = [];
+        function show() {
+          if (document.getElementById('app').childElementCount) return;
+          var r = document.getElementById('rescue');
+          r.hidden = false;
+          document.getElementById('rescue-msg').textContent = errors.join('\n');
+        }
+        window.addEventListener('error', function (e) { errors.push((e.message || 'Error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); setTimeout(show, 500); }, true);
+        window.addEventListener('unhandledrejection', function (e) { errors.push(String(e.reason && e.reason.message || e.reason)); });
+        window.__showRescue = function (msg) { errors.push(msg); setTimeout(show, 50); };
+        setTimeout(show, 8000);
+        document.getElementById('rescue-reset').onclick = function () {
+          var jobs = [];
+          if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+          Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+        };
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
