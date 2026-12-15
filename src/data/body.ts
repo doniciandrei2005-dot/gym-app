@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
 import type { WeighInRow, Trip } from '../rules/weight';
 import type { RecoveryDay } from '../rules/recovery';
+import { withPending } from './outbox';
 
 export interface RecoveryRow extends RecoveryDay { id: string }
 export interface BodyData {
@@ -31,17 +32,21 @@ export async function loadBody(): Promise<BodyData> {
   const [w, t, p, r] = await Promise.all([
     sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
-    sb.from('party_days').select('date').is('deleted_at', null).gte('date', since).limit(1000),
+    sb.from('party_days').select('id,date').is('deleted_at', null).gte('date', since).limit(1000),
     sb.from('recovery_days').select('id,date,sleep_h,hrv_ms,resting_hr,alcohol,away,illness,soreness').is('deleted_at', null).gte('date', since).order('date').limit(1000),
   ]);
   for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
   const d: BodyData = {
     loadedAt: Date.now(),
     userId: u.user?.id ?? '',
-    weighIns: (w.data ?? []).map((x) => ({ ...x, weight_kg: Number(x.weight_kg) })),
-    trips: t.data ?? [],
-    partyDates: (p.data ?? []).map((x) => x.date),
-    recovery: (r.data ?? []).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness) })),
+    // Unsent changes from this phone stay visible until the outbox has sent them.
+    weighIns: withPending('weigh_ins', (w.data ?? []).map((x) => ({ ...x, weight_kg: Number(x.weight_kg) })))
+      .sort((a, b) => a.measured_at.localeCompare(b.measured_at)),
+    trips: withPending('trips', t.data ?? []).sort((a, b) => a.start_date.localeCompare(b.start_date)),
+    partyDates: [...new Set(withPending('party_days', (p.data ?? []) as { id: string; date: string }[]).map((x) => x.date))],
+    recovery: withPending('recovery_days', (r.data ?? []).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness) })) as RecoveryRow[],
+      (x) => ({ sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null, ...x }) as RecoveryRow)
+      .sort((a, b) => a.date.localeCompare(b.date)),
   };
   storeBody(d);
   return d;

@@ -1,11 +1,32 @@
 # Changelog
 
-## 0.33.0 (2026-12-15)
+## 0.34.0 (2026-12-15)
 - New Tips tab (7th tab): ranked cards in Now, This week, Watch and Your patterns. Each card names the parts it links, shows your numbers, the study behind it (Source), a button to the screen, and "Not now" (hides it for 7 days, Settings › Your numbers › Tips). The weekly scorecard's rule actions show here too. Coded rules only; nothing changes until you tap.
 - Links (src/rules/links.ts, thresholds in settings `tips`): protein floor from weight, or lean mass on a deficit (Morton 2018, Helms 2014) with a one-tap "Set" that saves a new target; protein per meal (0.4 g/kg x 4, Schoenfeld & Aragon 2018); fibre 14 g/1000 kcal and fat 20%+; steps change moves maintenance (0.4 kcal/kg/1000 steps) and the 8-10k range (Paluch 2022); sleep under 7 h (Watson 2015; Nedeltcheva 2010 on a deficit); party days on or after lifting days (Parr 2014); hard sets per muscle 10-20 a week and 2+ times a week over the last 4 full weeks, trip weeks left out (Pelland 2024, Schoenfeld 2016); deload when a lift stalls and the 7-day HRV is 0.5 SD under normal (Plews 2013); WHO cardio minutes; VO2max band for age and sex (FRIEND, Kaminsky 2015; Kodama 2009); waist ÷ height (Ashwell 2012), FFMI (Kouri 1995) and recomp status; scale jumps after salty or high-carb days and the first weeks of creatine explained as water.
 - Your patterns: strength on good vs low recovery mornings, and how alcohol, sleep and steps move your own morning score.
 - Rules: the first session after 7+ days off has fewer sets at the same weights ("Break: reduced sets", switch on Train). Today asks "feeling ill?" when resting HR has been 5+ bpm over normal for 3 mornings with a low score. A Reduce verdict says an easy ride is fine instead of the 4x4.
 - Body: Health markers card (waist ÷ height, FFMI, strength ÷ body weight for the big lifts). Settings › Your numbers: About you (birth year, norms for men/women) and Tips.
+
+## 0.33.0 (2026-12-15)
+- Rest timer: a "Rest 2:00" button sits above the tabs during a session whenever the timer isn't running, so you can start it yourself (e.g. after a warm-up). Settings › Your numbers › Training has "Start the rest timer by itself after each set": switch it off to only start it with the button.
+- Session: each exercise shows what you did last time ("Last time Thu 10 Dec: 102.5×11  102.5×9").
+- Session: when every exercise is done, the screen scrolls to the button, now "All done: finish session".
+- Food: when looking at another day, tap the date to jump back to today.
+- Body: Enter on the keyboard adds the typed weight.
+
+## Migration 0015 (2026-12-15)
+- Sleep hours: a night's sleep is now the length of the union of its asleep stages, not their sum, so two writers covering the same night (the Watch's stages plus an "Asleep" block from the phone or another app) no longer add up to more than the night. Every morning is worked out again. Run supabase/migrations/0015_sleep_overlap.sql in the SQL Editor.
+
+## 0.32.1 (2026-12-15)
+Bug fixes from a review of the whole app.
+- Unsent changes no longer disappear on a reload: weigh-ins, morning check-in taps, sets, sessions, food, check-ins and cardio logged on the phone stay visible until the database has them (deleted rows stay gone, edits win over the older copy). Before, coming back online could reload the screen before the outbox was sent and show the old numbers.
+- A change the database refuses (e.g. a duplicate name) no longer sits in "Sending 1 change…" forever and is retried every 30 s: after 5 refusals it is set aside and a bar says what was refused and why.
+- Check-ins: a tape check-in on a date that already has one (e.g. photos taken first) fills that one in. Before, it made a second check-in the database refuses, so the tape readings were never saved. Photos on a date marked skipped un-skip it.
+- New exercise: a name you already use is caught in the form (the database refuses a second one, and the session's slot then failed too).
+- Session: Swap is only offered before the first set (swapping after it hid the sets already logged). A swapped exercise keeps today's "2 short" targets and set count, and doesn't take the old exercise's start weight.
+- Finishing a session after the app reloaded during it no longer counts its sets twice on the phone (weekly sets, XP and the next plan).
+- Recovery bar: the "your normal" tick, colours and the Stats chart line now sit at your normal score (58 since 0.26), not at 50. Yellow = under your normal, red = 15 or more under it.
+- Stats › Recovery: "mornings after alcohol" now counts the morning after a party day (it counted the party day itself).
 
 ## 0.32.0 (2026-12-15)
 - Food: adding or editing a food shows every macro bar (calories, protein, net carbs, fat) with what this amount adds as a lighter piece and where the day ends up against each target. Editing an entry shows the day without its old amount.

@@ -6,6 +6,8 @@
 export interface Settings {
   training: {
     restSeconds: number;
+    /** Start the rest timer by itself when a set is logged (off: start it with the Rest button). */
+    autoRestTimer: boolean;
     /** Rest between warm-up sets, and seconds one set takes (for the time estimate). */
     warmupRestSeconds: number;
     setSeconds: number;
@@ -215,6 +217,7 @@ export interface GateRule {
 export const DEFAULTS: Settings = {
   training: {
     restSeconds: 120,
+    autoRestTimer: true,
     warmupRestSeconds: 60,
     setSeconds: 40,
     repRange: { min: 5, max: 10 },

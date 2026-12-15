@@ -70,9 +70,9 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       <section class={'card hero v-' + v.verdict}>
         <div class="hero-top">
           <h2 class="hero-title">{headline}</h2>
-          <span class="hero-score" style={{ color: scoreColor(v.score) }}>{v.score ?? '–'}</span>
+          <span class="hero-score" style={{ color: scoreColor(v.score, s.recovery.scoreCentre) }}>{v.score ?? '–'}</span>
         </div>
-        <ScoreBar score={v.score} />
+        <ScoreBar score={v.score} centre={s.recovery.scoreCentre} />
         {v.reasons[0] && <p class="hero-reason">{v.reasons[0]}</p>}
         {v.reasons.length > 1 && (more
           ? v.reasons.slice(1).map((r) => <p class="hero-reason muted">{r}</p>)
