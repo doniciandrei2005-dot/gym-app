@@ -142,6 +142,8 @@ export interface Settings {
   };
   /** Gamification (src/rules/game.ts). XP comes only from following the plan, never from doing more. */
   game: {
+    /** Off hides the level card, XP bars, quests, tags and levels; XP keeps being worked out, so nothing is lost. */
+    enabled: boolean;
     /** XP per item. A reduced session and a rest day the app asked for earn the full session XP. */
     xp: {
       session: number; restAsTold: number; foodOnTarget: number; protein: number; sleep: number; weighIn: number;
@@ -166,8 +168,10 @@ export interface Settings {
     /** Weeks older than this many days are kept as totals in gameBank (food and body data only reach back so far). */
     bankAfterDays: number;
   };
+  /** This week's game line for the Monday notification, saved by the app when it opens (not edited by hand). */
+  gameStatus: { week: string; level: number; streak: number; met: boolean; quests: string } | null;
   /** Closed weeks and earned badges, saved by the app (not edited by hand). */
-  gameBank: { weeks: Record<string, { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number> }>; badges: Record<string, string> };
+  gameBank: { weeks: Record<string, { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number>; sessions?: number; bests?: number }>; badges: Record<string, string> };
   nutrition: {
     /** Meals in day order: key -> label, and the hour (0-24) each starts at, for the default meal. */
     meals: { key: string; label: string; fromHour: number }[];
@@ -318,6 +322,7 @@ export const DEFAULTS: Settings = {
     snoozeDays: 7,
   },
   game: {
+    enabled: true,
     xp: {
       session: 80, restAsTold: 80, foodOnTarget: 45, protein: 30, sleep: 30, weighIn: 10,
       creatine: 5, fourByFour: 40, sprint: 10, checkin: 150, quest: 50, allQuests: 100,
@@ -332,6 +337,7 @@ export const DEFAULTS: Settings = {
     muscleLevelPct: 5,
     bankAfterDays: 35,
   },
+  gameStatus: null,
   gameBank: { weeks: {}, badges: {} },
   nutrition: {
     meals: [

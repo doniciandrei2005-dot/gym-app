@@ -1,5 +1,5 @@
 import { checkSchedule } from '../rules/target';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
 import { useTraining } from '../data/training';
@@ -18,7 +18,7 @@ import { useFood, saveDay, type FoodData } from '../data/food';
 import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
 import { useBodyLog, type BodyLog } from '../data/bodylog';
 import { useGame } from '../data/game';
-import { GameCard, CheckinReveal } from './Game';
+import { GameCard, CheckinReveal, setIconBadge } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
 import { SleepCard, StepsCard } from './today/SleepSteps';
@@ -61,12 +61,13 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [f, , updateFood] = useFood();
   const [log] = useBodyLog();
   const game = useGame(s, t, d, f, log);
+  useEffect(() => { if (!s.game.enabled) setIconBadge(0); }, [s.game.enabled]);
   const rhrUp = useMemo(() => rhrRising(d.recovery, today, v.normal.restingHr, s.tips), [d, v, s]);
 
   return (
     <>
       {err && <p class="muted small-left">{err}</p>}
-      {game && <GameCard g={game} />}
+      {game && s.game.enabled && <GameCard g={game} />}
       <CheckinReveal s={s} log={log} />
       <section class={'card hero v-' + v.verdict}>
         <div class="hero-top">

@@ -694,3 +694,6 @@ img.blur { filter: blur(18px); }
 .tip-src a { color: var(--accent); }
 .tip-foot { display: flex; align-items: center; gap: 1rem; margin-top: 0.6rem; flex-wrap: wrap; }
 .tip-foot .primary.pill { margin-left: auto; min-height: 2.4rem; }
+
+.record-row { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.45rem 0; border-top: 1px solid var(--line); font-size: 0.9rem; }
+.record-row small { font-size: 0.75rem; }
