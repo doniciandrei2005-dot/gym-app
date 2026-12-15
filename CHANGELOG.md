@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0 (2026-12-15)
+- Food: adding or editing a food shows every macro bar (calories, protein, net carbs, fat) with what this amount adds as a lighter piece and where the day ends up against each target. Editing an entry shows the day without its old amount.
+- What fits now uses all macros: ranked by the share of each food's calories that go to what is still short (protein to its target, counting double under the floor; net carbs and fat to their targets). Foods that would push fat over its ceiling are left out. Each suggestion shows its protein, carbs and fat.
+
 ## 0.31.0 (2026-12-15)
 - Live XP during a session: the level bar under the session progress fills with each set.
 - "New best on plan" tag on an exercise when doing today's plan as written sets a new best e1RM (never asks for more than the plan).

@@ -9,7 +9,7 @@ import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { saveBatch } from '../data/food';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
-  batchLeft, copyEntries, copySources, whatFits, type Fit, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
+  batchLeft, copyEntries, copySources, whatFits, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
@@ -142,6 +142,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
       {open?.kind === 'looking' && <Sheet title="Looking it up…" onClose={close} closeLabel="Cancel"><p class="muted">Barcode {open.code}</p></Sheet>}
       {open?.kind === 'amount' && (
         <AmountSheet food={open.food} meal={open.meal} entry={open.entry} preset={open.preset} s={s}
+          target={target} before={open.entry ? withoutEntry(t, open.entry) : t}
           left={open.batch ? batchLeft(open.batch, d.entries.filter((x) => x.id !== open.entry?.id)) : undefined}
           onClose={close} onSave={(e) => {
             const [d2, own] = ensureOwnCopy(d, open.food);
@@ -156,7 +157,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         }} />
       )}
       {open?.kind === 'fits' && target && (
-        <FitsSheet fits={whatFits(d.foods, d.entries, target.kcal - t.kcal, target.protein_floor - t.protein)} left={target.kcal - t.kcal} proteinLeft={target.protein_floor - t.protein} onClose={close}
+        <FitsSheet fits={whatFits(d.foods, d.entries, macrosLeft(t, target))} left={macrosLeft(t, target)} onClose={close}
           onPick={(x) => setOpen({ kind: 'amount', meal: defaultMeal(new Date().getHours(), s.nutrition.meals), food: x.food, preset: x.serving_name && x.serving_qty ? { unit: x.serving_name, qty: x.serving_qty } : { unit: 'g', qty: x.grams } })} />
       )}
       {open?.kind === 'editFood' && (
@@ -216,6 +217,12 @@ function leftText(t: DayTotals, target: Target): string {
   return `${kcalPart}, ${pPart}`;
 }
 
+/** Day totals with one entry taken out, for showing a change to that entry against the target. */
+function withoutEntry(t: DayTotals, e: Entry): DayTotals {
+  if (t.basis !== 'entries') return t;
+  return { ...t, kcal: t.kcal - e.kcal, protein: t.protein - e.protein, carbs: t.carbs - e.net_carbs, fat: t.fat - e.fat };
+}
+
 function StatusBadge({ t }: { t: DayTotals }) {
   const map: Record<DayTotals['status'], [string, string]> = {
     logged: ['Logged', 'ok'], estimated: ['Estimated', 'warn'], partly: ['Meals missing', 'warn'], open: ['In progress', ''], empty: ['Nothing yet', ''],
@@ -225,32 +232,38 @@ function StatusBadge({ t }: { t: DayTotals }) {
 }
 
 /** Bars: fill = eaten; the shaded zone is the allowed band, the line is the target.
- *  The small upright bar on the right of each is the last 7 days' average on the same scale. */
+ *  The small upright bar on the right of each is the last 7 days' average on the same scale.
+ *  With `add`, a lighter piece after the fill shows what a food would add, coloured by where the day ends up. */
 type Week = ReturnType<typeof weekAverage>;
-function Bars({ t, target, week }: { t: DayTotals; target: Target; week: Week }) {
+type Portion = { kcal: number; protein: number; net_carbs: number; fat: number };
+function Bars({ t, target, week, add }: { t: DayTotals; target: Target; week: Week; add?: Portion }) {
   const kcalGood = (x: number) => (x > target.kcal_high ? false : x >= target.kcal_low ? true : null);
   const fatGood = (x: number) => (target.fat_high && x > target.fat_high ? false : null);
-  const rows: { label: string; v: number; avg: number | null; goal: number; low?: number | null; high?: number | null; unit: string; good: (x: number) => boolean | null }[] = [
-    { label: 'Calories', v: t.kcal, avg: week?.kcal ?? null, goal: target.kcal, low: target.kcal_low, high: target.kcal_high, unit: 'kcal', good: kcalGood },
-    { label: 'Protein', v: t.protein, avg: week?.protein ?? null, goal: target.protein, low: target.protein_floor, high: null, unit: 'g', good: (x) => (x >= target.protein_floor ? true : null) },
-    ...(target.net_carbs ? [{ label: t.carbsAreTotal ? 'Carbs (total)' : 'Net carbs', v: t.carbs, avg: week?.carbs ?? null, goal: target.net_carbs, unit: 'g', good: () => null }] : []),
-    ...(target.fat ? [{ label: 'Fat', v: t.fat, avg: week?.fat ?? null, goal: target.fat, low: target.fat_low, high: target.fat_high, unit: 'g', good: fatGood }] : []),
+  // Net carbs have no band: when adding a food, flag ending more than 10% past the target.
+  const carbsGood = (x: number) => (add && target.net_carbs && x > target.net_carbs * 1.1 ? false : null);
+  const rows: { label: string; v: number; plus: number; avg: number | null; goal: number; low?: number | null; high?: number | null; unit: string; good: (x: number) => boolean | null }[] = [
+    { label: 'Calories', v: t.kcal, plus: add?.kcal ?? 0, avg: week?.kcal ?? null, goal: target.kcal, low: target.kcal_low, high: target.kcal_high, unit: 'kcal', good: kcalGood },
+    { label: 'Protein', v: t.protein, plus: add?.protein ?? 0, avg: week?.protein ?? null, goal: target.protein, low: target.protein_floor, high: null, unit: 'g', good: (x) => (x >= target.protein_floor ? true : null) },
+    ...(target.net_carbs ? [{ label: t.carbsAreTotal ? 'Carbs (total)' : 'Net carbs', v: t.carbs, plus: add?.net_carbs ?? 0, avg: week?.carbs ?? null, goal: target.net_carbs, unit: 'g', good: carbsGood }] : []),
+    ...(target.fat ? [{ label: 'Fat', v: t.fat, plus: add?.fat ?? 0, avg: week?.fat ?? null, goal: target.fat, low: target.fat_low, high: target.fat_high, unit: 'g', good: fatGood }] : []),
   ];
   const cls = (g: boolean | null) => (g === false ? ' over' : g ? ' good' : '');
   return (
     <div class="macro-bars">
       {rows.map((r) => {
-        const g = r.good(r.v);
-        const max = Math.max(r.goal * 1.25, r.v, r.avg ?? 0);
+        const after = r.v + r.plus;
+        const g = r.good(after);
+        const max = Math.max(r.goal * 1.25, after, r.avg ?? 0);
         const pct = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
         const span = (lo: number, hi: number | null | undefined) => (hi != null ? `calc(${pct(hi)} - ${pct(lo)})` : `calc(100% - ${pct(lo)})`);
         return (
           <div class={week ? 'macro with-week' : 'macro'}>
             <div>
-              <div class="row-between small"><span>{r.label}</span><span class={g === true ? 'ok-text' : g === false ? 'bad' : 'muted'}><strong>{fmt(r.v)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
+              <div class="row-between small"><span>{r.label}</span><span class={g === true ? 'ok-text' : g === false ? 'bad' : 'muted'}>{add && <span class="macro-plus">+{fmt(r.plus)} → </span>}<strong>{fmt(after)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
               <div class="macro-track">
                 {r.low != null && <div class="macro-band" style={{ left: pct(r.low), width: span(r.low, r.high) }} />}
-                <div class={'macro-fill' + cls(g)} style={{ width: pct(r.v) }} />
+                {add && r.plus > 0 && <div class={'macro-add' + cls(g)} style={{ left: pct(r.v), width: `calc(${pct(after)} - ${pct(r.v)})` }} />}
+                <div class={'macro-fill' + cls(add ? r.good(r.v) : g)} style={{ width: pct(r.v) }} />
                 <div class="macro-goal" style={{ left: pct(r.goal) }} />
               </div>
             </div>
@@ -319,8 +332,11 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
 
 // ---------------------------------------------------------------- amount
 
-function AmountSheet({ food, meal, entry, preset, s, left, onClose, onSave }: {
-  food: FoodRow; meal: string; entry?: Entry; preset?: { unit: string; qty: number }; s: Settings; left?: number; onClose: () => void; onSave: (e: Entry) => void;
+function AmountSheet({ food, meal, entry, preset, s, left, target, before, onClose, onSave }: {
+  food: FoodRow; meal: string; entry?: Entry; preset?: { unit: string; qty: number }; s: Settings; left?: number;
+  /** The day's target and totals without this food, to show where each macro ends up. */
+  target?: Target | null; before?: DayTotals;
+  onClose: () => void; onSave: (e: Entry) => void;
 }) {
   const [unit, setUnit] = useState(entry?.serving_name ?? preset?.unit ?? (food.servings[0]?.name || 'g'));
   const [qty, setQty] = useState(entry ? String(entry.serving_name ? entry.serving_qty : entry.grams) : preset ? String(preset.qty) : unit === 'g' ? '' : '1');
@@ -341,7 +357,13 @@ function AmountSheet({ food, meal, entry, preset, s, left, onClose, onSave }: {
         </select>
       </div>
       <MealPicker s={s} value={m} onChange={setM} />
-      {tot && (
+      {target && before && (
+        <div class="amount-effect">
+          <Bars t={before} target={target} week={null} add={tot ?? undefined} />
+          <p class="hint">{tot ? 'Your day with this added: the lighter piece is this food.' : 'Your day so far. Type an amount to see what this food adds.'}</p>
+        </div>
+      )}
+      {tot && !(target && before) && (
         <div class="facts" style="margin:0.75rem 0">
           <div class="fact"><span>Calories</span><strong>{fmt(tot.kcal ?? 0)} kcal</strong></div>
           <div class="fact"><span>Protein</span><strong>{tot.protein} g</strong></div>
@@ -385,15 +407,24 @@ function CopySheet({ d, s, date, meal, onClose, onCopy }: { d: FoodData; s: Sett
   );
 }
 
-function FitsSheet({ fits, left, proteinLeft, onClose, onPick }: { fits: Fit[]; left: number; proteinLeft: number; onClose: () => void; onPick: (f: Fit) => void }) {
+function FitsSheet({ fits, left, onClose, onPick }: { fits: Fit[]; left: MacrosLeft; onClose: () => void; onPick: (f: Fit) => void }) {
+  const short = [
+    left.proteinFloor > 0 ? `${Math.ceil(left.proteinFloor)} g protein (floor)` : left.protein > 0 ? `${Math.ceil(left.protein)} g protein to target` : null,
+    left.carbs != null && left.carbs > 0 ? `${Math.ceil(left.carbs)} g net carbs` : null,
+    left.fat != null && left.fat > 0 ? `${Math.ceil(left.fat)} g fat` : null,
+  ].filter(Boolean);
   return (
     <Sheet full title="What fits" onClose={onClose}>
-      <p class="muted small">{fmt(left)} kcal left{proteinLeft > 0 ? `, ${Math.ceil(proteinLeft)} g protein to the floor: most protein per calorie first` : ''}. Your recent foods, at the amount you last had.</p>
+      <p class="muted small">
+        {fmt(left.kcal)} kcal left.{short.length ? ` Still short: ${short.join(', ')}.` : ''}
+        {' '}{short.length ? 'Recent foods, most useful first: the share of calories that go to what is short.' : 'All covered: recent foods, biggest that fits first.'}
+        {left.fatMax != null ? ' Foods that would push fat over its ceiling are left out.' : ''}
+      </p>
       {!fits.length && <p class="muted">None of your recent foods fits in what's left.</p>}
       {fits.map((x) => (
         <button class="list-row" onClick={() => onPick(x)}>
           <span>{x.food.name}<small class="muted block">{x.serving_name && x.serving_qty ? `${x.serving_qty} × ${x.serving_name}` : `${fmt(x.grams)} g`}</small></span>
-          <span class="food-num"><strong>{fmt(x.kcal)}</strong><small class="muted block">{Math.round(x.protein)} g P</small></span>
+          <span class="food-num"><strong>{fmt(x.kcal)}</strong><small class="muted block nowrap">{Math.round(x.protein)} P · {Math.round(x.net_carbs)} C · {Math.round(x.fat)} F</small></span>
         </button>
       ))}
     </Sheet>
