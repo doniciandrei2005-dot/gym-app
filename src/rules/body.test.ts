@@ -126,6 +126,17 @@ describe('session adjust from recovery (decided 14 Dec: fewer sets or stop short
   });
 });
 
+describe('HRV in another unit (15 Dec)', () => {
+  it('ignores mornings with HRV in the thousands for the baseline', () => {
+    const days: RecoveryDay[] = [];
+    for (let i = 1; i <= 20; i++) days.push({ date: `2026-11-${String(i).padStart(2, '0')}`, sleep_h: 8, hrv_ms: i % 2 ? 4000 + i * 100 : 70 + (i % 5), resting_hr: 50, alcohol: null, away: null, illness: null, soreness: null });
+    days.push({ date: '2026-11-21', sleep_h: 8, hrv_ms: 66, resting_hr: 50, alcohol: null, away: null, illness: null, soreness: null });
+    const v = verdictFor(days, '2026-11-21', { trips: [], partyDates: [] }, DEFAULTS.recovery);
+    expect(v.normal.hrv!).toBeLessThan(100);
+    expect(v.score!).toBeGreaterThan(20);
+  });
+});
+
 describe('very short night (decided 14 Dec: rest under 5 h)', () => {
   it('2 h of sleep means rest; 6 h means train, not counted', () => {
     const R = { ...DEFAULTS.recovery };
