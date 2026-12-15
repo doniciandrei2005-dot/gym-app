@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0 (2026-12-15)
+- Today: Sleep card. Last night's time asleep against your goal, a stage timeline (Awake, REM, Core, Deep) from the Watch's sleep stages, time and share of each stage (with the typical adult ranges: deep 13-23%, REM 20-25%), bed and wake time, how far your bedtime was from your usual one (median of the 14 nights before; shown from 20 min), and the last 7 nights against your sleep goal. Overlapping writers are counted once; the Watch's stages win over a plain "Asleep" block.
+- Today: Steps card. Steps today at the last sync with a bar to your goal, yesterday, the 7-day average and the days at goal this week.
+
 ## 0.33.0 (2026-12-15)
 - Rest timer: a "Rest 2:00" button sits above the tabs during a session whenever the timer isn't running, so you can start it yourself (e.g. after a warm-up). Settings › Your numbers › Training has "Start the rest timer by itself after each set": switch it off to only start it with the button.
 - Session: each exercise shows what you did last time ("Last time Thu 10 Dec: 102.5×11  102.5×9").

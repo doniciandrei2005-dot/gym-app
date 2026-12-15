@@ -21,6 +21,7 @@ import { useGame } from '../data/game';
 import { GameCard, CheckinReveal } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
+import { SleepCard, StepsCard } from './today/SleepSteps';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -92,6 +93,8 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         )}
       </section>
 
+      <SleepCard d={d} s={s} />
+
       {active ? (
         <section class="card next train-card" onClick={() => go('train')}>
           <div>
@@ -125,6 +128,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       <CheckinDue s={s} log={log} />
       <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
       <FoodCard s={s} f={f} update={updateFood} />
+      <StepsCard log={log} s={s} />
 
 
       <section class="card next" onClick={() => go('body')}>
