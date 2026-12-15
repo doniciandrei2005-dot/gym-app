@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.0 (2026-12-15)
+- Morning resting HR now comes from last night's heart rate: the mean of the 5 lowest readings while asleep, so it is there at the 9:00 sync (the Watch writes its own Resting Heart Rate later in the day). The Watch's value is used only when a night has fewer than 5 readings. Needs migration 0011_sleep_rhr.sql and one more Heart Rate block in the Shortcut (no sort, no limit; only readings while asleep are kept) (docs/HEALTH_SHORTCUT.md, last section).
+
 ## 0.26.0 (2026-12-15)
 - Recovery score is now on the same scale as a commercial recovery app's %. Fitted to 33 mornings where both were logged: centre 58, scale 29, weights HRV 0.55 and resting HR 0.45. Sleep no longer moves the score (that app's score barely uses it), but sleep keeps its own rules: under 7 h is not counted for stalls, under 5 h is a rest day. Off by about 5 points on average against that app over those mornings. Migration 0010_recovery_scale.sql gives the morning notification the same numbers.
 - Stopping every set 2 reps short is now decided only by the first set (the readiness gate), not by the recovery score or a short night. When the gate says 2 short, every set still to do drops 2 reps (weights stay the same), and the session is left out of the stall rule and the reps base. Relative gates can now have a 2-short band too (allSetsTwoShort = reps short). The "Sets stop 2 short when the score is under" setting is gone.
