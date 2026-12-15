@@ -58,7 +58,7 @@ export function suggest4x4(x: {
   if (x.cardio.some((c) => c.kind === '4x4' && c.date === x.today)) return { show: false, text: '4x4 done today' };
   if (x.cardio.some((c) => c.kind === '4x4' && c.date >= wk && c.date <= x.today)) return { show: false, text: 'This week\'s 4x4 is done' };
   if (x.verdict === 'rest') return { show: false, text: 'Rest verdict today: no cardio' };
-  if (x.verdict === 'reduce') return { show: false, text: 'Go-lighter verdict today: skip the 4x4' };
+  if (x.verdict === 'reduce') return { show: false, text: 'Go-lighter verdict today: skip the 4x4 (an easy 20-30 min ride is fine)' };
   if (x.liftedToday) return { show: false, text: 'You lifted today: do it on a day off lifting' };
   if (x.nextDay === x.fb.notOnOrBeforeDay) return { show: false, text: `Next session is ${x.nextDay}: not the day before` };
   const left = 6 - ((Date.parse(x.today + 'T12:00:00Z') - Date.parse(wk + 'T12:00:00Z')) / 864e5);

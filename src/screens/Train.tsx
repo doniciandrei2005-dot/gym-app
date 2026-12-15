@@ -19,6 +19,7 @@ import { uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
 import { useBody } from '../data/body';
 import { verdictFor, sessionAdjust, GATE_SHORT_REASON } from '../rules/recovery';
+import { daysOff } from '../rules/links';
 import { localDate } from '../lib/dates';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
@@ -77,8 +78,8 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     if (!body) return null;
     const today = localDate();
     const v = verdictFor(body.recovery, today, { trips: body.trips, partyDates: body.partyDates }, s.recovery);
-    return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery);
-  }, [body, s]);
+    return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery, daysOff(d.sessions.map((x) => x.date), today), s.tips.breakDays);
+  }, [body, s, d]);
   const [adjOn, setAdjOn] = useState(true);
   const effective = !adj ? undefined : adjOn ? adj : { mode: 'normal' as const, exclude: adj.exclude };
   const preview = useMemo(() => buildSession(d, s, day, absOn, effective), [d, s, day, absOn, adj, adjOn]);

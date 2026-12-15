@@ -185,9 +185,13 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 export type SessionMode = 'normal' | 'stop_short' | 'reduced';
 export interface SessionAdjust { mode: SessionMode; rest: boolean; reason: string | null; exclude: string | null }
 
-export function sessionAdjust(v: DayVerdict, sleepH: number | null, r: RecoveryRules): SessionAdjust {
+export function sessionAdjust(v: DayVerdict, sleepH: number | null, r: RecoveryRules, daysOff: number | null = null, breakDays: number | null = null): SessionAdjust {
   if (v.verdict === 'rest') return { mode: 'reduced', rest: true, reason: 'Recovery says rest today. If you train anyway, keep it short.', exclude: 'Recovery: rest day' };
   if (v.verdict === 'reduce') return { mode: 'reduced', rest: false, reason: 'HRV is down and resting HR is up, so fewer sets today.', exclude: 'Recovery: reduce' };
+  // Back after a break (Bosquet 2013: strength holds for about 3 weeks): same weights, fewer sets for the first session.
+  if (breakDays !== null && daysOff !== null && daysOff >= breakDays) {
+    return { mode: 'reduced', rest: false, reason: `First session after ${daysOff} days off: same weights, fewer sets to limit soreness.`, exclude: 'Break: reduced sets' };
+  }
   if (sleepH !== null && sleepH < r.shortSleepH) return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: short sleep' };
   if (v.verdict === 'train_excluded') return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: cold' };
   return { mode: 'normal', rest: false, reason: null, exclude: null };
