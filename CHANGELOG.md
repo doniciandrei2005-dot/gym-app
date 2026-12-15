@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0 (2026-12-15)
+- Exercise library: 129 common gym exercises (machines, cables, plate-loaded, barbell, Smith, dumbbells, kettlebell, bodyweight, assisted), each with main and other muscles, equipment, rep range, weight step and movement. It shows under your own exercises in + Add exercise and in Edit program > Add exercise; tapping one opens it to check, then Save copies it into your exercises. Ones you already have (same name) are hidden.
+- Movement per exercise (flat press, incline press, pulldown / pull-up, row, squat / leg press, hip hinge, and so on), set in the exercise form. Exercises from before are guessed from their name until you set it.
+- Swap now lists exercises with the same movement first, yours and from the library (a library one is added to your exercises when you pick it), then yours for the same muscle with another movement.
+- Needs migration 0014_exercise_movement.sql (adds one column, deletes nothing), after 0013.
+
 ## 0.28.0 (2026-12-15)
 - Add exercise during a session: "+ Add exercise" under the cards. Pick an existing exercise (search by name or muscle) or create a new one; it goes right after the exercise you are on, with today's adjustments (fewer sets, 2 short) applied. Choose the number of sets, and "Keep it in the program" also adds it to that day's program from the next session.
 - Exercises can work more than one muscle: a main muscle plus "Also works" muscles, which count half in weekly sets and in the muscle chart.
