@@ -1,0 +1,297 @@
+// The Tips tab: every link in src/rules/links.ts turned into ranked cards. Pure: no database, no clock.
+// Coded rules only (no AI). A tip never changes a target by itself; the ones that could, offer a button.
+import { addDays, fmtDay } from '../lib/dates';
+import type { Settings } from '../config/defaults';
+import type { Route } from '../lib/route';
+import type { Exercise } from './types';
+import type { DayVerdict, RecoveryDay, RecoveryContext } from './recovery';
+import type { FlaggedWeighIn } from './weight';
+import type { DayTotals, Target } from './nutrition';
+import { stallStatus, type StatSession } from './stats';
+import { suggest4x4 } from './cardio';
+import {
+  SOURCES, type SourceKey, proteinNeed, onDeficit, proteinPerMeal, fibreFat, stepsShift, sleepWeek, alcoholAfterLifting,
+  muscleLoad, fullWeeks, programMuscles, hrvTrend, daysOff, rhrRising, cardioMinutes, vo2Category, waistToHeight, ffmi, recompStatus,
+  waterJump, creatineStart, scores, formVsScore, recoveryPatterns, trendPerWeek, type MealEntry, type TapePoint,
+} from './links';
+
+export type TipGroup = 'now' | 'week' | 'watch' | 'patterns';
+export type Tone = 'good' | 'info' | 'warn' | 'bad';
+export interface Tip {
+  /** Stable id, used by "Not now". */
+  id: string;
+  group: TipGroup;
+  tone: Tone;
+  /** Higher first within a group. */
+  rank: number;
+  title: string;
+  body: string;
+  /** Your numbers behind it. */
+  numbers: string[];
+  sources: SourceKey[];
+  /** Which parts of the app it links, e.g. "Food ← Body". */
+  link: string;
+  route?: Route;
+  /** A one-tap change the user can apply (new protein floor). */
+  apply?: { kind: 'proteinFloor'; grams: number };
+}
+
+export interface TipsInput {
+  today: string;
+  s: Settings;
+  verdict: DayVerdict | null;
+  recovery: RecoveryDay[];
+  ctx: RecoveryContext;
+  weighIns: FlaggedWeighIn[];
+  bw: number | null;
+  sessions: { id: string; date: string; day_type: string; exclude_reason?: string | null }[];
+  sets: { session_id: string; exercise_id: string }[];
+  slots: { day_type: string; exercise_id: string; sets: number; backup_for: string | null; abs_rotation: boolean }[];
+  exercises: Exercise[];
+  perExercise: Map<string, StatSession[]>;
+  food: { entries: MealEntry[]; days: { date: string; t: DayTotals }[]; targets: Target[]; creatine: string[] } | null;
+  steps: { date: string; steps: number }[];
+  cardio: { date: string; kind: string; minutes: number | null }[];
+  checkins: TapePoint[];
+  vo2: { date: string; value: number }[];
+  nextDay: string | null;
+  /** The weekly scorecard's own actions for this week. */
+  weekActions: string[];
+}
+
+const sgn = (x: number, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
+
+export function buildTips(x: TipsInput): Tip[] {
+  const { s, today } = x, t = s.tips;
+  const out: Tip[] = [];
+  const add = (tip: Omit<Tip, 'numbers' | 'sources'> & Partial<Pick<Tip, 'numbers' | 'sources'>>) => out.push({ numbers: [], sources: [], ...tip });
+  const muscleName = (m: string) => s.muscles[m] ?? m;
+  const tr = trendPerWeek(x.weighIns, today);
+  const target = x.food ? latestTarget(x.food.targets, today) : null;
+  const deficit = onDeficit(target?.kcal ?? null, target?.maintenance ?? null, tr);
+  const lastTape = [...x.checkins].reverse().find((c) => c.bf !== null && c.weight !== null) ?? null;
+  const lean = lastTape ? Math.round(lastTape.weight! * (1 - lastTape.bf! / 100) * 10) / 10 : null;
+  const complete = x.food ? x.food.days.filter((d) => d.date < today && d.date >= addDays(today, -7) && d.t.status === 'logged' && d.t.basis === 'entries') : [];
+
+  // ------------------------------------------------ now
+  const v = x.verdict;
+  if (v && v.verdict !== 'unknown') {
+    const head: Record<string, [string, Tone]> = {
+      train: ['Good to train', 'good'], train_excluded: ['Train, not counted for stalls', 'info'], reduce: ['Go lighter today', 'warn'], rest: ['Rest today', 'bad'],
+    };
+    const [title, tone] = head[v.verdict];
+    add({ id: 'verdict', group: 'now', tone, rank: 100, title, body: v.reasons[0] ?? `Recovery score ${v.score ?? '–'}.`,
+      numbers: [v.score !== null ? `Score ${v.score}` : '', v.normal.hrv ? `HRV normal ${Math.round(v.normal.hrv)} ms` : ''].filter(Boolean),
+      sources: ['hrv'], link: 'Training ← Recovery', route: 'today' });
+  }
+  // 21. Rising resting HR.
+  const rhr = rhrRising(x.recovery, today, v?.normal.restingHr ?? null, t);
+  if (rhr && (v?.score ?? 100) < s.recovery.restScoreBelow + 10) {
+    add({ id: 'rhr-rise', group: 'now', tone: 'warn', rank: 95, title: 'Resting HR up: feeling ill?',
+      body: `Resting HR has been ${t.rhrRise.bpm}+ bpm over your normal for ${t.rhrRise.mornings} mornings and the score is low. That often comes before a cold or from too much load. If you feel ill, mark it in This morning on Today.`,
+      numbers: [`Last mornings ${rhr.join(', ')} bpm`, `normal ${Math.round(v!.normal.restingHr!)} bpm`], sources: ['rhr'], link: 'Recovery', route: 'today' });
+  }
+  // 17. Back after a break.
+  const off = daysOff(x.sessions.map((q) => q.date), today);
+  if (off !== null && off >= t.breakDays && !x.sessions.some((q) => q.date === today)) {
+    add({ id: 'break', group: 'now', tone: 'info', rank: 80, title: `Back after ${off} days off`,
+      body: `The first session back has ${s.training.reducedSessionSets} sets per exercise at your usual weights. Strength holds for about 3 weeks without training, so the weights stay; the fewer sets limit soreness.`,
+      sources: ['detraining'], link: 'Training', route: 'train' });
+  }
+  // 8. Cardio on a low-recovery day.
+  if (v && (v.verdict === 'reduce' || v.verdict === 'rest')) {
+    add({ id: 'no-4x4', group: 'now', tone: 'info', rank: 60, title: v.verdict === 'rest' ? 'No hard cardio today' : 'No 4x4 today, an easy ride is fine',
+      body: v.verdict === 'rest' ? 'Recovery says rest: a walk is fine, no intervals.' : 'HRV is down. Hard intervals add load that competes with lifting recovery; 20 to 30 easy minutes (you can talk) is fine, or rest.',
+      sources: ['interference', 'hrv'], link: 'Cardio ← Recovery', route: 'cardio' });
+  } else if (v) {
+    const sug = suggest4x4({ today, verdict: v.verdict, liftedToday: x.sessions.some((q) => q.date === today), nextDay: x.nextDay, cardio: x.cardio.map((c) => ({ ...c, hard_watts: null, intervals: [] })) as never, fb: s.cardio.fourByFour });
+    if (sug.show) add({ id: '4x4-today', group: 'now', tone: 'info', rank: 50, title: 'Good day for the 4x4', body: sug.text, sources: ['interference'], link: 'Cardio ← Training', route: 'cardio' });
+  }
+  // 13. Scale jump that is likely water.
+  if (x.food) {
+    const wj = waterJump(x.weighIns, today, x.food.days.map((d) => ({ date: d.date, salt: d.t.salt, carbs: d.t.carbs })), t);
+    if (wj) add({ id: 'water', group: 'now', tone: 'info', rank: 70, title: `Scale ${sgn(wj.jump)} kg: likely water`,
+      body: `Yesterday was ${[wj.salty ? 'saltier' : '', wj.carby ? 'higher in carbs' : ''].filter(Boolean).join(' and ')} than usual. Salt and stored carbs hold water, so this jump is not fat. The trend uses all clean weigh-ins, so it will even out.`,
+      numbers: [wj.salty ? `Salt ${wj.salt} g vs ${wj.saltAvg} g usual` : '', wj.carby ? `Carbs ${wj.carbs} g vs ${wj.carbAvg} g usual` : ''].filter(Boolean),
+      sources: ['water'], link: 'Body ← Food', route: 'body' });
+  }
+  // 14. Creatine water.
+  if (x.food) {
+    const cs = creatineStart(x.food.creatine, today, t.creatineWaterDays);
+    if (cs && (tr ?? 0) > 0) add({ id: 'creatine-water', group: 'watch', tone: 'info', rank: 40, title: 'Creatine is adding water',
+      body: `You started creatine on ${fmtDay(cs, false)}. The first weeks add about 1 kg of water in the muscle, so part of the weight trend is water, not fat. Bear it in mind at the target check.`,
+      numbers: tr !== null ? [`Trend ${sgn(tr, 2)} kg/week`] : [], sources: ['creatine'], link: 'Body ← Food', route: 'body' });
+  }
+
+  // ------------------------------------------------ this week: food ← body
+  if (x.food && x.bw && target) {
+    // 1. Protein floor.
+    const need = proteinNeed(x.bw, lean, deficit, t);
+    if (target.protein_floor < need.grams - 4) {
+      add({ id: 'protein-floor', group: 'week', tone: 'warn', rank: 90, title: `Raise the protein floor to ${need.grams} g`,
+        body: need.fromLean
+          ? `On a deficit, ${t.protein.deficitPerKgLean} g per kg of lean mass protects muscle. Your floor is ${target.protein_floor} g.`
+          : `${t.protein.floorPerKg} g per kg is where extra protein stops adding muscle for most people. Your floor is ${target.protein_floor} g.`,
+        numbers: [`Weight ${x.bw} kg`, lean ? `lean mass ${lean} kg` : '', deficit ? 'on a deficit' : 'not on a deficit', `useful up to ${need.top} g`].filter(Boolean),
+        sources: need.fromLean ? ['helms', 'morton'] : ['morton'], link: 'Food ← Body', route: 'food', apply: { kind: 'proteinFloor', grams: need.grams } });
+    }
+    // 2. Protein per meal.
+    const pm = proteinPerMeal(x.food.entries, complete.map((d) => d.date), x.bw, t);
+    if (pm && complete.length >= 3 && pm.mealsHit < t.protein.meals - 0.5) {
+      const weakest = pm.meals[0];
+      add({ id: 'protein-meal', group: 'week', tone: 'info', rank: 60, title: `${pm.mealsHit} meals a day reach ${pm.dose} g protein`,
+        body: `Muscle building responds best to about ${t.protein.perMealPerKg} g/kg (${pm.dose} g) in each of ${t.protein.meals} meals. ${weakest ? `${label(s, weakest.meal)} is lowest at ${weakest.protein} g on average.` : ''}`,
+        numbers: pm.meals.map((m) => `${label(s, m.meal)} ${m.protein} g`), sources: ['perMeal'], link: 'Food ← Body', route: 'food' });
+    }
+  }
+  // 3. Fibre and fat.
+  if (x.food) {
+    const ff = fibreFat(complete.map((d) => ({ kcal: d.t.kcal, fat: d.t.fat, fibre: d.t.fibre })));
+    if (ff && ff.fibrePer1000 !== null && ff.fibrePer1000 < t.fibrePer1000Kcal) {
+      add({ id: 'fibre', group: 'week', tone: 'info', rank: 40, title: `Fibre ${ff.fibrePer1000} g per 1,000 kcal`,
+        body: `The guideline is ${t.fibrePer1000Kcal} g per 1,000 kcal. Beans, oats, berries, vegetables and wholegrain bread close the gap without many calories.`,
+        numbers: [`About ${ff.fibreG} g a day over ${ff.days} days`], sources: ['fibre'], link: 'Food', route: 'food' });
+    }
+    if (ff && ff.fatPct < t.fatMinPct) {
+      add({ id: 'fat', group: 'week', tone: 'warn', rank: 55, title: `Fat only ${ff.fatPct}% of calories`,
+        body: `Under ${t.fatMinPct}% of calories from fat for weeks is linked to lower testosterone and fewer fat-soluble vitamins. Keep at least ${t.fatMinPct}%.`,
+        numbers: [`${ff.days} complete days`], sources: ['fat'], link: 'Food', route: 'food' });
+    }
+  }
+  // 4. Steps.
+  const st = stepsShift(x.steps, today, x.bw, t);
+  if (st?.shifted && st.diff !== null) {
+    add({ id: 'steps-shift', group: 'week', tone: 'info', rank: 50, title: `Steps ${st.diff > 0 ? 'up' : 'down'} ${Math.abs(st.diff).toLocaleString('en-GB')} a day`,
+      body: `That moves your maintenance by about ${sgn(st.kcal ?? 0, 0)} kcal a day, so the weight trend may ${st.diff > 0 ? 'drop' : 'rise'} without any change in food. The target check sees it in the trend.`,
+      numbers: [`Last 14 days ${st.now.toLocaleString('en-GB')}`, `14 days before ${st.before?.toLocaleString('en-GB')}`], sources: ['steps'], link: 'Body ← Steps', route: 'cardio' });
+  }
+  if (st?.low) {
+    add({ id: 'steps-low', group: 'week', tone: 'info', rank: 35, title: `${st.now.toLocaleString('en-GB')} steps a day`,
+      body: `In adults under 60, the lowest all-cause risk is at about 8,000 to 10,000 steps a day. You are under ${t.steps.healthMin.toLocaleString('en-GB')}.`,
+      sources: ['steps'], link: 'Health', route: 'cardio' });
+  }
+  // 5. Sleep.
+  const sw = sleepWeek(x.recovery, today);
+  if (sw && sw.avg < t.sleepMinH) {
+    add({ id: 'sleep', group: 'week', tone: 'warn', rank: 75, title: `Sleeping ${sw.avg} h on average`,
+      body: `Adults need ${t.sleepMinH} h or more.${deficit ? ' On a deficit it matters more: in a controlled study, 5.5 h instead of 8.5 h cut the share of weight lost as fat by about half, and more of it came from muscle.' : ' Short sleep slows recovery and raises appetite.'}`,
+      numbers: [`Last ${sw.n} nights`], sources: deficit ? ['sleep', 'sleepDiet'] : ['sleep'], link: deficit ? 'Body ← Sleep' : 'Recovery ← Sleep', route: 'today' });
+  }
+  // 6. Alcohol after lifting.
+  const al = alcoholAfterLifting(x.ctx.partyDates, x.sessions.map((q) => q.date), addDays(today, -14), today);
+  if (al.length) {
+    add({ id: 'alcohol-lift', group: 'week', tone: 'warn', rank: 65, title: `Drinking on ${al.length === 1 ? 'a lifting day' : `${al.length} lifting days`}`,
+      body: 'Alcohol after training cut muscle building by 24 to 37% even with protein. Put party days on rest days that are not the day after a session, and have protein before drinking.',
+      numbers: al.map((d) => fmtDay(d, false)), sources: ['alcohol'], link: 'Training ← Alcohol', route: 'body' });
+  }
+
+  // ------------------------------------------------ this week: training
+  const pm = programMuscles(x.slots, x.exercises);
+  if (pm.size) {
+    const loads = muscleLoad(fullWeeks(today, 4, x.ctx.trips, s.game.streak.pauseDays), x.sessions, x.sets, x.exercises, pm);
+    // 7. Sets per muscle.
+    const low = loads.filter((l) => l.setsPerWeek < t.setsPerMuscle.min), high = loads.filter((l) => l.setsPerWeek > t.setsPerMuscle.max);
+    if (low.length) add({ id: 'sets-low', group: 'week', tone: 'info', rank: 45, title: `${low.length} muscle${low.length > 1 ? 's' : ''} under ${t.setsPerMuscle.min} sets a week`,
+      body: `Growth keeps rising with weekly sets up to about ${t.setsPerMuscle.min} to ${t.setsPerMuscle.max} hard sets per muscle, with smaller gains after. Add a set or two where it is cheap.`,
+      numbers: low.map((l) => `${muscleName(l.muscle)} ${l.setsPerWeek}`).concat('Last 4 full weeks, trip weeks left out'), sources: ['volume'], link: 'Training', route: 'program' });
+    if (high.length) add({ id: 'sets-high', group: 'week', tone: 'info', rank: 30, title: `${high.length} muscle${high.length > 1 ? 's' : ''} over ${t.setsPerMuscle.max} sets a week`,
+      body: 'Past about 20 hard sets a week the extra growth is small and recovery costs more. Fine if recovery holds; first place to cut if it does not.',
+      numbers: high.map((l) => `${muscleName(l.muscle)} ${l.setsPerWeek}`), sources: ['volume'], link: 'Training ← Recovery', route: 'program' });
+    // 15. Frequency.
+    const rare = loads.filter((l) => l.timesPerWeek < t.minTimesPerWeek);
+    if (rare.length) add({ id: 'frequency', group: 'week', tone: 'info', rank: 25, title: `${rare.length} muscle${rare.length > 1 ? 's' : ''} trained under ${t.minTimesPerWeek} times a week`,
+      body: `For the same weekly sets, training a muscle at least ${t.minTimesPerWeek} times a week grew it more than once a week. With your rotation, a set or two on another day helps.`,
+      numbers: rare.map((l) => `${muscleName(l.muscle)} ${l.timesPerWeek}×`), sources: ['frequency'], link: 'Training', route: 'program' });
+  }
+  // 16. Deload signal: a stalled lift plus a low 7-day HRV.
+  const hrv = hrvTrend(x.recovery, today, x.ctx, t);
+  const stalled = x.exercises.filter((e) => e.active).filter((e) => {
+    const ss = x.perExercise.get(e.id) ?? [];
+    if (!ss.some((q) => q.date >= addDays(today, -14))) return false;
+    return stallStatus(e, ss, s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw: x.bw,
+      stallAfter: s.training.stall.sessionsWithoutProgress, deloadPct: s.training.stall.deloadDropPct / 100 }).stalled;
+  }).map((e) => e.name);
+  if (hrv?.low && stalled.length) {
+    add({ id: 'deload', group: 'week', tone: 'bad', rank: 85, title: 'Time for a deload week',
+      body: `A stalled lift together with a falling HRV trend points to fatigue, not too little effort. Train one week at the same weights with half the sets, then go back to the plan.`,
+      numbers: [`7-day HRV ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`, `Stalled: ${stalled.join(', ')}`], sources: ['hrv'], link: 'Training ← Recovery', route: 'train' });
+  } else if (hrv?.low) {
+    add({ id: 'hrv-low', group: 'watch', tone: 'warn', rank: 50, title: 'HRV trend below normal',
+      body: 'Your 7-day HRV is lower than usual. Nothing has stalled yet; protect sleep and keep the plan.',
+      numbers: [`7-day ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`], sources: ['hrv'], link: 'Recovery', route: 'today' });
+  }
+  // The weekly scorecard's own actions.
+  x.weekActions.forEach((a, i) => add({ id: 'action-' + a.split(':')[0].slice(0, 40), group: 'week', tone: 'info', rank: 20 - i, title: a.split(':')[0], body: a.includes(':') ? a.slice(a.indexOf(':') + 1).trim() : 'From the weekly scorecard.', link: 'Scorecard', route: 'stats' }));
+
+  // ------------------------------------------------ watch: health and body
+  // 19. WHO cardio minutes (last 7 days).
+  const cm = cardioMinutes(x.cardio, addDays(today, -6), today, s.cardio.fourByFour, s.cardio.sprint);
+  add({ id: 'cardio-minutes', group: 'watch', tone: cm.equivalent >= t.cardioMinutesPerWeek ? 'good' : 'info', rank: 30,
+    title: `${cm.equivalent} of ${t.cardioMinutesPerWeek} cardio minutes this week`,
+    body: `WHO advises 150 to 300 minutes of moderate cardio a week, or half that vigorous (vigorous counts double here). Logged cardio only: walking without a logged workout is not counted.`,
+    numbers: [`Moderate ${cm.moderate} min`, `vigorous ${cm.vigorous} min`], sources: ['who'], link: 'Cardio', route: 'cardio' });
+  // 20. VO2max category.
+  const vo = x.vo2.length ? x.vo2[x.vo2.length - 1] : null;
+  if (vo && s.profile.birthYear) {
+    const age = Number(today.slice(0, 4)) - s.profile.birthYear;
+    const c = vo2Category(vo.value, age, s.profile.sex);
+    add({ id: 'vo2', group: 'watch', tone: c.metsFromMedian >= 0 ? 'good' : 'info', rank: 28, title: `VO2max ${vo.value}: ${c.band} for your age`,
+      body: `Median for your age is ${c.median}. Each 1 MET (3.5 ml/kg/min) of extra fitness goes with about 13% lower all-cause risk.${c.next ? ` Next band from ${c.next}.` : ''} The weekly 4x4 is the main lever.`,
+      numbers: [`${sgn(c.metsFromMedian)} MET vs median`, `measured ${fmtDay(vo.date, false)}`], sources: ['vo2', 'fitness'], link: 'Cardio ← Health', route: 'cardio' });
+  } else if (vo) {
+    add({ id: 'vo2-age', group: 'watch', tone: 'info', rank: 5, title: 'Add your birth year for VO2max norms', body: 'Settings › Your numbers › About you.', sources: ['vo2'], link: 'Cardio', route: 'settings' });
+  }
+  // 9 and 12. Body markers and recomp status.
+  const h = s.body.checkin.heightCm;
+  const lastWaist = [...x.checkins].reverse().find((c) => c.waist !== null) ?? null;
+  if (h && lastWaist) {
+    const r = waistToHeight(lastWaist.waist!, h);
+    add({ id: 'whtr', group: 'watch', tone: r < t.whtrMax ? 'good' : 'warn', rank: 20, title: `Waist ÷ height ${r.toFixed(2)}`,
+      body: r < t.whtrMax ? `Under ${t.whtrMax}: the healthy range for heart and metabolic risk.` : `Over ${t.whtrMax} is linked to higher heart and metabolic risk at any weight. The waist rule watches it.`,
+      numbers: [`Waist ${lastWaist.waist} cm, ${fmtDay(lastWaist.date, false)}`], sources: ['whtr'], link: 'Body', route: 'body' });
+  }
+  if (h && lean) add({ id: 'ffmi', group: 'watch', tone: 'info', rank: 15, title: `FFMI ${ffmi(lean, h)}`,
+    body: 'Lean mass for your height. In the study, drug-free lifters averaged about 22 and topped out near 25. Navy body fat is rough, so watch the trend, not one value.',
+    numbers: [`Lean mass ${lean} kg`], sources: ['ffmi'], link: 'Body ← Training', route: 'body' });
+  const tapes = x.checkins.filter((c) => c.waist !== null || c.bf !== null);
+  if (tapes.length >= 2) {
+    const rs = recompStatus(tapes[tapes.length - 2], tapes[tapes.length - 1], tr);
+    const tone: Tone = rs.status === 'recomp' || rs.status === 'lean_gain' || rs.status === 'cutting' ? 'good' : rs.status === 'unclear' ? 'info' : 'warn';
+    add({ id: 'recomp', group: 'watch', tone, rank: tone === 'warn' ? 70 : 45, title: 'Recomp status', body: rs.text,
+      numbers: [rs.dW !== null ? `Weight ${sgn(rs.dW)} kg` : '', rs.dWaist !== null ? `waist ${sgn(rs.dWaist)} cm` : '', rs.dLean !== null ? `lean ${sgn(rs.dLean)} kg` : '', tr !== null ? `trend ${sgn(tr, 2)} kg/wk` : ''].filter(Boolean),
+      sources: ['own'], link: 'Body ← Food ← Training', route: 'body' });
+  }
+
+  // ------------------------------------------------ your patterns (from your own data)
+  const from = addDays(today, -180);
+  const sc = scores(x.recovery, x.ctx, s.recovery, from, today);
+  const dates = new Map(x.sessions.map((q) => [q.id, q.date]));
+  const fv = formVsScore(x.perExercise, x.exercises, dates, sc, s.training.maxRepsForProjection, x.bw, t.patternScore.high, t.patternScore.low);
+  add({ id: 'form-score', group: 'patterns', tone: 'info', rank: 50, title: fv.diffPct === null ? 'Recovery vs strength: not enough data yet' : `${sgn(fv.diffPct)}% strength on good mornings`,
+    body: fv.diffPct === null
+      ? `Needs at least 4 sessions on mornings scoring ${t.patternScore.high}+ and 4 under ${t.patternScore.low} (now ${fv.n[0]} and ${fv.n[1]}).`
+      : `Your sessions on mornings scoring ${t.patternScore.high}+ were ${sgn(fv.diffPct)}% vs mornings under ${t.patternScore.low}, comparing each lift with its own level that month. ${Math.abs(fv.diffPct) < 2 ? 'So the score barely changes how you lift: train as planned on middling days.' : 'So the score is a real signal for you.'}`,
+    numbers: [`${fv.n[0]} good vs ${fv.n[1]} low mornings`], sources: ['own'], link: 'Training ← Recovery', route: 'stats' });
+  const pats = recoveryPatterns(x.recovery, sc, x.steps, x.ctx);
+  const known = pats.filter((p) => p.points !== null);
+  add({ id: 'patterns', group: 'patterns', tone: 'info', rank: 40, title: known.length ? `${known[0].label}: ${sgn(known[0].points!, 0)} score points` : 'What moves your recovery: not enough data yet',
+    body: known.length ? 'What moved your morning score most, from your last 6 months. Each line is that change on its own (alcohol mornings left out of sleep and steps).' : 'Needs 14+ mornings with sleep or steps, and 3+ alcohol mornings.',
+    numbers: pats.map((p) => `${p.label}: ${p.points === null ? 'not enough data' : `${sgn(p.points, 0)} points`} (${p.n} mornings${p.r !== null ? `, r ${p.r}` : ''})`),
+    sources: ['own'], link: 'Recovery ← Sleep, Alcohol, Steps', route: 'today' });
+
+  const order: Record<TipGroup, number> = { now: 0, week: 1, watch: 2, patterns: 3 };
+  return out.sort((a, b) => order[a.group] - order[b.group] || b.rank - a.rank);
+}
+
+function latestTarget(targets: Target[], date: string): Target | null {
+  let best: Target | null = null;
+  for (const t of targets) if (t.start_date <= date && (!best || t.start_date > best.start_date)) best = t;
+  return best;
+}
+const label = (s: Settings, meal: string) => s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
+
+/** Tips not hidden by "Not now" (snoozed: id -> hidden until, yyyy-mm-dd). */
+export function visible(tips: Tip[], snoozed: Record<string, string>, today: string): Tip[] {
+  return tips.filter((t) => !(snoozed[t.id] && snoozed[t.id] > today));
+}
+export { SOURCES };

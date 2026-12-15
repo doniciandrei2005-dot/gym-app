@@ -6,8 +6,8 @@ import { saveSettings } from '../lib/settings';
 import { go } from '../lib/route';
 import { Sheet, Switch } from './ui';
 
-type Kind = 'number' | 'int' | 'date' | 'bool';
-interface Field { path: string; label: string; kind: Kind; unit?: string; hint?: string; nullable?: boolean; placeholder?: string }
+type Kind = 'number' | 'int' | 'date' | 'bool' | 'choice';
+interface Field { path: string; label: string; kind: Kind; unit?: string; hint?: string; nullable?: boolean; placeholder?: string; options?: [string, string][] }
 interface Group { key: string; title: string; summary: (s: Settings) => string; fields: Field[]; note?: string; link?: { label: string; to: 'program' } }
 
 const get = (s: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), s);
@@ -75,6 +75,35 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    key: 'profile', title: 'About you',
+    summary: (s) => `${s.profile.sex === 'female' ? 'Female' : 'Male'} · born ${num(s.profile.birthYear)}`,
+    fields: [
+      { path: 'profile.birthYear', label: 'Birth year', kind: 'int', nullable: true, hint: 'For VO2max norms by age.' },
+      { path: 'profile.sex', label: 'Norms for', kind: 'choice', options: [['male', 'Men'], ['female', 'Women']] },
+    ],
+  },
+  {
+    key: 'tips', title: 'Tips',
+    summary: (s) => `Protein ${s.tips.protein.floorPerKg} g/kg · ${s.tips.setsPerMuscle.min}-${s.tips.setsPerMuscle.max} sets per muscle`,
+    fields: [
+      { path: 'tips.protein.floorPerKg', label: 'Protein floor', kind: 'number', unit: 'g per kg' },
+      { path: 'tips.protein.deficitPerKgLean', label: 'Protein on a deficit', kind: 'number', unit: 'g per kg lean mass' },
+      { path: 'tips.protein.perMealPerKg', label: 'Protein per meal', kind: 'number', unit: 'g per kg' },
+      { path: 'tips.protein.meals', label: 'Meals with that much protein', kind: 'int' },
+      { path: 'tips.fibrePer1000Kcal', label: 'Fibre', kind: 'number', unit: 'g per 1000 kcal' },
+      { path: 'tips.fatMinPct', label: 'Fat at least', kind: 'int', unit: '% of kcal' },
+      { path: 'tips.sleepMinH', label: 'Sleep average at least', kind: 'number', unit: 'h' },
+      { path: 'tips.steps.healthMin', label: 'Steps a day at least', kind: 'int' },
+      { path: 'tips.setsPerMuscle.min', label: 'Hard sets per muscle per week from', kind: 'int' },
+      { path: 'tips.setsPerMuscle.max', label: 'Hard sets per muscle per week to', kind: 'int' },
+      { path: 'tips.minTimesPerWeek', label: 'Train each muscle at least', kind: 'int', unit: 'times a week' },
+      { path: 'tips.cardioMinutesPerWeek', label: 'Cardio per week', kind: 'int', unit: 'min' },
+      { path: 'tips.breakDays', label: 'Fewer sets after a break of', kind: 'int', unit: 'days' },
+      { path: 'tips.snoozeDays', label: '"Not now" hides a tip for', kind: 'int', unit: 'days' },
+    ],
+    note: 'Each tip names its study. These are the starting values from those studies; change them if your coach says otherwise.',
+  },
+  {
     key: 'scorecard', title: 'Weekly scorecard',
     summary: (s) => `Planned sessions: ${s.scorecard.plannedSessionsPerWeek ?? 'your 4-week average'}`,
     fields: [
@@ -107,6 +136,7 @@ function GroupSheet({ g, s, onClose, onSaved }: { g: Group; s: Settings; onClose
 
   function parse(f: Field, raw: unknown): { ok: boolean; v: unknown } {
     if (f.kind === 'bool') return { ok: true, v: !!raw };
+    if (f.kind === 'choice') return { ok: true, v: raw };
     const t = String(raw ?? '').trim().replace(',', '.');
     if (t === '') return f.nullable ? { ok: true, v: null } : { ok: false, v: null };
     if (f.kind === 'date') return { ok: /^\d{4}-\d{2}-\d{2}$/.test(t), v: t };
@@ -143,7 +173,14 @@ function GroupSheet({ g, s, onClose, onSaved }: { g: Group; s: Settings; onClose
   return (
     <Sheet title={g.title} onClose={onClose} closeLabel="Cancel">
       <div class="form">
-        {g.fields.map((f) => f.kind === 'bool' ? (
+        {g.fields.map((f) => f.kind === 'choice' ? (
+          <label>
+            {f.label}
+            <div class="segmented" role="group" aria-label={f.label}>
+              {f.options!.map(([v, l]) => <button type="button" class={vals[f.path] === v ? 'seg on' : 'seg'} aria-pressed={vals[f.path] === v} onClick={() => setVals({ ...vals, [f.path]: v })}>{l}</button>)}
+            </div>
+          </label>
+        ) : f.kind === 'bool' ? (
           <Switch label={f.label} hint={f.hint ?? ''} checked={!!vals[f.path]} onChange={(v) => setVals({ ...vals, [f.path]: v })} />
         ) : (
           <label>

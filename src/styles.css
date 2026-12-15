@@ -639,3 +639,23 @@ img.blur { filter: blur(18px); }
 .cal-legend .cal-d { width: 0.7rem; height: 0.7rem; }
 .reveal-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.3rem 0 0.6rem; }
 .reveal-photos .thumb { width: 100%; }
+
+/* Tips tab */
+.tips-group { margin: 0 0 0.5rem; }
+.tips-head { font-size: 1.0625rem; font-weight: 700; margin: 1rem 0.25rem 0.5rem; }
+.tips-head small { font-weight: 400; font-size: 0.8125rem; margin-left: 0.35rem; }
+.tip { border-left: 4px solid var(--line); }
+.tip.tone-good { border-left-color: var(--green); }
+.tip.tone-warn { border-left-color: var(--yellow); }
+.tip.tone-bad { border-left-color: var(--red); }
+.tip.tone-info { border-left-color: var(--accent); }
+.tip-top { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; background: none; border: 0; color: inherit; text-align: left; }
+.tip-link { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.tip-title { font-size: 1rem; font-weight: 650; }
+.tip-body { margin: 0.4rem 0 0; font-size: 0.9375rem; line-height: 1.4; }
+.tip-nums { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.55rem; }
+.tip-nums .badge { white-space: normal; }
+.tip-src { margin: 0.55rem 0 0; padding-left: 1.1rem; font-size: 0.8125rem; color: var(--muted); }
+.tip-src a { color: var(--accent); }
+.tip-foot { display: flex; align-items: center; gap: 1rem; margin-top: 0.6rem; flex-wrap: wrap; }
+.tip-foot .primary.pill { margin-left: auto; min-height: 2.4rem; }

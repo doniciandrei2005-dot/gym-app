@@ -21,6 +21,7 @@ import { useGame } from '../data/game';
 import { GameCard, CheckinReveal } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
+import { rhrRising } from '../rules/links';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -59,6 +60,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [f, , updateFood] = useFood();
   const [log] = useBodyLog();
   const game = useGame(s, t, d, f, log);
+  const rhrUp = useMemo(() => rhrRising(d.recovery, today, v.normal.restingHr, s.tips), [d, v, s]);
 
   return (
     <>
@@ -121,7 +123,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         </section>
       )}
 
-      <CheckIn d={d} row={row} update={update} />
+      <CheckIn d={d} row={row} update={update} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
       <CheckinDue s={s} log={log} />
       <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
       <FoodCard s={s} f={f} update={updateFood} />
@@ -154,7 +156,7 @@ function Tile({ label, value, unit, hint, good }: { label: string; value: string
 const ILL = [['none', 'Fine'], ['cold_above_neck', 'Cold'], ['fever_aches_chest', 'Fever']] as const;
 
 /** One-tap morning check-in: every tap saves straight away. */
-function CheckIn({ d, row, update }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void }) {
+function CheckIn({ d, row, update, ask, normal }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null }) {
   async function set(changes: Partial<RecoveryRow>) {
     const date = localDate();
     const id = row?.id ?? (await dayId(d.userId, date));
@@ -168,6 +170,9 @@ function CheckIn({ d, row, update }: { d: BodyData; row: RecoveryRow | null; upd
   return (
     <section class="card">
       <h2 class="card-title">This morning</h2>
+      {ask && (!row?.illness || row.illness === 'none') && (
+        <p class="note">Resting HR has been high for {ask.length} mornings ({ask.join(', ')} bpm, normal {normal !== null ? Math.round(normal) : '–'}). Feeling ill? Mark it below.</p>
+      )}
       <div class="toggles">
         <button class={row?.alcohol ? 'toggle on' : 'toggle'} aria-pressed={!!row?.alcohol} onClick={() => set({ alcohol: !row?.alcohol })}>Drank last night</button>
         <button class={row?.away ? 'toggle on' : 'toggle'} aria-pressed={!!row?.away} onClick={() => set({ away: !row?.away })}>Slept away</button>

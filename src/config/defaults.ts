@@ -103,6 +103,41 @@ export interface Settings {
     restSleepBelowH: number | null;
   };
   lifestyle: { partyDaysPerMonth: number };
+  /** About you, for age- and sex-based norms (VO2max). Filled per user. */
+  profile: { birthYear: number | null; sex: 'male' | 'female' };
+  /** Tips tab: thresholds of the science-based links (src/rules/links.ts). Sources are named there. */
+  tips: {
+    /** g/kg body weight (Morton 2018); on a deficit, g/kg of lean mass (Helms 2014); per meal g/kg in `meals` meals (Schoenfeld & Aragon 2018). */
+    protein: { floorPerKg: number; topPerKg: number; deficitPerKgLean: number; perMealPerKg: number; meals: number };
+    /** Fibre g per 1000 kcal (Dietary Guidelines) and fat as % of kcal (DRI range starts at 20). */
+    fibrePer1000Kcal: number;
+    fatMinPct: number;
+    /** Health range floor (Paluch 2022), a change that counts, and walking cost (kcal per kg per 1000 steps). */
+    steps: { healthMin: number; shiftSteps: number; kcalPerKgPer1000: number };
+    /** 7-night average under this is flagged (AASM/SRS consensus: 7 h or more). */
+    sleepMinH: number;
+    /** Hard sets per muscle per week, and sessions per week per muscle (Pelland 2024, Schoenfeld 2016). */
+    setsPerMuscle: { min: number; max: number };
+    minTimesPerWeek: number;
+    /** Waist ÷ height kept under this (Ashwell 2012). */
+    whtrMax: number;
+    /** Weekly cardio, moderate-equivalent minutes (vigorous counts double, WHO 2020). */
+    cardioMinutesPerWeek: number;
+    /** Days without lifting after which the first session back has fewer sets. */
+    breakDays: number;
+    /** 7-day HRV this many SDs under normal + a stalled lift = deload (Plews 2013). */
+    deloadHrvSd: number;
+    /** Resting HR this many bpm over normal on this many mornings in a row, with a score under recovery.restScoreBelow + 10: ask about illness. */
+    rhrRise: { bpm: number; mornings: number };
+    /** Scale jump (kg over the 7-day clean average) explained as water when yesterday's salt or carbs were this many times your average. */
+    water: { jumpKg: number; saltRatio: number; carbRatio: number };
+    /** Creatine adds water in the first this many days. */
+    creatineWaterDays: number;
+    /** Score at or over `high` vs under `low`, for "your patterns". */
+    patternScore: { high: number; low: number };
+    /** "Not now" hides a tip for this many days. */
+    snoozeDays: number;
+  };
   /** Gamification (src/rules/game.ts). XP comes only from following the plan, never from doing more. */
   game: {
     /** XP per item. A reduced session and a rest day the app asked for earn the full session XP. */
@@ -260,6 +295,25 @@ export const DEFAULTS: Settings = {
     restSleepBelowH: 5,
   },
   lifestyle: { partyDaysPerMonth: 3 },
+  profile: { birthYear: null, sex: 'male' },
+  tips: {
+    protein: { floorPerKg: 1.6, topPerKg: 2.2, deficitPerKgLean: 2.3, perMealPerKg: 0.4, meals: 4 },
+    fibrePer1000Kcal: 14,
+    fatMinPct: 20,
+    steps: { healthMin: 8000, shiftSteps: 2000, kcalPerKgPer1000: 0.4 },
+    sleepMinH: 7,
+    setsPerMuscle: { min: 10, max: 20 },
+    minTimesPerWeek: 2,
+    whtrMax: 0.5,
+    cardioMinutesPerWeek: 150,
+    breakDays: 7,
+    deloadHrvSd: 0.5,
+    rhrRise: { bpm: 5, mornings: 3 },
+    water: { jumpKg: 0.5, saltRatio: 1.5, carbRatio: 1.4 },
+    creatineWaterDays: 28,
+    patternScore: { high: 60, low: 45 },
+    snoozeDays: 7,
+  },
   game: {
     xp: {
       session: 80, restAsTold: 80, foodOnTarget: 45, protein: 30, sleep: 30, weighIn: 10,
