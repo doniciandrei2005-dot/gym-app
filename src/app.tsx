@@ -11,6 +11,7 @@ import { Settings } from './screens/Settings';
 import { Program } from './screens/Program';
 import { Cardio } from './screens/Cardio';
 import { Game } from './screens/Game';
+import { Tips } from './screens/Tips';
 import { NetBar, usePullToRefresh } from './screens/shell';
 
 const TABS: { id: Route; label: string; icon: string }[] = [
@@ -20,6 +21,7 @@ const TABS: { id: Route; label: string; icon: string }[] = [
   { id: 'food', label: 'Food', icon: 'M7 2v8a2 2 0 01-2 2v10H3V12a2 2 0 01-2-2V2h1.5v6h1V2h1v6h1V2zM16 2c2.5 0 4 2.5 4 6 0 2.2-1 3.6-2.5 4V22h-2.5V2z' },
   { id: 'body', label: 'Body', icon: 'M12 3a3 3 0 110 6 3 3 0 010-6zM7 10h10l-1.5 6H14l-.5 5h-3l-.5-5H8.5z' },
   { id: 'stats', label: 'Stats', icon: 'M4 20V10h3v10zM10.5 20V4h3v16zM17 20v-7h3v7z' },
+  { id: 'tips', label: 'Tips', icon: 'M9 21h6v-1.5H9zM12 2a7 7 0 00-4 12.7V18h8v-3.3A7 7 0 0012 2z' },
 ];
 
 export function App() {
@@ -74,6 +76,7 @@ export function App() {
         {route === 'program' && <Program />}
         {route === 'cardio' && <Cardio />}
         {route === 'game' && <Game />}
+        {route === 'tips' && <Tips />}
       </main>
       <nav class="tabs">
         {TABS.map((t) => (

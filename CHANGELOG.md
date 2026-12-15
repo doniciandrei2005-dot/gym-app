@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.0 (2026-12-15)
+- New Tips tab (7th tab): ranked cards in Now, This week, Watch and Your patterns. Each card names the parts it links, shows your numbers, the study behind it (Source), a button to the screen, and "Not now" (hides it for 7 days, Settings › Your numbers › Tips). The weekly scorecard's rule actions show here too. Coded rules only; nothing changes until you tap.
+- Links (src/rules/links.ts, thresholds in settings `tips`): protein floor from weight, or lean mass on a deficit (Morton 2018, Helms 2014) with a one-tap "Set" that saves a new target; protein per meal (0.4 g/kg x 4, Schoenfeld & Aragon 2018); fibre 14 g/1000 kcal and fat 20%+; steps change moves maintenance (0.4 kcal/kg/1000 steps) and the 8-10k range (Paluch 2022); sleep under 7 h (Watson 2015; Nedeltcheva 2010 on a deficit); party days on or after lifting days (Parr 2014); hard sets per muscle 10-20 a week and 2+ times a week over the last 4 full weeks, trip weeks left out (Pelland 2024, Schoenfeld 2016); deload when a lift stalls and the 7-day HRV is 0.5 SD under normal (Plews 2013); WHO cardio minutes; VO2max band for age and sex (FRIEND, Kaminsky 2015; Kodama 2009); waist ÷ height (Ashwell 2012), FFMI (Kouri 1995) and recomp status; scale jumps after salty or high-carb days and the first weeks of creatine explained as water.
+- Your patterns: strength on good vs low recovery mornings, and how alcohol, sleep and steps move your own morning score.
+- Rules: the first session after 7+ days off has fewer sets at the same weights ("Break: reduced sets", switch on Train). Today asks "feeling ill?" when resting HR has been 5+ bpm over normal for 3 mornings with a low score. A Reduce verdict says an easy ride is fine instead of the 4x4.
+- Body: Health markers card (waist ÷ height, FFMI, strength ÷ body weight for the big lifts). Settings › Your numbers: About you (birth year, norms for men/women) and Tips.
+
 ## 0.33.0 (2026-12-15)
 - Rest timer: a "Rest 2:00" button sits above the tabs during a session whenever the timer isn't running, so you can start it yourself (e.g. after a warm-up). Settings › Your numbers › Training has "Start the rest timer by itself after each set": switch it off to only start it with the button.
 - Session: each exercise shows what you did last time ("Last time Thu 10 Dec: 102.5×11  102.5×9").
