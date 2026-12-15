@@ -13,6 +13,7 @@ import type { Exercise } from '../rules/types';
 import { Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
 import { MuscleFigure } from './stats/figure';
+import { muscleLevel } from '../rules/game';
 import { NutritionStats } from './stats/nutrition';
 import { WeekScorecard } from './stats/scorecard';
 
@@ -130,7 +131,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
         <p class="hint"><span class="key lvl-up" /> stronger <span class="key lvl-flat" /> about the same <span class="key lvl-down" /> weaker, {rangeLabel}. The deeper the colour, the bigger the change.</p>
         <div class="muscle-list">
           {Object.entries(muscleChange).filter(([, v]) => v !== null).sort((a, b) => b[1]! - a[1]!).map(([m, v]) => (
-            <div class="muscle-row"><span>{s.muscles[m] ?? m}</span><strong class={v! > 0.005 ? 'up-text' : v! < -0.005 ? 'down-text' : 'muted'}>{pctText(v!)}</strong></div>
+            <div class="muscle-row"><span>{s.muscles[m] ?? m}{from && <small class="lvl-chip">Lv {muscleLevel(v, s.game.muscleLevelPct)!.level}</small>}</span><strong class={v! > 0.005 ? 'up-text' : v! < -0.005 ? 'down-text' : 'muted'}>{pctText(v!)}</strong></div>
           ))}
         </div>
       </section>

@@ -103,6 +103,30 @@ export interface Settings {
     restSleepBelowH: number | null;
   };
   lifestyle: { partyDaysPerMonth: number };
+  /** Gamification (src/rules/game.ts). XP comes only from following the plan, never from doing more. */
+  game: {
+    /** XP per item. A reduced session and a rest day the app asked for earn the full session XP. */
+    xp: {
+      session: number; restAsTold: number; foodOnTarget: number; protein: number; sleep: number; weighIn: number;
+      creatine: number; fourByFour: number; sprint: number; checkin: number; quest: number; allQuests: number;
+    };
+    /** Most XP one day can give (check-ins and quests come on top). */
+    dailyCap: number;
+    /** Level n needs first + step * (n - 1) XP to reach level n + 1. */
+    level: { first: number; step: number };
+    /** A week is on plan with the planned sessions and food on target on this many days; this many sick or away days pause it. */
+    streak: { foodDays: number; pauseDays: number };
+    /** Weekly quests (the check-in comes on top when one is due). */
+    quests: { max: number };
+    /** Exercise XP: sets done as planned, more reps (per rep, capped) or more weight than last time, a new best. */
+    exercise: { session: number; perRep: number; repCap: number; weightUp: number; newBest: number; levelFirst: number; levelStep: number };
+    /** One muscle level for every this many % of strength gained since the start date. */
+    muscleLevelPct: number;
+    /** Weeks older than this many days are kept as totals in gameBank (food and body data only reach back so far). */
+    bankAfterDays: number;
+  };
+  /** Closed weeks and earned badges, saved by the app (not edited by hand). */
+  gameBank: { weeks: Record<string, { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number> }>; badges: Record<string, string> };
   nutrition: {
     /** Meals in day order: key -> label, and the hour (0-24) each starts at, for the default meal. */
     meals: { key: string; label: string; fromHour: number }[];
@@ -232,6 +256,20 @@ export const DEFAULTS: Settings = {
     restSleepBelowH: 5,
   },
   lifestyle: { partyDaysPerMonth: 3 },
+  game: {
+    xp: {
+      session: 80, restAsTold: 80, foodOnTarget: 45, protein: 30, sleep: 30, weighIn: 10,
+      creatine: 5, fourByFour: 40, sprint: 10, checkin: 150, quest: 50, allQuests: 100,
+    },
+    dailyCap: 250,
+    level: { first: 500, step: 100 },
+    streak: { foodDays: 5, pauseDays: 3 },
+    quests: { max: 4 },
+    exercise: { session: 10, perRep: 2, repCap: 10, weightUp: 10, newBest: 20, levelFirst: 40, levelStep: 10 },
+    muscleLevelPct: 5,
+    bankAfterDays: 35,
+  },
+  gameBank: { weeks: {}, badges: {} },
   nutrition: {
     meals: [
       { key: 'breakfast', label: 'Breakfast', fromHour: 0 },

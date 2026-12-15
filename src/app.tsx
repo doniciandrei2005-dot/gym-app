@@ -10,6 +10,7 @@ import { Stats } from './screens/Stats';
 import { Settings } from './screens/Settings';
 import { Program } from './screens/Program';
 import { Cardio } from './screens/Cardio';
+import { Game } from './screens/Game';
 import { NetBar, usePullToRefresh } from './screens/shell';
 
 const TABS: { id: Route; label: string; icon: string }[] = [
@@ -43,14 +44,14 @@ export function App() {
   return (
     <div class="shell">
       <header class="top">
-        {(route === 'settings' || route === 'program') && (
+        {(route === 'settings' || route === 'program' || route === 'game') && (
           <button class="icon-btn back-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go(route === 'program' ? 'train' : 'today'))}>
             <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
           </button>
         )}
         <span class="title">
           {route === 'today' && <span class="subtitle">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
-          {route === 'settings' ? 'Settings' : route === 'program' ? 'Program' : TABS.find((t) => t.id === route)?.label}
+          {route === 'settings' ? 'Settings' : route === 'program' ? 'Program' : route === 'game' ? 'Level' : TABS.find((t) => t.id === route)?.label}
         </span>
         {route !== 'settings' && (
           <button class="icon-btn" aria-label="Settings" onClick={() => go('settings')}>
@@ -72,6 +73,7 @@ export function App() {
         {route === 'settings' && <Settings email={session.user.email ?? ''} />}
         {route === 'program' && <Program />}
         {route === 'cardio' && <Cardio />}
+        {route === 'game' && <Game />}
       </main>
       <nav class="tabs">
         {TABS.map((t) => (

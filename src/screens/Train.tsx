@@ -24,6 +24,11 @@ import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
 import { useBodyLog, type Cardio as CardioRow } from '../data/bodylog';
 import { sprintDue, sprintReps } from '../rules/cardio';
+import { gameFrom } from '../data/game';
+import { cachedFood } from '../data/food';
+import { cachedBodyLog } from '../data/bodylog';
+import { levelFrom, type Level, type XpItem } from '../rules/game';
+import { XpBar } from './Game';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -659,6 +664,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
     return { ex, i, prev, trend };
   });
   const ups = rows.filter((r) => r.trend === '↑').length;
+  const xp = useSessionXp(s, d);
   return (
     <>
       <section class="card summary-hero">
@@ -666,6 +672,13 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
         <h2 class="hero-title" style="margin-top:0.5rem">{s.stopped ? 'Session saved as stopped' : 'Session saved'}</h2>
         <p class="muted">{ups ? `Stronger on ${ups} of ${rows.length} exercises` : 'Compared with your last'} {DAY_LABEL[s.dayType] ?? s.dayType} session.</p>
       </section>
+      {xp && (
+        <section class="card">
+          <div class="card-head"><h2 class="card-title">+{xp.gained.toLocaleString('en-GB')} XP</h2><span class="muted small">{xp.sessionLabel}</span></div>
+          <XpBar from={xp.from} to={xp.to} />
+          <p class="game-sub"><span>Level {xp.to.level}</span><span>{(xp.to.need - xp.to.into).toLocaleString('en-GB')} XP to level {xp.to.level + 1}</span></p>
+        </section>
+      )}
       {rows.map(({ ex, i, prev, trend }) => (
         <section class="card">
           <div class="row-between">
@@ -674,11 +687,50 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
           </div>
           <p class="sets-line">{i.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>
           {prev && <p class="tiny sets-line">Last time: {prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>}
+          {xp?.ex.get(ex.id) && <ExerciseXp x={xp.ex.get(ex.id)!} name={ex.name} />}
         </section>
       ))}
       <SprintFinisher a={s} />
       <button class="primary big" onClick={onClose}>Done</button>
     </>
+  );
+}
+
+/** XP this session earned: the overall level bar and one bar per exercise (filling up from where it was). */
+function useSessionXp(a: ActiveSession, d: TrainingData) {
+  const st = useSettings();
+  const [b] = useBody();
+  return useMemo(() => {
+    if (!st) return null;
+    const f = cachedFood(), log = cachedBodyLog();
+    const base = { ...d, sessions: d.sessions.filter((x) => x.id !== a.id), sets: d.sets.filter((x) => x.session_id !== a.id) };
+    const sess = { id: a.id, date: a.date, day_type: a.dayType, exclude_reason: a.stopped ? 'Stop rule' : a.excludedReason };
+    const sets = a.items.flatMap((i) => i.logged.map((x) => ({ session_id: a.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: a.bodyweight })));
+    const before = gameFrom(st, base, b, f, log);
+    const after = gameFrom(st, base, b, f, log, { sessions: [sess], sets });
+    const e = st.game.exercise;
+    const ex = new Map<string, { from: Level; to: Level; xp: number; parts: XpItem[] }>();
+    for (const [id, list] of after.exercise) {
+      const row = list.find((r) => r.sessionId === a.id);
+      if (row) ex.set(id, { from: levelFrom(row.total - row.xp, e.levelFirst, e.levelStep), to: levelFrom(row.total, e.levelFirst, e.levelStep), xp: row.xp, parts: row.parts });
+    }
+    const item = after.days.find((x) => x.date === a.date)?.items.find((i) => i.key === 'session');
+    return { from: before.level, to: after.level, gained: after.total - before.total, ex, sessionLabel: item ? (item.xp ? item.label : item.label + ': no XP') : '' };
+  }, [st, b]);
+}
+
+function ExerciseXp({ x, name }: { x: { from: Level; to: Level; xp: number; parts: XpItem[] }; name: string }) {
+  const best = x.parts.some((p) => p.key === 'best');
+  return (
+    <div class="ex-xp">
+      <XpBar from={x.from} to={x.to} small label={`${name} level ${x.to.level}`} />
+      <p class="tiny">
+        <strong class={x.xp ? 'xp-gain' : 'muted'}>+{x.xp} XP</strong>
+        {x.parts.filter((p) => p.key !== 'done' || p.label !== 'Sets done').map((p) => <span class={p.key === 'best' ? 'chip best' : 'chip'}>{p.label}</span>)}
+        {x.to.level > x.from.level && <span class="chip best">Level {x.to.level}!</span>}
+        {!best && !x.xp && <span class="muted"> no XP today</span>}
+      </p>
+    </div>
   );
 }
 
