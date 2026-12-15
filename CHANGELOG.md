@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.32.1 (2026-12-15)
+Bug fixes from a review of the whole app.
+- Unsent changes no longer disappear on a reload: weigh-ins, morning check-in taps, sets, sessions, food, check-ins and cardio logged on the phone stay visible until the database has them (deleted rows stay gone, edits win over the older copy). Before, coming back online could reload the screen before the outbox was sent and show the old numbers.
+- A change the database refuses (e.g. a duplicate name) no longer sits in "Sending 1 change…" forever and is retried every 30 s: after 5 refusals it is set aside and a bar says what was refused and why.
+- Check-ins: a tape check-in on a date that already has one (e.g. photos taken first) fills that one in. Before, it made a second check-in the database refuses, so the tape readings were never saved. Photos on a date marked skipped un-skip it.
+- New exercise: a name you already use is caught in the form (the database refuses a second one, and the session's slot then failed too).
+- Session: Swap is only offered before the first set (swapping after it hid the sets already logged). A swapped exercise keeps today's "2 short" targets and set count, and doesn't take the old exercise's start weight.
+- Finishing a session after the app reloaded during it no longer counts its sets twice on the phone (weekly sets, XP and the next plan).
+- Recovery bar: the "your normal" tick, colours and the Stats chart line now sit at your normal score (58 since 0.26), not at 50. Yellow = under your normal, red = 15 or more under it.
+- Stats › Recovery: "mornings after alcohol" now counts the morning after a party day (it counted the party day itself).
+
 ## 0.32.0 (2026-12-15)
 - Food: adding or editing a food shows every macro bar (calories, protein, net carbs, fat) with what this amount adds as a lighter piece and where the day ends up against each target. Editing an entry shows the day without its old amount.
 - What fits now uses all macros: ranked by the share of each food's calories that go to what is still short (protein to its target, counting double under the floor; net carbs and fat to their targets). Foods that would push fat over its ceiling are left out. Each suggestion shows its protein, carbs and fat.

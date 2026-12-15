@@ -1,6 +1,6 @@
 // App-wide bits around every screen: the offline / waiting-to-send bar and pull to refresh.
 import { useEffect, useState } from 'preact/hooks';
-import { usePending, flush } from '../data/outbox';
+import { usePending, useFailed, flush } from '../data/outbox';
 
 function useOnline(): boolean {
   const [on, setOn] = useState(navigator.onLine);
@@ -16,6 +16,19 @@ function useOnline(): boolean {
 export function NetBar() {
   const online = useOnline();
   const pending = usePending();
+  const [failed, clearFailed] = useFailed();
+  const [open, setOpen] = useState(false);
+  if (online && !pending && failed.length) {
+    const n = `${failed.length} change${failed.length === 1 ? '' : 's'}`;
+    return (
+      <div class="netbar" role="status">
+        The database refused {n}, so {failed.length === 1 ? 'it was' : 'they were'} not saved.{' '}
+        <button class="link" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Why'}</button>{' '}
+        <button class="link" onClick={() => { clearFailed(); setOpen(false); }}>OK</button>
+        {open && <small style="display:block">{failed.slice(0, 3).map((f) => `${f.table}: ${f.error}`).join(' · ')}</small>}
+      </div>
+    );
+  }
   if (online && !pending) return null;
   const n = `${pending} change${pending === 1 ? '' : 's'}`;
   return (

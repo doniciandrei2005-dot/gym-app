@@ -116,8 +116,8 @@ function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
       {rows.map(({ r, v }) => (
         <div class="rec-row" title={VERDICT_LABEL[v.verdict]}>
           <span class="rec-date">{fmtDay(r.date)}<small>{r.alcohol ? 'after alcohol' : r.away ? 'slept away' : !v.eligible ? 'not counted' : ''}</small></span>
-          <ScoreBar score={v.score} compact />
-          <span class="rec-score" style={{ color: scoreColor(v.score) }}>{v.score ?? '–'}</span>
+          <ScoreBar score={v.score} centre={s.recovery.scoreCentre} compact />
+          <span class="rec-score" style={{ color: scoreColor(v.score, s.recovery.scoreCentre) }}>{v.score ?? '–'}</span>
           <span class="rec-detail">
             Sleep {r.sleep_h !== null ? `${Math.floor(r.sleep_h)}h${String(Math.round((r.sleep_h % 1) * 60)).padStart(2, '0')}` : '–'},
             HRV {r.hrv_ms !== null ? Math.round(r.hrv_ms) : '–'}{v.hrvIgnored ? ' (ignored)' : ''},
@@ -127,7 +127,7 @@ function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
       ))}
       {d.recovery.length > 7 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older mornings'}</button>}
       {!rows.length && <p class="muted">No mornings yet. They arrive with the Health sync.</p>}
-      <p class="hint">The middle line on each bar is your normal morning (50). Mornings after alcohol or away from home are shown but don't count toward your normal.</p>
+      <p class="hint">The line on each bar is your normal morning ({s.recovery.scoreCentre}). Mornings after alcohol or away from home are shown but don't count toward your normal.</p>
     </section>
   );
 }

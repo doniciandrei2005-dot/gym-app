@@ -98,8 +98,14 @@ function Session({ s, log, update, onClose }: { s: Settings; log: BodyLog; updat
       const id = uuid();
       const path = await uploadPhoto(small.blob, date, poseKey, id);
       let d = logRef.current;
-      let ci: Checkin | undefined = d.checkins.find((c) => c.date === date && !c.skipped);
-      if (!ci) {
+      // One check-in per date: photos join the one there (a skipped one counts as done again).
+      let ci: Checkin | undefined = d.checkins.find((c) => c.date === date);
+      if (ci?.skipped) {
+        patch('checkins', ci.id, { skipped: false, photos_taken: true });
+        const un: Checkin = { ...ci, skipped: false, photos_taken: true };
+        d = { ...d, checkins: d.checkins.map((c) => (c.id === un.id ? un : c)) };
+        ci = un;
+      } else if (!ci) {
         ci = { id: uuid(), date, skipped: false, tape: 'none', photos_taken: true, fasted: null, height_cm: null, navy_bf: null, weight_kg: null, note: null };
         save('checkins', { id: ci.id, date, skipped: false, tape: 'none', photos_taken: true });
         d = { ...d, checkins: [...d.checkins, ci] };

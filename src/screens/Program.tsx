@@ -73,7 +73,7 @@ export function Program() {
   }
 
   if (editEx) return (
-    <ExerciseForm ex={editEx} title={d.exercises.some((x) => x.id === editEx.id) ? 'Edit exercise' : 'New exercise'} muscles={settings.muscles} onCancel={() => setEditEx(null)} onSave={(e) => {
+    <ExerciseForm ex={editEx} taken={d.exercises} title={d.exercises.some((x) => x.id === editEx.id) ? 'Edit exercise' : 'New exercise'} muscles={settings.muscles} onCancel={() => setEditEx(null)} onSave={(e) => {
       saveExercise(e);
       const i = d.exercises.findIndex((x) => x.id === e.id);
       if (i >= 0) d.exercises[i] = e; else d.exercises.push(e);
@@ -151,18 +151,22 @@ export function Program() {
 }
 
 /** extra: shown above Save (the session's add sheet puts its sets and program switch there). */
-export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void; extra?: preact.ComponentChildren; title?: string }) {
+export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title, taken = [] }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void; extra?: preact.ComponentChildren; title?: string;
+  /** Your other exercises: names must be unique (the database refuses a second one with the same name). */
+  taken?: Exercise[] }) {
   const [e, setE] = useState<Exercise>({ ...ex, secondary_muscles: ex.secondary_muscles ?? [] });
   const others = e.secondary_muscles ?? [];
   const toggle = (m: string) => set('secondary_muscles', others.includes(m) ? others.filter((x) => x !== m) : [...others, m]);
   const hasBar = BAR_LOADINGS.includes(e.loading);
   const set = <K extends keyof Exercise>(k: K, v: Exercise[K]) => setE({ ...e, [k]: v });
   const num = (v: string) => parseFloat(v.replace(',', '.'));
-  const valid = e.name.trim().length > 0 && e.rep_min > 0 && e.rep_max >= e.rep_min && e.weight_step > 0;
+  const dup = taken.some((x) => x.id !== e.id && x.name.trim().toLowerCase() === e.name.trim().toLowerCase());
+  const valid = e.name.trim().length > 0 && !dup && e.rep_min > 0 && e.rep_max >= e.rep_min && e.weight_step > 0;
   return (
     <section class="card form">
       {!extra && <h2>{title ?? (ex.name ? 'Edit exercise' : 'New exercise')}</h2>}
       <label>Name<input value={e.name} onInput={(x) => set('name', (x.target as HTMLInputElement).value)} /></label>
+      {dup && <p class="note">You already have an exercise with this name. Pick it from the list, or use another name.</p>}
       <label>Muscle
         <select value={e.muscle ?? ''} onChange={(x) => set('muscle', (x.target as HTMLSelectElement).value || null)}>
           <option value="">Choose</option>
