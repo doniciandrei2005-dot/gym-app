@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.2 (2026-12-15)
+- Session summary opens at the top, and each exercise's XP bar fills (slower) only once it is on screen, so you see every bar fill as you scroll.
+
 ## 0.30.1 (2026-12-15)
 - XP bars restyled to the app's own look (Andrei: keep the idea, fit the aesthetic): a level pill and a rounded accent-colour bar that fills up; on a level-up it fills, starts again and the pill pops. Quests, badges and chips use the accent colour too.
 
