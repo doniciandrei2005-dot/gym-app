@@ -376,6 +376,10 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .past-ex:last-child { border-bottom: 0; }
 .past-name { font-weight: 600; margin-bottom: 0.3rem; }
 .past-sets { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.past-set { border: 1px solid transparent; color: var(--text); background: var(--sunk); border-radius: 8px; padding: 0.25rem 0.55rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.past-set.on { border-color: var(--accent); }
+.past-edit { margin: 0.5rem 0 0.25rem; padding: 0.5rem; border-radius: var(--r-sm); background: var(--sunk); }
+.past-edit .stepper { background: var(--card); }
 .past-sets span { background: var(--sunk); border-radius: 8px; padding: 0.25rem 0.55rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 
 /* ---------- Stats ---------- */
