@@ -133,8 +133,13 @@ export interface DayVerdict {
   normal: { hrv: number | null; restingHr: number | null };
 }
 
+/** HRV outside this range is another app's unit, not a real reading (15 Dec: values in the thousands). */
+export const HRV_MS_RANGE = [5, 250] as const;
+const cleanHrv = (d: RecoveryDay): RecoveryDay =>
+  d.hrv_ms !== null && (d.hrv_ms < HRV_MS_RANGE[0] || d.hrv_ms > HRV_MS_RANGE[1]) ? { ...d, hrv_ms: null } : d;
+
 export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryContext, r: RecoveryRules): DayVerdict {
-  const byDate = new Map(days.map((d) => [d.date, d]));
+  const byDate = new Map(days.map((d) => [d.date, cleanHrv(d)]));
   const row = byDate.get(date) ?? null;
   const b = baseline(byDate, date, ctx, r);
   const el = eligible(date, ctx, row);

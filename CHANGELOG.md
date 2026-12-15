@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.1 (2026-12-15)
+- Fix: HRV readings outside 5-250 ms are ignored. Another app writes one HRV reading per night in a different unit (5,000-32,000); it was averaged in with the Watch's readings, so "normal" HRV showed ~3,900 ms and the score fell to 0. Migration 0012_hrv_range.sql recalculates every morning (no rows deleted); the app also ignores such mornings on its own.
+
 ## 0.27.0 (2026-12-15)
 - Morning resting HR now comes from last night's heart rate: the mean of the 5 lowest readings while asleep, so it is there at the 9:00 sync (the Watch writes its own Resting Heart Rate later in the day). The Watch's value is used only when a night has fewer than 5 readings. Needs migration 0011_sleep_rhr.sql and one more Heart Rate block in the Shortcut (no sort, no limit; only readings while asleep are kept) (docs/HEALTH_SHORTCUT.md, last section).
 
