@@ -232,15 +232,49 @@ export function copySources(entries: Entry[], before: string, meal: string | nul
     .map(([date, es]) => ({ date, entries: es.sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? '')), kcal: r1(es.reduce((s, e) => s + e.kcal, 0)) }));
 }
 
-export interface Fit { food: Food; grams: number; serving_name: string | null; serving_qty: number | null; kcal: number; protein: number }
+export interface Fit {
+  food: Food; grams: number; serving_name: string | null; serving_qty: number | null;
+  kcal: number; protein: number; net_carbs: number; fat: number;
+  /** Share of the food's calories that go to macros still short (protein below the floor counts double). */
+  score: number;
+}
+
+/** What is still open on a day against its target. Negative = over. Carbs and fat are null without a target. */
+export interface MacrosLeft {
+  kcal: number; protein: number; proteinFloor: number;
+  carbs: number | null; fat: number | null;
+  /** Room under the fat ceiling (fat_high), null when there is none. */
+  fatMax: number | null;
+}
+
+export function macrosLeft(t: { kcal: number; protein: number; carbs: number; fat: number }, target: Target): MacrosLeft {
+  return {
+    kcal: target.kcal - t.kcal,
+    protein: target.protein - t.protein,
+    proteinFloor: target.protein_floor - t.protein,
+    carbs: target.net_carbs != null ? target.net_carbs - t.carbs : null,
+    fat: target.fat != null ? target.fat - t.fat : null,
+    fatMax: target.fat_high != null ? target.fat_high - t.fat : null,
+  };
+}
+
+/** Calories of a portion that go to macros still short, as a share of its calories (0 to 2). */
+export function fitScore(p: { kcal: number; protein: number; net_carbs: number; fat: number }, left: MacrosLeft): number {
+  if (p.kcal <= 0) return 0;
+  const use = (x: number, room: number | null) => (room == null ? 0 : Math.min(x, Math.max(0, room)));
+  const proteinWeight = left.proteinFloor > 0 ? 2 : 1;
+  const useful = proteinWeight * 4 * use(p.protein, left.protein) + 4 * use(p.net_carbs, left.carbs) + 9 * use(p.fat, left.fat);
+  return Math.round((useful / p.kcal) * 100) / 100;
+}
 
 /**
- * Foods you've eaten recently, at the amount you last had, that fit in the calories left.
- * While protein is still short, the most protein per calorie comes first; otherwise the
- * biggest that still fits.
+ * Foods you've eaten recently, at the amount you last had, that fit in the calories left and
+ * don't push fat past its ceiling. Ranked by how much of each food's calories go to what you
+ * still need (protein, net carbs, fat against their targets; protein counts double while under
+ * the floor). When nothing is short any more, the biggest that still fits comes first.
  */
-export function whatFits(foods: Food[], entries: Entry[], kcalLeft: number, proteinLeft: number, limit = 6): Fit[] {
-  if (kcalLeft <= 0) return [];
+export function whatFits(foods: Food[], entries: Entry[], left: MacrosLeft, limit = 6): Fit[] {
+  if (left.kcal <= 0) return [];
   const byId = new Map(foods.map((f) => [f.id, f]));
   const seen = new Set<string>();
   const out: Fit[] = [];
@@ -251,10 +285,11 @@ export function whatFits(foods: Food[], entries: Entry[], kcalLeft: number, prot
     const f = byId.get(e.food_id);
     if (!f || f.kind !== 'food' || f.kcal === null) continue;
     const t = scale(f as Nutrients, e.grams);
-    if (t.kcal <= 0 || t.kcal > kcalLeft) continue;
-    out.push({ food: f, grams: e.grams, serving_name: e.serving_name, serving_qty: e.serving_qty, kcal: t.kcal, protein: t.protein });
+    if (t.kcal <= 0 || t.kcal > left.kcal) continue;
+    if (left.fatMax != null && t.fat > Math.max(0, left.fatMax)) continue;
+    out.push({ food: f, grams: e.grams, serving_name: e.serving_name, serving_qty: e.serving_qty, kcal: t.kcal, protein: t.protein, net_carbs: t.net_carbs, fat: t.fat, score: fitScore(t, left) });
   }
-  out.sort(proteinLeft > 0 ? (a, b) => b.protein / b.kcal - a.protein / a.kcal : (a, b) => b.kcal - a.kcal);
+  out.sort((a, b) => b.score - a.score || b.kcal - a.kcal);
   return out.slice(0, limit);
 }
 

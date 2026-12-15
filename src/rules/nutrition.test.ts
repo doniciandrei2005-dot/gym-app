@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, onTarget, weekAverage, creatineStreak, recentFoods, searchFoods,
-  kcalFromMacros, recipePer100, batchLeft, rawWeight, copyEntries, copySources, whatFits, partyFromEntries, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
+  kcalFromMacros, recipePer100, batchLeft, rawWeight, copyEntries, copySources, whatFits, macrosLeft, fitScore, partyFromEntries, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
 } from './nutrition';
 
 const N = DEFAULTS.nutrition;
@@ -116,13 +116,28 @@ describe('nutrition rules', () => {
     const days = copySources([...src, entry('2026-12-12', 500, 30, { meal: 'lunch' }), entry('2026-12-14', 100, 1, { meal: 'breakfast' })], '2026-12-14', 'breakfast');
     expect(days.map((x) => [x.date, x.kcal])).toEqual([['2026-12-13', 500]]);
   });
-  it('suggests what fits: last amount, under the calories left, protein-dense first while short', () => {
-    const f = (id: string, kcal: number, protein: number): Food => ({ id, kind: 'food', name: id, brand: null, barcode: null, source: 'own', servings: [], favourite: false, ...per100, kcal, protein });
-    const foods = [f('skyr', 60, 11), f('nuts', 600, 20), f('rice', 130, 2.7)];
+  it('suggests what fits: last amount, under the calories left, ranked by the macros still short', () => {
+    const f = (id: string, kcal: number, protein: number, net_carbs: number, fat: number): Food => ({ id, kind: 'food', name: id, brand: null, barcode: null, source: 'own', servings: [], favourite: false, ...per100, kcal, protein, net_carbs, fat });
+    const foods = [f('skyr', 60, 11, 4, 0.2), f('nuts', 600, 20, 10, 50), f('rice', 130, 2.7, 28, 0.3)];
     const es = [entry('2026-12-13', 0, 0, { food_id: 'skyr', grams: 300 }), entry('2026-12-12', 0, 0, { food_id: 'nuts', grams: 50 }), entry('2026-12-11', 0, 0, { food_id: 'rice', grams: 500 })];
-    expect(whatFits(foods, es, 400, 30).map((x) => [x.food.id, x.kcal])).toEqual([['skyr', 180], ['nuts', 300]]);
-    expect(whatFits(foods, es, 700, 0).map((x) => x.food.id)).toEqual(['rice', 'nuts', 'skyr']);
-    expect(whatFits(foods, es, -10, 30)).toEqual([]);
+    const eaten = (kcal: number, protein: number, carbs: number, fat: number) => macrosLeft({ kcal, protein, carbs, fat }, target);
+    // Protein short, carbs and fat roomy: skyr first, nuts (300 kcal) fits, rice (650) does not.
+    expect(whatFits(foods, es, eaten(2324, 140, 200, 40)).map((x) => [x.food.id, x.kcal])).toEqual([['skyr', 180], ['nuts', 300]]);
+    // Protein done, carbs short, fat nearly at its ceiling (85): rice first, nuts (25 g fat) is left out.
+    const late = whatFits(foods, es, eaten(2000, 185, 150, 75));
+    expect(late.map((x) => x.food.id)).toEqual(['rice', 'skyr']);
+    expect(late[0]).toMatchObject({ net_carbs: 140, fat: 1.5 });
+    // Protein done, carbs done, fat short: nuts beat rice and skyr.
+    expect(whatFits(foods, es, eaten(2000, 185, 330, 30)).map((x) => x.food.id)).toEqual(['nuts', 'skyr', 'rice']);
+    // Nothing short: biggest that fits first.
+    expect(whatFits(foods, es, eaten(2000, 185, 330, 82)).map((x) => x.food.id)).toEqual(['rice', 'skyr']);
+    expect(whatFits(foods, es, eaten(2800, 140, 100, 40))).toEqual([]);
+  });
+  it('scores a portion by the share of its calories that go to what is still short', () => {
+    const left = macrosLeft({ kcal: 2000, protein: 100, carbs: 300, fat: 80 }, target);
+    expect(left).toEqual({ kcal: 724, protein: 80, proteinFloor: 70, carbs: 20, fat: 0, fatMax: 5 });
+    // 20 g protein x2 x4 = 160, 20 of 40 g carbs x4 = 80, fat all over: (160 + 80) / 400
+    expect(fitScore({ kcal: 400, protein: 20, net_carbs: 40, fat: 8 }, left)).toBe(0.6);
   });
   it('sums alcohol and calories for a party day', () => {
     expect(partyFromEntries([entry('d', 450, 2, { alcohol_g: 20.5 }), entry('d', 800, 40)])).toEqual({ alcohol_g: 20.5, kcal: 1250 });
