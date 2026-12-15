@@ -263,7 +263,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     };
     const plan = [...item.plan];
     if (plan[n + 1]) plan[n + 1] = adjustAfterSet(ex, { weight, reps }, plan[n + 1], item.E, a.bodyweight, s.training.dropStepBelowReps);
-    let next: ActiveSession = { ...a, restEndsAt: Date.now() + s.training.restSeconds * 1000,
+    // Rest timer: starts by itself unless switched off in Settings (then the Rest button starts it).
+    let next: ActiveSession = { ...a, restEndsAt: s.training.autoRestTimer ? Date.now() + s.training.restSeconds * 1000 : a.restEndsAt,
       items: a.items.map((i) => (i.key === item.key ? { ...i, plan, logged: [...i.logged, set] } : i)) };
     // Readiness gate and go-home check on set 1.
     const rule = s.training.gates[a.dayType];
@@ -371,6 +372,11 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     const past = historyFor(d, ex.id).map((h) => ({ sets: h.sets.map((x) => ({ ...x, bodyweight: x.bodyweight ?? null })) }));
     return planBeatsBest(ex, it.plan, past, s.training.maxRepsForProjection, a.bodyweight);
   }).map((it) => it.key)), [a.items.map((i) => i.key + i.logged.length + i.exerciseId).join(), d]);
+  /** What you did on this exercise last time, shown on its card: "Mon 14 Dec: 60×8  60×7". */
+  const lastTime = (exerciseId: string) => {
+    const h = [...historyFor(d, exerciseId)].reverse().find((x) => x.date < a.date && x.sets.length);
+    return h ? `${fmtDay(h.date)}: ${h.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('  ')}` : null;
+  };
   const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
   const currentKey = a.items.find((i) => i.logged.length < i.plan.length && !i.stoppedForPain)?.key;
   // Open at the top of the session; when an exercise is finished, bring the next one into view.
@@ -378,7 +384,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
-    if (!currentKey) return;
+    // Everything done: bring the Finish button into view.
+    if (!currentKey) { document.getElementById('finish-session')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     document.getElementById(`ex-${currentKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [currentKey]);
   return (
@@ -391,6 +398,12 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
         {live && <LiveXp x={live} />}
       </div>
+      {!a.restEndsAt && (
+        <button class="rest-start" aria-label={`Start the ${s.training.restSeconds} second rest timer`}
+          onClick={() => { unlockAudio(); update({ ...a, restEndsAt: Date.now() + s.training.restSeconds * 1000 }); }}>
+          ⏱ Rest {Math.floor(s.training.restSeconds / 60)}:{String(s.training.restSeconds % 60).padStart(2, '0')}
+        </button>
+      )}
       {a.restEndsAt && (
         <RestBar endsAt={a.restEndsAt} total={s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
       )}
@@ -410,14 +423,14 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         </section>
       )}
       {a.items.map((it, idx) => (
-        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={bestOnPlan.has(it.key)}
+        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={bestOnPlan.has(it.key)} last={lastTime(it.exerciseId)}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
-      <button class="primary big" onClick={() => finish()}>{anyLogged ? 'Finish session' : 'Cancel session'}</button>
+      <button id="finish-session" class="primary big" onClick={() => finish()}>{anyLogged ? (currentKey ? 'Finish session' : 'All done: finish session') : 'Cancel session'}</button>
       <button class="danger-link" onClick={() => setSheet('stop')}>I feel unwell</button>
       {anyLogged && <button class="danger-link muted" onClick={() => setSheet('discard')}>Discard this session</button>}
-      {a.restEndsAt && <div class="rest-space" aria-hidden="true" />}
+      <div class="rest-space" aria-hidden="true" />
       {sheet === 'discard' && (
         <Sheet title="Discard this session?" onClose={() => setSheet(null)} closeLabel="Keep it">
           <p class="muted">All sets logged in it are removed from the app and the stats.</p>
@@ -513,8 +526,8 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, onLog, onEdit, onPain, onSwap }: {
-  item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean;
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap }: {
+  item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean; last?: string | null;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
 }) {
   const n = item.logged.length;
@@ -560,6 +573,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, onLog, onEdit
           {(done || (!current && n === 0)) && <button class="small-btn" onClick={() => setOpen(false)}>{done ? 'Done' : 'Close'}</button>}
         </span>
       </div>
+      {!done && last && <p class="tiny last-time">Last time {last}</p>}
       {!done && wu.length > 0 && !BODYWEIGHT_LOADINGS.includes(ex.loading) && (
         <div class="warmup">Warm-up first: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', then ')}</div>
       )}

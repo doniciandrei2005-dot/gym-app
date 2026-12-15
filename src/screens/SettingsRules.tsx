@@ -22,6 +22,7 @@ export const GROUPS: Group[] = [
     summary: (s) => `Rest ${s.training.restSeconds} s · up to ${s.training.maxSessionsInARow} days in a row`,
     fields: [
       { path: 'training.restSeconds', label: 'Rest between sets', kind: 'int', unit: 's' },
+      { path: 'training.autoRestTimer', label: 'Start the rest timer by itself after each set', kind: 'bool' },
       { path: 'training.maxSessionsInARow', label: 'Sessions in a row before a rest day', kind: 'int' },
       { path: 'training.reducedSessionSets', label: 'Sets per exercise on a reduced day', kind: 'int' },
       { path: 'training.e1rmWindowDays', label: 'Days of history for the base e1RM', kind: 'int', unit: 'days' },
