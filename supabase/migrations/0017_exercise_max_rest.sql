@@ -1,4 +1,4 @@
--- 0016: per-exercise machine max and rest time.
+-- 0017: per-exercise machine max and rest time.
 -- - max_weight: the heaviest the machine (or your dumbbells) goes, in the exercise's own units. At it, the plan keeps
 --   adding reps and suggests a swap instead of adding weight. Empty = no limit.
 -- - rest_seconds: rest between sets for this exercise. Empty = the general rest time in Settings.

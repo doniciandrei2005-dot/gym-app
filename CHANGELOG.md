@@ -9,7 +9,7 @@
 - Supersets: "Superset with the next exercise" on a card pairs it with the one below. You alternate sets, with no rest after the first and the rest timer after the second.
 - Edit program › All: every exercise by muscle with a switch to hide the ones you never use (history kept; hidden ones stay out of swaps and search).
 - Health Shortcut guide: the workout Heart Rate block keeps the 150 highest readings instead of 400, so the sync runs faster.
-- Needs migration 0016_exercise_max_rest.sql (adds two columns, deletes nothing).
+- Needs migration 0017_exercise_max_rest.sql (adds two columns, deletes nothing).
 
 ## 0.36.0 (2026-12-15)
 - Game numbers in Settings › Your numbers › Game: every XP value, the daily cap, food days for a week on plan, pause days, shield weeks, quests per week, % per muscle level. Changing them works out your history again.
