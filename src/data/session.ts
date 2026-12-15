@@ -13,11 +13,13 @@ export interface SessionItem {
   key: string; exerciseId: string; slotId: string | null; position: number;
   plan: SetPlan[]; E: number | null; reason: string; logged: LoggedSet[];
   stoppedForPain?: boolean; isAbs?: boolean;
+  /** At the machine's max (plan adds reps only). */ maxed?: boolean;
+  /** Paired with the next exercise: no rest after this one's set. */ superset?: boolean;
 }
 export interface ActiveSession {
   id: string; date: string; dayType: string; startedAt: string; programVersionId: string | null;
   bodyweight: number | null; readiness: Readiness | null; goHome: boolean; stopped: boolean; stopReason: string | null;
-  excludedReason: string | null; recoveryMode?: 'normal' | 'stop_short' | 'reduced'; restEndsAt: number | null; items: SessionItem[]; finishedAt?: string;
+  excludedReason: string | null; recoveryMode?: 'normal' | 'stop_short' | 'reduced'; restEndsAt: number | null; restTotal?: number; items: SessionItem[]; finishedAt?: string;
 }
 
 const KEY = 'gym:active-session';
@@ -54,4 +56,17 @@ export function saveSetRow(s: ActiveSession, item: SessionItem, set: LoggedSet, 
     recommended_weight: set.recommended_weight, recommended_reps: set.recommended_reps,
     pain: set.pain, logged_at: set.logged_at, source: 'app', ...extra,
   });
+}
+
+/**
+ * The exercise to do now: the first one not finished, except inside a superset, where the partner
+ * (the next exercise) comes up until it has as many sets as the first one.
+ */
+export function currentItemKey(items: SessionItem[]): string | undefined {
+  const open = (i: SessionItem | undefined) => !!i && i.logged.length < i.plan.length && !i.stoppedForPain;
+  const k = items.findIndex(open);
+  if (k < 0) return undefined;
+  const it = items[k], partner = items[k + 1];
+  if (it.superset && open(partner) && it.logged.length > partner!.logged.length) return partner!.key;
+  return it.key;
 }

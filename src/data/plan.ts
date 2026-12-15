@@ -25,7 +25,7 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
     startWeight: slot?.start_weight ?? null, maxRepsForProjection: s.training.maxRepsForProjection,
     windowStart: addDays(localDate(), -s.training.e1rmWindowDays),
   });
-  return { key: uuid(), exerciseId, slotId: slot?.id ?? null, position, plan: r.sets, E: r.baseE1rm, reason: r.reason, logged: [], isAbs };
+  return { key: uuid(), exerciseId, slotId: slot?.id ?? null, position, plan: r.sets, E: r.baseE1rm, reason: r.reason, logged: [], isAbs, maxed: r.maxed };
 }
 
 /** Abs rule: every other push/pull session, alternating the abs exercises. Returns today's abs exercise or null. */

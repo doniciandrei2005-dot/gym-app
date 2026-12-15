@@ -19,10 +19,18 @@ export interface Recommendation {
   sets: SetPlan[];
   baseE1rm: number | null;
   reason: string;
+  /** The plan is at the exercise's max weight (or no help left on an assisted machine): time to swap. */
+  maxed?: boolean;
 }
 
 /** +1 when more weight is harder, -1 on an assisted machine (more help is easier). */
 export const heavier = (ex: Exercise) => (ex.loading === 'assisted' ? -1 : 1);
+
+/** True when the next step would pass the machine's max (or below zero help on an assisted machine). */
+export function atLimit(ex: Exercise, w: number): boolean {
+  if (heavier(ex) < 0) return w - ex.weight_step < 0;
+  return ex.max_weight != null && ex.max_weight > 0 && w + ex.weight_step > ex.max_weight + 1e-9;
+}
 
 /** Load used in the e1RM formula: adds bodyweight for weighted bodyweight lifts. */
 export function effectiveLoad(ex: Exercise, s: Pick<PastSet, 'weight' | 'bodyweight'>, bwToday: number | null): number {
@@ -71,7 +79,8 @@ export function recommend(inp: RecommendInput): Recommendation {
   }
 
   const lastW = last.sets[0].weight;
-  if (last.sets[0].reps > ex.rep_max) {
+  const atMax = atLimit(ex, lastW);
+  if (last.sets[0].reps > ex.rep_max && !atMax) {
     // Heavier = one step more weight, or one step less help on an assisted machine.
     const w = roundToStep(Math.max(0, lastW + heavier(ex) * ex.weight_step), ex.weight_step);
     const reps = E ? projectedReps(loadOf(w), E) : ex.rep_min;
@@ -86,6 +95,7 @@ export function recommend(inp: RecommendInput): Recommendation {
     const prev = last.sets[Math.min(i, last.sets.length - 1)];
     sets.push({ weight: lastW, reps: prev.reps + 1, min: false });
   }
+  if (atMax) return { sets, baseE1rm: E, maxed: true, reason: `At the ${heavier(ex) > 0 ? "machine's max" : 'least help'} (${lastW} kg): reps + 1. Consider a swap.` };
   return { sets, baseE1rm: E, reason: `Same weight, last session's reps + 1 (${last.date}).` };
 }
 

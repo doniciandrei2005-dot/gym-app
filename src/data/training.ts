@@ -47,7 +47,7 @@ export async function loadTraining(): Promise<TrainingData> {
   const sb = supabase!;
   const since = addDays(localDate(), -HISTORY_DAYS);
   const [exercises, pv, sessions, weighIns] = await Promise.all([
-    all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,secondary_muscles,day_type,rep_min,rep_max,weight_step,loading,bar_weight,movement,active').is('deleted_at', null).order('name').range(a, b)),
+    all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,secondary_muscles,day_type,rep_min,rep_max,weight_step,loading,bar_weight,movement,max_weight,rest_seconds,active').is('deleted_at', null).order('name').range(a, b)),
     sb.from('program_versions').select('id').eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1),
     all<SessionRow>((a, b) => sb.from('sessions').select('id,date,day_type,started_at,ended_at,exclude_reason,readiness').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
     all<WeighIn>((a, b) => sb.from('weigh_ins').select('date,weight_kg').is('deleted_at', null).gte('date', addDays(localDate(), -30)).order('date').range(a, b)),
@@ -75,7 +75,7 @@ export async function loadTraining(): Promise<TrainingData> {
   } as HistSet & { id: string })).filter((x) => sessionIds.has(x.session_id));
   const d: TrainingData = {
     loadedAt: Date.now(),
-    exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step), bar_weight: e.bar_weight == null ? null : Number(e.bar_weight), secondary_muscles: e.secondary_muscles ?? [] })),
+    exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step), bar_weight: e.bar_weight == null ? null : Number(e.bar_weight), max_weight: e.max_weight == null ? null : Number(e.max_weight), secondary_muscles: e.secondary_muscles ?? [] })),
     slots: slots.map((s) => ({ ...s, start_weight: s.start_weight === null ? null : Number(s.start_weight) })),
     programVersionId, sessions: pendSessions, sets: pendSets,
     weighIns: weighIns.map((w) => ({ date: w.date, weight_kg: Number(w.weight_kg) })),

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.37.0 (2026-12-15)
+- Machine max: set the heaviest a machine goes (exercise form). At it, the plan keeps the weight and adds reps, and the card offers "Swap to something heavier". On an assisted machine, no help left counts as the limit.
+- Rest per exercise: optional rest time in the exercise form (e.g. 180 s squats, 90 s raises). The timer and the Rest button use it; otherwise the general rest time.
+- Undo: after logging a set, "Undo" shows for 5 seconds and takes the set back (and anything it changed, like the readiness check).
+- History: tap an exercise's name in a session to see your best set and your last 5 sessions of it.
+- Reorder: ↑ ↓ on an exercise card moves it in today's session (the program stays as it is).
+- Supersets: "Superset with the next exercise" on a card pairs it with the one below. You alternate sets, with no rest after the first and the rest timer after the second.
+- Edit program › All: every exercise by muscle with a switch to hide the ones you never use (history kept; hidden ones stay out of swaps and search).
+- Health Shortcut guide: the workout Heart Rate block keeps the 150 highest readings instead of 400, so the sync runs faster.
+- Needs migration 0016_exercise_max_rest.sql (adds two columns, deletes nothing).
+
 ## 0.36.0 (2026-12-15)
 - Game numbers in Settings › Your numbers › Game: every XP value, the daily cap, food days for a week on plan, pause days, shield weeks, quests per week, % per muscle level. Changing them works out your history again.
 - Off switch (same panel): hides the level card, session XP bars, live XP, quests, "New best on plan" and muscle level chips; XP keeps counting.

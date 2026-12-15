@@ -59,7 +59,7 @@ Do the same block for each of these types:
 | Resting Heart Rate | `RHR` | |
 | Weight | `Weight` | |
 | Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
-| Heart Rate | `HR` | Sort by **Value**, **Largest First**, **Limit 400**: only the highest readings, so the Shortcut stays fast. No Value filter (iOS compares it as text). Only one Format Date is needed: Text `Formatted Start;;Value;Source` |
+| Heart Rate | `HR` | Sort by **Value**, **Largest First**, **Limit 150**: only the highest readings (enough for a 4x4: about 35 per interval), so the Shortcut stays fast. No Value filter (iOS compares it as text). Only one Format Date is needed: Text `Formatted Start;;Value;Source` |
 | VO2 Max | `VO2` | Shown in Health as Cardio Fitness |
 | Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **Start Date, Latest First**, Limit **300** (last night's readings; the database keeps only those taken while asleep). Text `Formatted Start;;Value;Source` |
 

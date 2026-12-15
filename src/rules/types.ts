@@ -17,6 +17,10 @@ export interface Exercise {
   rep_max: number;
   weight_step: number;
   loading: Loading;
+  /** Heaviest the machine goes (same units as the logged weight); at it the plan adds reps and suggests a swap. */
+  max_weight?: number | null;
+  /** Rest between sets for this exercise in seconds; null = the general rest time. */
+  rest_seconds?: number | null;
   /** Movement pattern (keys in data/library MOVEMENTS); null = guessed from the name. */
   movement?: string | null;
   /** Barbell or Smith machine: the bar's own weight in kg (counted in the logged weight). */

@@ -112,7 +112,11 @@ export function Program() {
       <button class="link back" onClick={() => go('train')}>‹ Train</button>
       <div class="segmented" role="group" aria-label="Day">
         {DAYS.map(([k, l]) => <button class={k === day ? 'seg on' : 'seg'} aria-pressed={k === day} onClick={() => setDay(k)}>{l.replace(' (rotation)', '')}</button>)}
+        <button class={day === 'all' ? 'seg on' : 'seg'} aria-pressed={day === 'all'} onClick={() => setDay('all')}>All</button>
       </div>
+      {day === 'all' && <AllExercises d={d} muscles={settings.muscles} onEdit={(e) => setEditEx({ ...e })}
+        onToggle={(e, v) => { e.active = v; saveExercise(e); commit(d); }} />}
+      {day !== 'all' && <>
       {day === 'abs' && <p class="note">Abs come every other push or pull session, after the last main lift. These exercises take turns.</p>}
       <section class="card">
         {slots.map((slot) => {
@@ -145,7 +149,36 @@ export function Program() {
         {!slots.length && <p class="muted">No exercises for this day yet.</p>}
       </section>
       <button class="secondary" onClick={() => setAdding(true)}>Add exercise</button>
+      </>}
       <p class="hint">Tap a name to edit the exercise. Changes apply from the next session you start.</p>
+    </>
+  );
+}
+
+/** Every exercise you have, by muscle: switch off the ones you never use so swaps and search stay short. */
+function AllExercises({ d, muscles, onEdit, onToggle }: { d: TrainingData; muscles: Record<string, string>; onEdit: (e: Exercise) => void; onToggle: (e: Exercise, v: boolean) => void }) {
+  const [q, setQ] = useState('');
+  const inProgram = new Set(d.slots.map((x) => x.exercise_id));
+  const t = q.trim().toLowerCase();
+  const list = d.exercises.filter((e) => !t || e.name.toLowerCase().includes(t) || (muscles[e.muscle ?? ''] ?? '').toLowerCase().includes(t));
+  const groups = new Map<string, Exercise[]>();
+  for (const e of list) { const k = e.muscle ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(e); }
+  const order = [...Object.keys(muscles), ''];
+  return (
+    <>
+      <input type="search" placeholder="Search name or muscle" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} style="margin:0 0 0.75rem" />
+      <p class="hint">{d.exercises.filter((e) => e.active).length} shown, {d.exercises.filter((e) => !e.active).length} hidden. Hidden ones keep their history but stay out of swaps and search.</p>
+      {order.filter((m) => groups.has(m)).map((m) => (
+        <section class="card">
+          <p class="list-head">{muscles[m] ?? 'No muscle set'}</p>
+          {groups.get(m)!.sort((a, b) => a.name.localeCompare(b.name)).map((e) => (
+            <div class="all-ex">
+              <button class="slot-name" onClick={() => onEdit(e)}>{e.name}{inProgram.has(e.id) && <span class="muted small"> · in program</span>}</button>
+              <input type="checkbox" role="switch" class="switch" aria-label={`Show ${e.name}`} checked={e.active} onChange={(x) => onToggle(e, (x.target as HTMLInputElement).checked)} />
+            </div>
+          ))}
+        </section>
+      ))}
     </>
   );
 }
@@ -203,6 +236,16 @@ export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title, take
         <label>Min reps<input type="number" inputMode="numeric" value={e.rep_min} onInput={(x) => set('rep_min', num((x.target as HTMLInputElement).value))} /></label>
         <label>Max reps<input type="number" inputMode="numeric" value={e.rep_max} onInput={(x) => set('rep_max', num((x.target as HTMLInputElement).value))} /></label>
         <label>Step, kg<input type="number" inputMode="decimal" step="0.25" value={e.weight_step} onInput={(x) => set('weight_step', num((x.target as HTMLInputElement).value))} /></label>
+      </div>
+      <div class="grid2">
+        {e.loading !== 'assisted' && !e.loading.startsWith('bodyweight') && <label>Machine max, kg <span class="muted">(optional)</span>
+          <input type="number" inputMode="decimal" step="0.5" placeholder="No limit" value={e.max_weight ?? ''}
+            onInput={(x) => { const v = num((x.target as HTMLInputElement).value); set('max_weight', v > 0 ? v : null); }} />
+        </label>}
+        <label>Rest, seconds <span class="muted">(optional)</span>
+          <input type="number" inputMode="numeric" step="15" placeholder="Default" value={e.rest_seconds ?? ''}
+            onInput={(x) => { const v = Math.round(num((x.target as HTMLInputElement).value)); set('rest_seconds', v >= 15 && v <= 900 ? v : null); }} />
+        </label>
       </div>
       {!extra && <Switch label="In my program" hint="Turn off to keep the history but hide it from swaps" checked={e.active} onChange={(v) => set('active', v)} />}
       {extra}
