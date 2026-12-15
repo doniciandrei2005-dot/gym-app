@@ -88,7 +88,9 @@ export interface Settings {
     baselineDays: number;
     weights: { hrv: number; restingHr: number; sleep: number };
     sleepTargetH: number;
-    /** score = 50 + scale * weighted z, clamped 0-100. */
+    /** score = centre + scale * weighted z, clamped 0-100. Fitted to a commercial recovery score (15 Dec): an
+     *  ordinary morning is about 58, and sleep has no weight (it has its own rules). */
+    scoreCentre: number;
     scoreScale: number;
     shortSleepH: number;
     restScoreBelow: number;
@@ -97,8 +99,6 @@ export interface Settings {
     reduceRestingHrAboveMean: number;
     reduceClearRestingHrWithin: number;
     restAfterReduceMornings: number;
-    /** A score under this (or sleep under shortSleepH) makes every set of the session stop 2 reps short. */
-    stopShortBelowScore: number;
     /** A night under this many hours makes the verdict Rest (null = off). */
     restSleepBelowH: number | null;
   };
@@ -145,7 +145,7 @@ export interface GateRule {
   /** absolute: reps thresholds; relative: reps short of that set's target. */
   mode: 'absolute' | 'relative';
   full: number;          // absolute: reps >= full; relative: short <= full
-  allSetsTwoShort?: number; // absolute only: reps >= this (and < full)
+  allSetsTwoShort?: number; // absolute: reps >= this (and < full); relative: short <= this (and > full)
   goHome?: { exercise: string; mode: 'absolute' | 'relative'; threshold: number };
 }
 
@@ -218,9 +218,10 @@ export const DEFAULTS: Settings = {
   scorecard: { plannedSessionsPerWeek: null, maxTypedActions: 3 },
   recovery: {
     baselineDays: 30,
-    weights: { hrv: 0.5, restingHr: 0.3, sleep: 0.2 },
+    weights: { hrv: 0.55, restingHr: 0.45, sleep: 0 },
     sleepTargetH: 8,
-    scoreScale: 15,
+    scoreCentre: 58,
+    scoreScale: 29,
     shortSleepH: 7,
     restScoreBelow: 40,
     restRestingHrAbove: null,
@@ -228,7 +229,6 @@ export const DEFAULTS: Settings = {
     reduceRestingHrAboveMean: 3,
     reduceClearRestingHrWithin: 2,
     restAfterReduceMornings: 3,
-    stopShortBelowScore: 40,
     restSleepBelowH: 5,
   },
   lifestyle: { partyDaysPerMonth: 3 },

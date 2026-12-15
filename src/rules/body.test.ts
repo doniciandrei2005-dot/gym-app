@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { flagWeighIns, cleanAverage, trend, type WeighInRow, type BodyRules } from './weight';
-import { verdictFor, score, baseline, sessionAdjust, STOP_SHORT_PREFIX, type RecoveryDay, type RecoveryRules, type DayVerdict } from './recovery';
+import { verdictFor, score, baseline, sessionAdjust, STOP_SHORT_PREFIX, GATE_SHORT_REASON, isStopShort, type RecoveryDay, type RecoveryRules, type DayVerdict } from './recovery';
 import { DEFAULTS } from '../config/defaults';
 import { addDays } from '../lib/dates';
 
@@ -104,12 +104,16 @@ describe('session adjust from recovery (decided 14 Dec: fewer sets or stop short
   it('rest verdict: fewer sets and a rest warning', () => {
     expect(sessionAdjust(v('rest', 30), 8, R)).toMatchObject({ mode: 'reduced', rest: true });
   });
-  it('short sleep: stop 2 short', () => {
-    const a = sessionAdjust(v('train_excluded', 55), 6.4, R);
-    expect(a.mode).toBe('stop_short'); expect(a.exclude!.startsWith(STOP_SHORT_PREFIX)).toBe(true); expect(a.reason).toContain('6h24');
+  it('short sleep: normal plan, not counted for stalls (2 short is up to the first set since 15 Dec)', () => {
+    expect(sessionAdjust(v('train_excluded', 55), 6.4, R)).toMatchObject({ mode: 'normal', exclude: 'Recovery: short sleep' });
   });
-  it('low score with good sleep: stop 2 short', () => {
-    expect(sessionAdjust(v('train', 35), 8, R).mode).toBe('stop_short');
+  it('low score with good sleep: normal', () => {
+    expect(sessionAdjust(v('train', 35), 8, R)).toMatchObject({ mode: 'normal', exclude: null });
+  });
+  it('old and new 2-short sessions are both skipped as a reps base', () => {
+    expect(isStopShort(`${STOP_SHORT_PREFIX} (low score)`)).toBe(true);
+    expect(isStopShort(GATE_SHORT_REASON)).toBe(true);
+    expect(isStopShort('Recovery: reduce')).toBe(false);
   });
   it('score 40 and 7 h sleep: normal', () => {
     expect(sessionAdjust(v('train', 40), 7, R)).toMatchObject({ mode: 'normal', exclude: null });

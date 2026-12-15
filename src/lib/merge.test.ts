@@ -6,7 +6,7 @@ describe('deepMerge', () => {
   it('keeps defaults for missing keys and overrides nested ones', () => {
     const s = deepMerge(DEFAULTS, { recovery: { reduceHrvBelow: 72 }, training: { restSeconds: 90 } });
     expect(s.recovery.reduceHrvBelow).toBe(72);
-    expect(s.recovery.weights.hrv).toBe(0.5);
+    expect(s.recovery.weights.hrv).toBe(0.55);
     expect(s.training.restSeconds).toBe(90);
     expect(s.training.repRange).toEqual({ min: 5, max: 10 });
   });

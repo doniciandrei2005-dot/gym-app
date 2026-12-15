@@ -16,7 +16,7 @@ import type { Exercise } from '../rules/types';
 import { uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
 import { useBody } from '../data/body';
-import { verdictFor, sessionAdjust } from '../rules/recovery';
+import { verdictFor, sessionAdjust, GATE_SHORT_REASON } from '../rules/recovery';
 import { localDate } from '../lib/dates';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
@@ -73,7 +73,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery);
   }, [body, s]);
   const [adjOn, setAdjOn] = useState(true);
-  const effective = !adj ? undefined : adjOn ? adj : { mode: 'normal' as const, exclude: adj.exclude === 'Recovery: 2 short (low score)' ? null : adj.exclude?.replace('2 short (short sleep)', 'short sleep') ?? null };
+  const effective = !adj ? undefined : adjOn ? adj : { mode: 'normal' as const, exclude: adj.exclude };
   const preview = useMemo(() => buildSession(d, s, day, absOn, effective), [d, s, day, absOn, adj, adjOn]);
   const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
@@ -208,6 +208,11 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         if (v === 'reduced') {
           next.items = next.items.map((i) => ({ ...i, plan: i.plan.slice(0, Math.max(i.logged.length, s.training.reducedSessionSets)) }));
         }
+        if (v === 'all_sets_2_short') {
+          // First set says stop 2 short: every set still to do drops 2 reps; weights stay the same.
+          next.items = next.items.map((i) => ({ ...i, plan: i.plan.map((p, k) => (k < i.logged.length ? p : { ...p, reps: Math.max(1, p.reps - 2), min: false })) }));
+          if (!next.excludedReason) next.excludedReason = GATE_SHORT_REASON;
+        }
       }
       if (rule.goHome && ex.name.toLowerCase() === rule.goHome.exercise.toLowerCase() && goHome(rule.goHome, reps, target)) {
         next = { ...next, goHome: true };
@@ -278,10 +283,9 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       {a.restEndsAt && (
         <RestBar endsAt={a.restEndsAt} total={s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
       )}
-      {a.recoveryMode === 'stop_short' && <div class="banner warn">Recovery: targets are 2 reps under normal today. Weights stay the same.</div>}
       {a.recoveryMode === 'reduced' && a.readiness !== 'reduced' && <div class="banner warn">Recovery: {s.training.reducedSessionSets} sets per exercise today.</div>}
       {a.readiness === 'reduced' && <div class="banner warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</div>}
-      {a.readiness === 'all_sets_2_short' && <div class="banner warn">Stop every set 2 reps short today.</div>}
+      {a.readiness === 'all_sets_2_short' && <div class="banner warn">First set was short: every set stops 2 reps short today. Targets are lowered, weights stay the same.</div>}
       {a.readiness === 'full' && <div class="banner ok">Readiness check passed. Full session.</div>}
       {a.goHome && <div class="banner bad">Going home is the better call today. <button class="link" onClick={() => finish()}>End session</button></div>}
       {needsBw && (
