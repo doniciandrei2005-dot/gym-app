@@ -564,3 +564,5 @@ img.blur { filter: blur(18px); }
 .field { margin: 0 0 0.75rem; }
 .field-label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 0.35rem; }
 .add-ex-btn { margin-top: 0.25rem; }
+.list-head { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0.9rem 0 0.2rem; }
+.card > .list-head:first-child { margin-top: 0; }

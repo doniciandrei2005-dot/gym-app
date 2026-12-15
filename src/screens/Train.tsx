@@ -14,6 +14,7 @@ import { gateVerdict, goHome } from '../rules/gate';
 import { platesPerSide } from '../rules/plates';
 import { BAR_LOADINGS, BODYWEIGHT_LOADINGS, type Exercise } from '../rules/types';
 import { ExerciseForm } from './Program';
+import { libraryFor, searchLibrary, fromLibrary, swapOptions, MOVEMENTS, type LibraryExercise } from '../data/library';
 import { uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
 import { useBody } from '../data/body';
@@ -179,6 +180,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   const [addSets, setAddSets] = useState(3);
   const [addKeep, setAddKeep] = useState(false);
   const [addQuery, setAddQuery] = useState('');
+  const [draft, setDraft] = useState<Exercise | null>(null);
   const exOf = (id: string) => d.exercises.find((e) => e.id === id)!;
   const needsBw = a.items.some((i) => ['bodyweight_plus_load', 'assisted'].includes(exOf(i.exerciseId).loading)) && a.bodyweight === null;
   const anyLogged = a.items.some((i) => i.logged.length);
@@ -370,7 +372,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         );
         if (sheet === 'new') return (
           <Sheet title="New exercise" onClose={() => setSheet('add')} closeLabel="Back">
-            <ExerciseForm ex={{ id: uuid(), name: addQuery.trim(), muscle: null, secondary_muscles: [], day_type: a.dayType, rep_min: 8, rep_max: 12, weight_step: 2.5, loading: 'stack', bar_weight: null, active: addKeep }}
+            <ExerciseForm ex={draft ?? { id: uuid(), name: addQuery.trim(), muscle: null, secondary_muscles: [], day_type: a.dayType, rep_min: 8, rep_max: 12, weight_step: 2.5, loading: 'stack', bar_weight: null, active: addKeep }}
               muscles={s.muscles} extra={opts} onCancel={() => setSheet('add')}
               onSave={(e) => { const ex = { ...e, active: addKeep || e.active }; save('exercises', { ...ex }); addExercise(ex, addSets, addKeep); }} />
           </Sheet>
@@ -379,29 +381,49 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         const q = addQuery.trim().toLowerCase();
         const list = d.exercises.filter((e) => !inSession.has(e.id) && (!q || e.name.toLowerCase().includes(q) || (s.muscles[e.muscle ?? ''] ?? '').toLowerCase().includes(q)))
           .sort((x, y) => Number(y.day_type === a.dayType) - Number(x.day_type === a.dayType) || Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
+        const lib = searchLibrary(libraryFor(d.exercises), q, s.muscles, a.dayType);
         return (
           <Sheet title="Add exercise" onClose={() => setSheet(null)}>
             {opts}
             <input type="search" placeholder="Search name or muscle" value={addQuery} onInput={(e) => setAddQuery((e.target as HTMLInputElement).value)} style="margin:0.5rem 0" />
-            <button class="secondary" onClick={() => setSheet('new')}>Create a new exercise{q ? ` "${addQuery.trim()}"` : ''}</button>
+            <button class="secondary" onClick={() => { setDraft(null); setSheet('new'); }}>Create a new exercise{q ? ` "${addQuery.trim()}"` : ''}</button>
+            {list.length > 0 && <p class="list-head">Your exercises</p>}
             {list.map((e) => (
               <button class="list-btn" onClick={() => addExercise(e, addSets, addKeep)}>
                 {e.name}<span class="muted">{e.muscle ? ` · ${s.muscles[e.muscle] ?? e.muscle}` : ''}{e.active ? '' : ' (not in program)'}</span>
               </button>
             ))}
-            {!list.length && <p class="muted">No match. Create it as a new exercise.</p>}
+            {lib.length > 0 && <p class="list-head">Library <span class="muted">(tap to check and save)</span></p>}
+            {lib.map((l) => (
+              <button class="list-btn" onClick={() => { setDraft(fromLibrary(l, addKeep)); setSheet('new'); }}>
+                {l.name}<span class="muted"> · {s.muscles[l.muscle ?? ''] ?? l.muscle}</span>
+              </button>
+            ))}
+            {!list.length && !lib.length && <p class="muted">No match. Create it as a new exercise.</p>}
           </Sheet>
         );
       })()}
       {sheet && typeof sheet === 'object' && (() => {
         const it = a.items.find((i) => i.key === sheet.swap)!;
         const cur = exOf(it.exerciseId);
-        const opts = d.exercises.filter((e) => e.id !== cur.id && e.muscle === cur.muscle)
-          .sort((x, y) => Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
+        const sw = swapOptions(cur, d.exercises.filter((e) => !a.items.some((i) => i.exerciseId === e.id)), libraryFor(d.exercises));
+        const mine = (e: Exercise) => (
+          <button class="list-btn" onClick={() => swap(it, e.id)}>{e.name}<span class="muted">{e.active ? '' : ' (not in program)'}</span></button>
+        );
+        const fromLib = (l: LibraryExercise) => (
+          <button class="list-btn" onClick={() => { const ex = fromLibrary(l, false); save('exercises', { ...ex }); d.exercises.push(ex); storeCache(d); swap(it, ex.id); }}>
+            {l.name}<span class="muted"> · new from the library</span>
+          </button>
+        );
         return (
           <Sheet title={`Swap ${cur.name}`} onClose={() => setSheet(null)}>
-            {opts.length ? opts.map((e) => <button class="list-btn" onClick={() => swap(it, e.id)}>{e.name}{e.active ? '' : <span class="muted"> (not in program)</span>}</button>)
-              : <p class="muted">No other exercise for this muscle yet. Add one in Edit program.</p>}
+            {sw.movement && <p class="list-head">Same movement: {MOVEMENTS[sw.movement] ?? sw.movement}</p>}
+            {sw.sameMine.map(mine)}
+            {sw.sameLib.map(fromLib)}
+            {sw.muscleMine.length > 0 && <p class="list-head">Same muscle, other movement</p>}
+            {sw.muscleMine.map(mine)}
+            {!sw.sameMine.length && !sw.sameLib.length && !sw.muscleMine.length && <p class="muted">Nothing similar yet. Use + Add exercise to pick any exercise.</p>}
+            {!sw.movement && <p class="muted tiny">Set this exercise's movement in Edit program to get better swaps.</p>}
           </Sheet>
         );
       })()}

@@ -46,7 +46,7 @@ export async function loadTraining(): Promise<TrainingData> {
   const sb = supabase!;
   const since = addDays(localDate(), -HISTORY_DAYS);
   const [exercises, pv, sessions, weighIns] = await Promise.all([
-    all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,secondary_muscles,day_type,rep_min,rep_max,weight_step,loading,bar_weight,active').is('deleted_at', null).order('name').range(a, b)),
+    all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,secondary_muscles,day_type,rep_min,rep_max,weight_step,loading,bar_weight,movement,active').is('deleted_at', null).order('name').range(a, b)),
     sb.from('program_versions').select('id').eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1),
     all<SessionRow>((a, b) => sb.from('sessions').select('id,date,day_type,started_at,ended_at,exclude_reason').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
     all<WeighIn>((a, b) => sb.from('weigh_ins').select('date,weight_kg').is('deleted_at', null).gte('date', addDays(localDate(), -30)).order('date').range(a, b)),

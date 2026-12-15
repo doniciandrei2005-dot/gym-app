@@ -6,6 +6,7 @@ import { save, softDelete } from '../data/outbox';
 import { uuid } from '../lib/dates';
 import { go } from '../lib/route';
 import { Switch } from './ui';
+import { libraryFor, searchLibrary, fromLibrary, movementOf, MOVEMENTS } from '../data/library';
 import { BAR_LOADINGS, type Exercise, type Loading } from '../rules/types';
 
 const DAYS: [string, string][] = [['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['abs', 'Abs (rotation)']];
@@ -29,6 +30,7 @@ export function Program() {
   const [day, setDay] = useState('push');
   const [editEx, setEditEx] = useState<Exercise | null>(null);
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
   useEffect(() => { loadTraining().then(setD).catch(() => undefined); }, []);
   if (!d || !settings) return <section class="card empty">Loading…</section>;
 
@@ -71,7 +73,7 @@ export function Program() {
   }
 
   if (editEx) return (
-    <ExerciseForm ex={editEx} muscles={settings.muscles} onCancel={() => setEditEx(null)} onSave={(e) => {
+    <ExerciseForm ex={editEx} title={d.exercises.some((x) => x.id === editEx.id) ? 'Edit exercise' : 'New exercise'} muscles={settings.muscles} onCancel={() => setEditEx(null)} onSave={(e) => {
       saveExercise(e);
       const i = d.exercises.findIndex((x) => x.id === e.id);
       if (i >= 0) d.exercises[i] = e; else d.exercises.push(e);
@@ -82,16 +84,25 @@ export function Program() {
 
   if (adding) {
     const used = new Set(slots.map((x) => x.exercise_id));
-    const opts = d.exercises.filter((e) => !used.has(e.id)).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+    const q = query.trim().toLowerCase();
+    const opts = d.exercises.filter((e) => !used.has(e.id) && (!q || e.name.toLowerCase().includes(q) || (settings.muscles[e.muscle ?? ''] ?? '').toLowerCase().includes(q)))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+    const lib = searchLibrary(libraryFor(d.exercises), q, settings.muscles, day);
     return (
       <>
         <button class="link back" onClick={() => setAdding(false)}>‹ Back to {DAYS.find(([k]) => k === day)?.[1]}</button>
         <h2 class="card-title">Add an exercise</h2>
         <button class="secondary" style="margin:0 0 0.75rem" onClick={() => setEditEx({ id: uuid(), name: '', muscle: null, day_type: day === 'abs' ? 'abs' : day,
           rep_min: 5, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true })}>Create a new exercise</button>
-        <section class="card">
+        <input type="search" placeholder="Search name or muscle" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} style="margin:0 0 0.75rem" />
+        {opts.length > 0 && <section class="card">
+          <p class="list-head">Your exercises</p>
           {opts.map((e) => <button class="list-btn" onClick={() => addSlot(e.id)}>{e.name}<span class="muted">{e.active ? '' : ' (not in program)'}</span></button>)}
-        </section>
+        </section>}
+        {lib.length > 0 && <section class="card">
+          <p class="list-head">Library <span class="muted">(tap to check and save)</span></p>
+          {lib.map((l) => <button class="list-btn" onClick={() => setEditEx(fromLibrary(l, true))}>{l.name}<span class="muted"> · {settings.muscles[l.muscle ?? ''] ?? l.muscle}</span></button>)}
+        </section>}
       </>
     );
   }
@@ -140,7 +151,7 @@ export function Program() {
 }
 
 /** extra: shown above Save (the session's add sheet puts its sets and program switch there). */
-export function ExerciseForm({ ex, muscles, onSave, onCancel, extra }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void; extra?: preact.ComponentChildren }) {
+export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void; extra?: preact.ComponentChildren; title?: string }) {
   const [e, setE] = useState<Exercise>({ ...ex, secondary_muscles: ex.secondary_muscles ?? [] });
   const others = e.secondary_muscles ?? [];
   const toggle = (m: string) => set('secondary_muscles', others.includes(m) ? others.filter((x) => x !== m) : [...others, m]);
@@ -150,7 +161,7 @@ export function ExerciseForm({ ex, muscles, onSave, onCancel, extra }: { ex: Exe
   const valid = e.name.trim().length > 0 && e.rep_min > 0 && e.rep_max >= e.rep_min && e.weight_step > 0;
   return (
     <section class="card form">
-      {!extra && <h2>{ex.name ? 'Edit exercise' : 'New exercise'}</h2>}
+      {!extra && <h2>{title ?? (ex.name ? 'Edit exercise' : 'New exercise')}</h2>}
       <label>Name<input value={e.name} onInput={(x) => set('name', (x.target as HTMLInputElement).value)} /></label>
       <label>Muscle
         <select value={e.muscle ?? ''} onChange={(x) => set('muscle', (x.target as HTMLSelectElement).value || null)}>
@@ -166,6 +177,12 @@ export function ExerciseForm({ ex, muscles, onSave, onCancel, extra }: { ex: Exe
           ))}
         </div>
       </div>
+      <label>Movement <span class="muted">(for swaps)</span>
+        <select value={e.movement ?? movementOf(e) ?? ''} onChange={(x) => set('movement', (x.target as HTMLSelectElement).value || null)}>
+          <option value="">Not set</option>
+          {Object.entries(MOVEMENTS).map(([k, l]) => <option value={k}>{l}</option>)}
+        </select>
+      </label>
       <label>Equipment
         <select value={e.loading} onChange={(x) => {
           const l = (x.target as HTMLSelectElement).value as Loading;
@@ -186,7 +203,7 @@ export function ExerciseForm({ ex, muscles, onSave, onCancel, extra }: { ex: Exe
       {!extra && <Switch label="In my program" hint="Turn off to keep the history but hide it from swaps" checked={e.active} onChange={(v) => set('active', v)} />}
       {extra}
       <div style="height:0.75rem" />
-      <button class="primary" disabled={!valid} onClick={() => onSave({ ...e, name: e.name.trim(), secondary_muscles: others.filter((m) => m !== e.muscle) })}>Save</button>
+      <button class="primary" disabled={!valid} onClick={() => onSave({ ...e, name: e.name.trim(), movement: e.movement ?? movementOf(e), secondary_muscles: others.filter((m) => m !== e.muscle) })}>Save</button>
       <button class="ghost" onClick={onCancel}>Cancel</button>
     </section>
   );

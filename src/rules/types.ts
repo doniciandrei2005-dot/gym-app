@@ -17,6 +17,8 @@ export interface Exercise {
   rep_max: number;
   weight_step: number;
   loading: Loading;
+  /** Movement pattern (keys in data/library MOVEMENTS); null = guessed from the name. */
+  movement?: string | null;
   /** Barbell or Smith machine: the bar's own weight in kg (counted in the logged weight). */
   bar_weight?: number | null;
   active: boolean;
