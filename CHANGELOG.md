@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0 (2026-12-15)
+- Add exercise during a session: "+ Add exercise" under the cards. Pick an existing exercise (search by name or muscle) or create a new one; it goes right after the exercise you are on, with today's adjustments (fewer sets, 2 short) applied. Choose the number of sets, and "Keep it in the program" also adds it to that day's program from the next session.
+- Exercises can work more than one muscle: a main muscle plus "Also works" muscles, which count half in weekly sets and in the muscle chart.
+- More equipment types: barbell and Smith machine (logged with the bar; bar weight per exercise, plates per side shown), kettlebell, and assisted machine (log the kg of help; less help counts as stronger and progression lowers the help). Plate-loaded machines keep per side or total.
+- Tap the weight or reps number in a set to type it (decimal comma works), besides the - and + buttons.
+- Needs migration 0013_exercise_types.sql (adds two columns, deletes nothing). Run it before updating, or the exercise list fails to load.
+
 ## 0.27.1 (2026-12-15)
 - Fix: HRV readings outside 5-250 ms are ignored. Another app writes one HRV reading per night in a different unit (5,000-32,000); it was averaged in with the Watch's readings, so "normal" HRV showed ~3,900 ms and the score fell to 0. Migration 0012_hrv_range.sql recalculates every morning (no rows deleted); the app also ignores such mornings on its own.
 

@@ -21,10 +21,15 @@ export interface Recommendation {
   reason: string;
 }
 
+/** +1 when more weight is harder, -1 on an assisted machine (more help is easier). */
+export const heavier = (ex: Exercise) => (ex.loading === 'assisted' ? -1 : 1);
+
 /** Load used in the e1RM formula: adds bodyweight for weighted bodyweight lifts. */
 export function effectiveLoad(ex: Exercise, s: Pick<PastSet, 'weight' | 'bodyweight'>, bwToday: number | null): number {
-  if (ex.loading === 'bodyweight_plus_load' || ex.loading === 'bodyweight') {
+  if (ex.loading === 'bodyweight_plus_load' || ex.loading === 'bodyweight' || ex.loading === 'assisted') {
     const bw = s.bodyweight ?? bwToday ?? 0;
+    // Assisted machine: the logged weight is the help, so the load is bodyweight minus it.
+    if (ex.loading === 'assisted') return Math.max(0, bw - s.weight);
     return bw + (ex.loading === 'bodyweight' ? 0 : s.weight);
   }
   return s.weight;
@@ -67,12 +72,13 @@ export function recommend(inp: RecommendInput): Recommendation {
 
   const lastW = last.sets[0].weight;
   if (last.sets[0].reps > ex.rep_max) {
-    const w = roundToStep(lastW + ex.weight_step, ex.weight_step);
+    // Heavier = one step more weight, or one step less help on an assisted machine.
+    const w = roundToStep(Math.max(0, lastW + heavier(ex) * ex.weight_step), ex.weight_step);
     const reps = E ? projectedReps(loadOf(w), E) : ex.rep_min;
     return {
       sets: repeat({ weight: w, reps: Math.max(reps, 1), min: true }),
       baseE1rm: E,
-      reason: `Set 1 last time was ${last.sets[0].reps} reps, above ${ex.rep_max}: +${ex.weight_step} kg.`,
+      reason: `Set 1 last time was ${last.sets[0].reps} reps, above ${ex.rep_max}: ${heavier(ex) > 0 ? '+' : '-'}${ex.weight_step} kg${heavier(ex) > 0 ? '' : ' help'}.`,
     };
   }
   const sets: SetPlan[] = [];
@@ -87,7 +93,7 @@ export function recommend(inp: RecommendInput): Recommendation {
 export function adjustAfterSet(ex: Exercise, logged: { weight: number; reps: number }, next: SetPlan, E: number | null,
   bw: number | null, below: number): SetPlan {
   if (logged.reps >= below) return next;
-  const w = roundToStep(Math.max(0, logged.weight - ex.weight_step), ex.weight_step);
+  const w = roundToStep(Math.max(0, logged.weight - heavier(ex) * ex.weight_step), ex.weight_step);
   const reps = E ? projectedReps(effectiveLoad(ex, { weight: w, bodyweight: null }, bw), E) : next.reps;
   return { weight: w, reps: Math.max(reps, 1), min: true };
 }

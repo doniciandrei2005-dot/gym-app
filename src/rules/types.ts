@@ -1,14 +1,24 @@
-export type Loading = 'stack' | 'plates_total' | 'plates_per_side' | 'dumbbell' | 'bodyweight_plus_load' | 'bodyweight';
+export type Loading = 'stack' | 'plates_total' | 'plates_per_side' | 'barbell' | 'smith' | 'dumbbell' | 'kettlebell'
+  | 'bodyweight_plus_load' | 'bodyweight' | 'assisted';
+
+/** Loading types whose logged weight is the bar plus plates (bar weight in Exercise.bar_weight). */
+export const BAR_LOADINGS: Loading[] = ['barbell', 'smith'];
+/** Loading types where bodyweight is part of the load. */
+export const BODYWEIGHT_LOADINGS: Loading[] = ['bodyweight_plus_load', 'bodyweight', 'assisted'];
 
 export interface Exercise {
   id: string;
   name: string;
   muscle: string | null;
+  /** Other muscles it works; they count half in weekly sets and the muscle chart. */
+  secondary_muscles?: string[];
   day_type: string | null;
   rep_min: number;
   rep_max: number;
   weight_step: number;
   loading: Loading;
+  /** Barbell or Smith machine: the bar's own weight in kg (counted in the logged weight). */
+  bar_weight?: number | null;
   active: boolean;
 }
 
