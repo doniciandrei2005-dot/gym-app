@@ -68,7 +68,7 @@ export function Photos({ s }: { s: Settings }) {
 }
 
 /** A photo, blurred until tapped. */
-function Thumb({ p, caption, big }: { p: PhotoRow; caption?: string; big?: boolean }) {
+export function Thumb({ p, caption, big }: { p: PhotoRow; caption?: string; big?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [show, setShow] = useState(false);
   const [err, setErr] = useState(false);

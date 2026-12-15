@@ -18,7 +18,7 @@ import { useFood, saveDay, type FoodData } from '../data/food';
 import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
 import { useBodyLog, type BodyLog } from '../data/bodylog';
 import { useGame } from '../data/game';
-import { GameCard } from './Game';
+import { GameCard, CheckinReveal } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
 
@@ -64,6 +64,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     <>
       {err && <p class="muted small-left">{err}</p>}
       {game && <GameCard g={game} />}
+      <CheckinReveal s={s} log={log} />
       <section class={'card hero v-' + v.verdict}>
         <div class="hero-top">
           <h2 class="hero-title">{headline}</h2>

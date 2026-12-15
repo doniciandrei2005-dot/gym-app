@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULTS, type Settings } from '../config/defaults';
 import { addDays } from '../lib/dates';
-import { computeGame, levelFrom, muscleLevel, monthRecap, type GameInput, type GSet } from './game';
+import { computeGame, levelFrom, muscleLevel, monthRecap, titleFor, chapters, planBeatsBest, xpByDay, type GameInput, type GSet } from './game';
 import type { Exercise } from './types';
 import type { DayTotals, Target } from './nutrition';
 import type { RecoveryDay } from './recovery';
@@ -43,11 +43,17 @@ describe('XP only for following the plan', () => {
     const g = computeGame(input({ sessions: [{ id: 'a', date: START, day_type: 'push' }], sets: sets('a', 80, [8, 8, 8, 8, 8]) }));
     expect(dayXp(g, START, 'session')!.xp).toBe(S.game.xp.session);
   });
-  it('a short session earns its share; an adjusted session counts in full', () => {
+  it('a short session earns its share; a reduced or stopped session counts in full', () => {
     const short = computeGame(input({ sessions: [{ id: 'a', date: START, day_type: 'push' }], sets: sets('a', 80, [8]) }));
     expect(dayXp(short, START, 'session')!.xp).toBe(Math.round(S.game.xp.session / 3));
     const adj = computeGame(input({ sessions: [{ id: 'a', date: START, day_type: 'push', exclude_reason: 'Recovery: reduce' }], sets: sets('a', 80, [8, 8]) }));
     expect(dayXp(adj, START, 'session')!.xp).toBe(S.game.xp.session);
+    const sleep = computeGame(input({ sessions: [{ id: 'a', date: START, day_type: 'push', exclude_reason: 'Recovery: short sleep' }], sets: sets('a', 80, [8]) }));
+    expect(dayXp(sleep, START, 'session')!.xp).toBe(Math.round(S.game.xp.session / 3));
+    const gate = computeGame(input({ sessions: [{ id: 'a', date: START, day_type: 'push', readiness: 'reduced' }], sets: sets('a', 80, [8, 8]) }));
+    expect(dayXp(gate, START, 'session')!.xp).toBe(S.game.xp.session);
+    const stop = computeGame(input({ sessions: [{ id: 'a', date: START, day_type: 'push', exclude_reason: 'Stop rule' }], sets: sets('a', 80, [8]) }));
+    expect(dayXp(stop, START, 'session')!.xp).toBe(S.game.xp.session);
   });
   it('training on a Rest verdict earns 0, resting on it earns the full session XP', () => {
     const r = [rec(START, { illness: 'fever_aches_chest' }), rec(addDays(START, 1), { illness: 'fever_aches_chest' })];
@@ -161,6 +167,43 @@ describe('badges, bank and recap', () => {
     expect(r.sessions).toBe(3);
     expect(r.xp).toBeGreaterThan(0);
     expect(r.xpAfter - r.xpBefore).toBe(r.xp);
+  });
+});
+
+describe('shield, titles, chapters, plan beats best', () => {
+  it('a streak shield covers one missed week after 8 weeks on plan', () => {
+    const s3 = { ...S, scorecard: { ...S.scorecard, plannedSessionsPerWeek: 3 } };
+    const mons = [...Array(11).keys()].map((i) => addDays(START, 7 * i));
+    const ss = mons.filter((_, i) => i !== 8).flatMap((m) => week(m, 3));
+    const g = computeGame(input({ s: s3, today: addDays(mons[10], 6), sessions: ss, sets: ss.flatMap((q) => sets(q.id, 80, [8, 8, 8])) }));
+    expect(g.weeks[8]).toMatchObject({ onPlan: null, shielded: true });
+    expect(g.streak).toBe(10);
+    expect(g.shields).toMatchObject({ held: 0, towardsNext: 2 });
+    const ss2 = mons.filter((_, i) => i !== 3).flatMap((m) => week(m, 3));
+    const g2 = computeGame(input({ s: s3, today: addDays(mons[10], 6), sessions: ss2, sets: ss2.flatMap((q) => sets(q.id, 80, [8, 8, 8])) }));
+    expect(g2.weeks[3].onPlan).toBe(false);
+    expect(g2.streak).toBe(7);
+  });
+  it('titles by level', () => {
+    expect(titleFor(1)).toEqual({ title: 'Rookie', next: [5, 'Regular'] });
+    expect(titleFor(12).title).toBe('Committed');
+    expect(titleFor(80)).toEqual({ title: 'Elite', next: null });
+  });
+  it('chapters are 8-week blocks from the start', () => {
+    const c = chapters('2026-10-28', '2026-12-30', 56);
+    expect(c).toHaveLength(2);
+    expect(c[0]).toMatchObject({ n: 1, start: '2026-10-28', end: '2026-12-22', current: false });
+    expect(c[1]).toMatchObject({ n: 2, start: '2026-12-23', current: true });
+  });
+  it('plan beats best only when the planned sets give a higher e1RM', () => {
+    const past = [{ sets: [{ weight: 80, reps: 8, bodyweight: null, set_number: 1 }] }];
+    expect(planBeatsBest(EX, [{ weight: 80, reps: 9 }], past, 10, null)).toBe(true);
+    expect(planBeatsBest(EX, [{ weight: 80, reps: 8 }], past, 10, null)).toBe(false);
+    expect(planBeatsBest(EX, [{ weight: 80, reps: 9 }], [], 10, null)).toBe(false);
+  });
+  it('xp by day covers the range', () => {
+    const g = computeGame(input({ sessions: week(START, 1), sets: sets(`${START}-0`, 80, [8, 8, 8]) }));
+    expect(xpByDay(g, START, addDays(START, 6)).get(START)).toBeGreaterThan(0);
   });
 });
 

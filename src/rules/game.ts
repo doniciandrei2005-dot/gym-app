@@ -5,7 +5,7 @@
 // - XP comes only from FOLLOWING THE PLAN, never from doing more. Extra sets, a second session in a day, training on a
 //   Rest verdict or past the days-in-a-row limit, eating under the calorie range, or losing weight faster than the
 //   target check allows all earn 0.
-// - A reduced or adjusted session, and a rest day the app asked for, count in full.
+// - A reduced session (recovery or readiness check) or one stopped for symptoms, and a rest day the app asked for, count in full.
 // - Streaks count weeks, not days; sick, away and trip weeks pause them. XP is never taken away.
 import { addDays } from '../lib/dates';
 import type { Settings } from '../config/defaults';
@@ -17,7 +17,18 @@ import { sessionE1rm, weekStart, type StatSet } from './stats';
 import { effectiveLoad } from './recommend';
 import { trend, type FlaggedWeighIn } from './weight';
 
-export interface GSession { id: string; date: string; day_type: string; exclude_reason?: string | null }
+export interface GSession { id: string; date: string; day_type: string; exclude_reason?: string | null; readiness?: string | null }
+
+/**
+ * Sets the plan asked for in a session, given how the day adjusted it: stopped for symptoms counts in full ('full');
+ * a reduced session (recovery reduce/rest, or the readiness check) asks `reducedSets` per exercise; others the normal plan.
+ */
+export function adjustedSets(q: GSession, normal: number, reducedSets: number): number | 'full' {
+  const r = q.exclude_reason ?? '';
+  if (r.startsWith('Stop')) return 'full';
+  if (q.readiness === 'reduced' || /reduce|rest day/i.test(r)) return Math.min(normal, reducedSets);
+  return normal;
+}
 export interface GSet { session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null }
 export interface GSlot { day_type: string; exercise_id: string; sets: number; backup_for: string | null; abs_rotation: boolean }
 
@@ -60,6 +71,8 @@ export interface GameWeek {
   quests: Quest[];
   xp: number;
   banked: boolean;
+  /** A missed week covered by a streak shield. */
+  shielded?: boolean;
 }
 
 export interface Badge { id: string; group: string; title: string; need: string; date: string | null; progress: [number, number] | null }
@@ -74,6 +87,8 @@ export interface GameState {
   level: Level;
   streak: number;
   bestStreak: number;
+  /** Streak shields held, and weeks on plan towards the next one. */
+  shields: { held: number; towardsNext: number; every: number };
   badges: Badge[];
   /** Per exercise, its sessions since the start with the XP each earned (running total). */
   exercise: Map<string, ExXp[]>;
@@ -117,7 +132,6 @@ export function computeGame(x: GameInput): GameState {
   for (const q of sortedSessions) if (!firstSession.has(q.date)) firstSession.set(q.date, q);
   const setsOf = new Map<string, GSet[]>();
   for (const st of x.sets) { const a = setsOf.get(st.session_id) ?? []; a.push(st); setsOf.set(st.session_id, a); }
-  const plannedSets = (dayType: string) => x.slots.filter((sl) => sl.day_type === dayType && !sl.backup_for && !sl.abs_rotation).reduce((n, sl) => n + sl.sets, 0);
   const recByDate = new Map(x.recovery.map((r) => [r.date, r]));
   const foodByDate = new Map((x.food ?? []).map((r) => [r.date, r.t]));
   const creatine = new Set(x.creatine);
@@ -168,9 +182,11 @@ export function computeGame(x: GameInput): GameState {
       if (isRestVerdict(v)) items.push({ key: 'session', label: 'Trained on a rest day', xp: 0 });
       else if (streakBefore >= s.training.maxSessionsInARow) items.push({ key: 'session', label: `${streakBefore + 1} days in a row`, xp: 0 });
       else {
-        const planned = plannedSets(q.day_type);
         const n = (setsOf.get(q.id) ?? []).length;
-        const share = q.exclude_reason || !planned ? 1 : Math.min(1, n / planned);
+        const slots = x.slots.filter((sl) => sl.day_type === q.day_type && !sl.backup_for && !sl.abs_rotation);
+        const adj = slots.map((sl) => adjustedSets(q, sl.sets, s.training.reducedSessionSets));
+        const planned = adj.includes('full') ? 0 : (adj as number[]).reduce((a, v) => a + v, 0);
+        const share = !planned ? 1 : Math.min(1, n / planned);
         sessionCredit.set(q.id, share);
         items.push({ key: 'session', label: share >= 1 ? 'Session done' : `Session, ${n} of ${planned} sets`, xp: Math.round(g.xp.session * share) });
       }
@@ -277,6 +293,13 @@ export function computeGame(x: GameInput): GameState {
     }
   }
 
+  // Streak shield: one free pass for every `shield.everyWeeks` weeks on plan (up to `shield.max` held). A missed week
+  // with a shield in hand uses it and counts as paused instead of ending the streak.
+  let shields = 0, sinceShield = 0;
+  for (const wk of weeks) {
+    if (wk.onPlan === true) { if (++sinceShield >= g.shield.everyWeeks) { sinceShield = 0; shields = Math.min(g.shield.max, shields + 1); } }
+    else if (wk.onPlan === false && shields > 0) { shields--; wk.onPlan = null; wk.shielded = true; }
+  }
   // Streak: the current week counts once it is met; paused weeks are skipped; one missed week ends it.
   let streak = 0, best = 0, run = 0, ended = false;
   for (let i = weeks.length - 1; i >= 0; i--) {
@@ -299,7 +322,7 @@ export function computeGame(x: GameInput): GameState {
   const badges = computeBadges(x, start, days, weeks, exercise, best, bank.badges, exOf);
   const newBadgesToBank: Record<string, string> = {};
   for (const b of badges) if (b.date && !bank.badges[b.id]) newBadgesToBank[b.id] = b.date;
-  return { start, days, weeks, total, level, streak, bestStreak: best, badges, exercise, toBank, newBadgesToBank };
+  return { start, days, weeks, total, level, streak, bestStreak: best, shields: { held: shields, towardsNext: sinceShield, every: g.shield.everyWeeks }, badges, exercise, toBank, newBadgesToBank };
 }
 
 /**
@@ -335,8 +358,9 @@ function exerciseXp(x: GameInput, start: string, verdict: (d: string) => Verdict
         // Only the day's credited session earns (not a second one, not one on a Rest day or past the in-a-row limit).
         if (sessionCredit.has(q.id) && !isRestVerdict(verdict(q.date))) {
           const slot = x.slots.find((sl) => sl.day_type === q.day_type && sl.exercise_id === ex.id && !sl.backup_for);
-          const planned = slot?.sets ?? sets.length;
-          const share = q.exclude_reason ? 1 : Math.min(1, sets.length / Math.max(1, planned));
+          const adj = adjustedSets(q, slot?.sets ?? sets.length, x.s.training.reducedSessionSets);
+          const planned = adj === 'full' ? sets.length : adj;
+          const share = Math.min(1, sets.length / Math.max(1, planned));
           parts.push({ key: 'done', label: share >= 1 ? 'Sets done' : `${sets.length} of ${planned} sets`, xp: Math.round(e.session * share) });
           if (prev) {
             if (top > prev.top + 1e-6) parts.push({ key: 'weight', label: 'More weight', xp: e.weightUp });
@@ -471,4 +495,40 @@ export function monthRecap(g: GameState, month: string): Recap {
     days: ds.length,
     quests: ds.reduce((a, d) => a + d.items.filter((i) => i.key === 'quest' && !i.label.startsWith('All')).length, 0),
   };
+}
+
+/** Title shown under the level: the last one whose level has been reached. */
+export const TITLES: [number, string][] = [[1, 'Rookie'], [5, 'Regular'], [10, 'Committed'], [15, 'Disciplined'], [20, 'Iron'], [30, 'Steel'], [40, 'Veteran'], [50, 'Elite']];
+export function titleFor(level: number): { title: string; next: [number, string] | null } {
+  let i = 0;
+  while (i + 1 < TITLES.length && TITLES[i + 1][0] <= level) i++;
+  return { title: TITLES[i][1], next: TITLES[i + 1] ?? null };
+}
+
+export interface Chapter { n: number; start: string; end: string; current: boolean }
+/** Chapters: blocks of `days` days from the start date (8 weeks = four check-ins and target checks). */
+export function chapters(start: string, today: string, days: number): Chapter[] {
+  const out: Chapter[] = [];
+  for (let n = 1, d = start; d <= today; n++, d = addDays(d, days)) {
+    const end = addDays(d, days - 1);
+    out.push({ n, start: d, end, current: today <= end });
+  }
+  return out;
+}
+
+/** XP of each day from `from` to `to` (banked weeks spread evenly over their days). */
+export function xpByDay(g: GameState, from: string, to: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const w of g.weeks) if (w.banked) for (let i = 0; i < 7; i++) out.set(addDays(w.start, i), Math.round(w.xp / 7));
+  for (const d of g.days) out.set(d.date, d.xp);
+  for (const k of [...out.keys()]) if (k < from || k > to) out.delete(k);
+  return out;
+}
+
+/** Best e1RM the planned sets would give, and whether that beats every session before. */
+export function planBeatsBest(ex: Exercise, plan: { weight: number; reps: number }[], past: { sets: StatSet[] }[], maxReps: number, bw: number | null): boolean {
+  if (!plan.length || !past.length) return false;
+  const before = Math.max(0, ...past.map((p) => sessionE1rm(ex, p.sets, maxReps, bw)));
+  const planned = sessionE1rm(ex, plan.map((p, i) => ({ weight: p.weight, reps: p.reps, bodyweight: bw, set_number: i + 1 })), maxReps, bw);
+  return before > 0 && planned > before * 1.0001;
 }
