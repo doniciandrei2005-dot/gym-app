@@ -1,3 +1,4 @@
+import { scoreBand } from './ScoreBar';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useTraining, bodyweightToday, type TrainingData } from '../data/training';
@@ -238,16 +239,19 @@ function Recovery({ b, s }: { b: BodyData; s: Settings }) {
   const from = addDays(today, -29);
   const ctx = { trips: b.trips, partyDates: b.partyDates };
   const rows = useMemo(() => b.recovery.filter((r) => r.date >= from).map((r) => ({ r, v: verdictFor(b.recovery, r.date, ctx, s.recovery) })), [b, s]);
-  const cls = (sc: number | null) => (sc === null ? 'none' : sc < 35 ? 'bad' : sc < 50 ? 'warn' : 'good');
-  const alcohol = rows.filter(({ r }) => r.alcohol || b.partyDates.includes(r.date)).length;
+  const centre = s.recovery.scoreCentre;
+  const cls = (sc: number | null) => scoreBand(sc, centre);
+  // A party day's alcohol shows on the NEXT morning (party_days holds the night out).
+  const afterAlcohol = (r: { date: string; alcohol: boolean | null }) => !!r.alcohol || b.partyDates.includes(addDays(r.date, -1));
+  const alcohol = rows.filter(({ r }) => afterAlcohol(r)).length;
   const shortN = rows.filter(({ r }) => r.sleep_h !== null && r.sleep_h < s.recovery.shortSleepH).length;
   return (
     <>
       <section class="card">
         <h2 class="card-title">Recovery score, 30 days</h2>
-        <BarChart label="Recovery score per morning" unit="" yMax={100} ref={50} refLabel="your normal"
-          bars={rows.map(({ r, v }) => ({ date: r.date, y: v.score, cls: cls(v.score), note: [r.alcohol ? 'after alcohol' : '', r.away ? 'away' : ''].filter(Boolean).join(', ') || undefined }))} />
-        <p class="hint">Green 50 and up, yellow 35 to 49, red under 35. {alcohol} morning{alcohol === 1 ? '' : 's'} after alcohol in this range.</p>
+        <BarChart label="Recovery score per morning" unit="" yMax={100} ref={centre} refLabel="your normal"
+          bars={rows.map(({ r, v }) => ({ date: r.date, y: v.score, cls: cls(v.score), note: [afterAlcohol(r) ? 'after alcohol' : '', r.away ? 'away' : ''].filter(Boolean).join(', ') || undefined }))} />
+        <p class="hint">Green {centre} (your normal) and up, yellow {centre - 15} to {centre - 1}, red under {centre - 15}. {alcohol} morning{alcohol === 1 ? '' : 's'} after alcohol in this range.</p>
       </section>
       <section class="card">
         <h2 class="card-title">Sleep</h2>

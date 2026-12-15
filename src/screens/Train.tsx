@@ -307,7 +307,12 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
 
   function swap(item: SessionItem, exerciseId: string) {
     const slot = d.slots.find((x) => x.id === item.slotId) ?? null;
-    const ni = planItem(d, s, a.dayType, exerciseId, slot ? { ...slot, sets: item.plan.length } : null, a.bodyweight, item.position, item.isAbs);
+    const ni = planItem(d, s, a.dayType, exerciseId, { id: slot?.id ?? '', sets: item.plan.length, position: item.position,
+      // The slot's start weight belongs to its own exercise; another one starts empty (or at the bar).
+      start_weight: slot && slot.exercise_id === exerciseId ? slot.start_weight : BAR_LOADINGS.includes(exOf(exerciseId).loading) ? exOf(exerciseId).bar_weight ?? null : null }, a.bodyweight, item.position, item.isAbs);
+    ni.slotId = slot?.id ?? null;
+    // Today's adjustments carry over to the new exercise: fewer sets (kept by the set count above) or every set 2 short.
+    if (a.readiness === 'all_sets_2_short') ni.plan = ni.plan.map((p) => ({ ...p, reps: Math.max(1, p.reps - 2), min: false }));
     update({ ...a, items: a.items.map((i) => (i.key === item.key ? ni : i)) });
     setSheet(null);
   }
@@ -347,6 +352,9 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       // Keep the phone's copy current so the next plan works offline.
       const c = cached();
       if (c) {
+        // The copy may already hold this session (a reload during it, or unsent rows laid on top): replace, don't add twice.
+        c.sessions = c.sessions.filter((x) => x.id !== done.id);
+        c.sets = c.sets.filter((x) => x.session_id !== done.id);
         c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason, readiness: done.readiness });
         for (const i of done.items) for (const x of i.logged) c.sets.push({ id: x.id, session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
         storeCache(c);
@@ -442,7 +450,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         if (sheet === 'new') return (
           <Sheet title="New exercise" onClose={() => setSheet('add')} closeLabel="Back">
             <ExerciseForm ex={draft ?? { id: uuid(), name: addQuery.trim(), muscle: null, secondary_muscles: [], day_type: a.dayType, rep_min: 8, rep_max: 12, weight_step: 2.5, loading: 'stack', bar_weight: null, active: addKeep }}
-              muscles={s.muscles} extra={opts} onCancel={() => setSheet('add')}
+              muscles={s.muscles} extra={opts} taken={d.exercises} onCancel={() => setSheet('add')}
               onSave={(e) => { const ex = { ...e, active: addKeep || e.active }; save('exercises', { ...ex }); addExercise(ex, addSets, addKeep); }} />
           </Sheet>
         );
@@ -548,7 +556,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, onLog, onEdit
           {bestOnPlan && <span class="chip best plan-best" title="Doing today's plan as written sets a new best e1RM">New best on plan</span>}
         </div>
         <span class="ex-actions">
-          {!done && <button class="small-btn" onClick={onSwap}>Swap</button>}
+          {!done && n === 0 && <button class="small-btn" onClick={onSwap}>Swap</button>}
           {(done || (!current && n === 0)) && <button class="small-btn" onClick={() => setOpen(false)}>{done ? 'Done' : 'Close'}</button>}
         </span>
       </div>

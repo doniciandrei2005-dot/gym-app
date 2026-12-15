@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
 import type { Exercise, PastSession } from '../rules/types';
+import { withPending } from './outbox';
 
 export interface Slot {
   id: string; day_type: string; position: number; label: string | null; exercise_id: string;
@@ -62,11 +63,21 @@ export async function loadTraining(): Promise<TrainingData> {
       .is('deleted_at', null).eq('kind', 'working').gte('sessions.date', since).order('logged_at').range(a, b)))
     .filter((s) => ids.has(s.session_id))
     .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight == null ? null : Number(bodyweight) }));
+  // Unsent changes from this phone (a session just finished, a fixed or deleted set) stay visible.
+  const pendSessions = withPending('sessions', sessions, (x) => ({
+    id: x.id as string, date: x.date as string, day_type: x.day_type as string, started_at: (x.started_at as string) ?? null,
+    ended_at: (x.ended_at as string) ?? null, exclude_reason: (x.exclude_reason as string) ?? null, readiness: (x.readiness as string) ?? null,
+  })).sort((a, b) => a.date.localeCompare(b.date) || (a.started_at ?? '').localeCompare(b.started_at ?? ''));
+  const sessionIds = new Set(pendSessions.map((x) => x.id));
+  const pendSets = withPending('sets', sets as (HistSet & { id: string })[], (x) => (x.kind && x.kind !== 'working' ? null : {
+    id: x.id as string, session_id: x.session_id as string, exercise_id: x.exercise_id as string, set_number: Number(x.set_number),
+    weight: Number(x.weight), reps: Number(x.reps), bodyweight: x.bodyweight == null ? null : Number(x.bodyweight),
+  } as HistSet & { id: string })).filter((x) => sessionIds.has(x.session_id));
   const d: TrainingData = {
     loadedAt: Date.now(),
     exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step), bar_weight: e.bar_weight == null ? null : Number(e.bar_weight), secondary_muscles: e.secondary_muscles ?? [] })),
     slots: slots.map((s) => ({ ...s, start_weight: s.start_weight === null ? null : Number(s.start_weight) })),
-    programVersionId, sessions, sets,
+    programVersionId, sessions: pendSessions, sets: pendSets,
     weighIns: weighIns.map((w) => ({ date: w.date, weight_kg: Number(w.weight_kg) })),
   };
   storeCache(d);

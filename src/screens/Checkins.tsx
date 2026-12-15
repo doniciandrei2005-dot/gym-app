@@ -4,7 +4,7 @@ import { useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import type { BodyData } from '../data/body';
 import { useBodyLog, siteValues, type BodyLog, type Checkin, type Measurement } from '../data/bodylog';
-import { save } from '../data/outbox';
+import { save, softDelete } from '../data/outbox';
 import { saveSettings } from '../lib/settings';
 import { localDate, fmtDay, uuid } from '../lib/dates';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
@@ -76,21 +76,34 @@ function NewCheckin({ s, log, update, weight, onClose }: { s: Settings; log: Bod
   const h = num(height);
   const bf = waist !== null && neck !== null && h ? navyBodyFat(waist, neck, h) : null;
   const filled = k.sites.filter((x) => x.key === 'waist' ? waist !== null : num(vals[x.key] ?? '') !== null).length;
-  const exists = log.checkins.some((c) => c.date === date && !c.skipped);
+  // One check-in per date (the database allows no second one): an existing one, e.g. from photos taken first, is filled in.
+  const existing = log.checkins.find((c) => c.date === date) ?? null;
+  const exists = !!existing && !existing.skipped;
 
   function submit() {
-    const id = uuid();
-    const tape = filled === 0 ? 'none' : filled === k.sites.length ? 'full' : 'partial';
-    const row = { id, date, tape, photos_taken: false, skipped: false, fasted, height_cm: h, navy_bf: bf, weight_kg: weight !== null ? Math.round(weight * 100) / 100 : null, note: null };
-    save('checkins', row);
+    const id = existing?.id ?? uuid();
     const ms: Measurement[] = [];
     for (const site of k.sites) {
       const reads = site.key === 'waist' ? [...Array(k.waistReadings).keys()].map((i) => [i + 1, num(vals[`waist#${i + 1}`] ?? '')] as const) : [[1, num(vals[site.key] ?? '')] as const];
       for (const [reading, v] of reads) if (v !== null) ms.push({ id: uuid(), checkin_id: id, date, site: site.key, side: site.side ?? null, reading, value_cm: v });
     }
+    // Sites measured again replace that check-in's old readings; the others are kept.
+    const redone = new Set(ms.map((m) => m.site));
+    const replaced = log.measurements.filter((m) => m.checkin_id === id && redone.has(m.site));
+    replaced.forEach((m) => softDelete('measurements', m.id));
+    const kept = log.measurements.filter((m) => !replaced.includes(m));
+    const sitesNow = new Set([...kept.filter((m) => m.checkin_id === id).map((m) => m.site), ...redone]);
+    const filledAll = k.sites.filter((x) => sitesNow.has(x.key)).length;
+    const tape = filledAll === 0 ? 'none' : filledAll === k.sites.length ? 'full' : 'partial';
+    // Body fat from this tape, or from the readings the check-in already had.
+    const keptOf = (site: string) => { const xs = kept.filter((m) => m.checkin_id === id && m.site === site).map((m) => m.value_cm); return median(xs); };
+    const w2 = waist ?? keptOf('waist'), n2 = neck ?? keptOf('neck');
+    const bf2 = bf ?? (w2 !== null && n2 !== null && h ? navyBodyFat(w2, n2, h) : existing?.navy_bf ?? null);
+    const row = { id, date, tape, photos_taken: existing?.photos_taken ?? false, skipped: false, fasted, height_cm: h, navy_bf: bf2, weight_kg: weight !== null ? Math.round(weight * 100) / 100 : null, note: existing?.note ?? null };
+    save('checkins', row);
     for (const m of ms) save('measurements', { ...m });
     if (h && h !== k.heightCm) saveSettings({ body: { checkin: { heightCm: h } } }).catch(() => {});
-    update({ ...log, checkins: [...log.checkins, row as Checkin], measurements: [...log.measurements, ...ms] });
+    update({ ...log, checkins: [...log.checkins.filter((c) => c.id !== id), row as Checkin], measurements: [...kept, ...ms] });
     onClose();
   }
 
@@ -122,7 +135,7 @@ function NewCheckin({ s, log, update, weight, onClose }: { s: Settings; log: Bod
           <div class="fact"><span>Body fat, Navy</span><strong>{bf !== null ? `${bf}%` : '–'}</strong><small>needs neck, waist, height</small></div>
           {bf !== null && weight !== null && <div class="fact" style="grid-column:1/3"><span>Lean mass</span><strong>{leanMass(weight, bf)} kg</strong><small>from your 7-day average {weight.toFixed(1)} kg</small></div>}
         </div>
-        {exists && <p class="note">There is already a check-in on this date; this adds a second one.</p>}
+        {exists && <p class="note">There is already a check-in on this date: this fills it in, and sites you measure again replace their old readings.</p>}
         <button class="primary" disabled={!filled} onClick={submit}>Save check-in</button>
         <p class="hint">Leave out any site you didn't measure. Photos come in the next update.</p>
       </div>

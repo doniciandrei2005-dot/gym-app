@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
 import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target, type RecipeItem, type Batch, partyFromEntries } from '../rules/nutrition';
 import { uuid } from '../lib/dates';
-import { save } from './outbox';
+import { save, withPending } from './outbox';
 import { dayId } from './body';
 
 export interface FoodData {
@@ -65,24 +65,17 @@ export async function loadFood(): Promise<FoodData> {
     batches: (rb.data ?? []).map((x) => ({ ...x, cooked_weight_g: Number(x.cooked_weight_g) })) as Batch[],
     parties: (pd.data ?? []).map((x) => ({ ...x, alcohol_g: num(x.alcohol_g), est_kcal: num(x.est_kcal) })) as Party[],
   };
-  // Keep rows written on this phone that the database hasn't got yet (offline).
-  const old = cachedFood();
-  if (old) {
-    const keep = <T extends { id: string }>(fresh: T[], prev: T[], pending: Set<string>) => [...fresh, ...prev.filter((x) => pending.has(x.id) && !fresh.some((y) => y.id === x.id))];
-    const pend = pendingIds();
-    out.foods = keep(out.foods, old.foods, pend);
-    out.entries = keep(out.entries, old.entries, pend);
-    out.days = keep(out.days, old.days, pend);
-    out.recipeItems = keep(out.recipeItems, old.recipeItems ?? [], pend);
-    out.batches = keep(out.batches, old.batches ?? [], pend);
-    out.parties = keep(out.parties, old.parties ?? [], pend);
-  }
+  // Unsent changes from this phone (offline, or a reload that lands before the outbox is sent) stay visible:
+  // new rows are kept, edits win over the database's older copy and deleted rows stay gone.
+  out.foods = withPending('foods', out.foods).sort((a, b) => a.name.localeCompare(b.name));
+  out.entries = withPending('food_entries', out.entries);
+  out.days = withPending('nutrition_days', out.days).sort((a, b) => a.date.localeCompare(b.date));
+  out.targets = withPending('nutrition_targets', out.targets).sort((a, b) => a.start_date.localeCompare(b.start_date));
+  out.recipeItems = withPending('recipe_items', out.recipeItems);
+  out.batches = withPending('recipe_batches', out.batches);
+  out.parties = withPending('party_days', out.parties, (x) => ({ id: x.id as string, date: x.date as string, alcohol_g: (x.alcohol_g as number) ?? null, est_kcal: (x.est_kcal as number) ?? null, note: null }));
   store(out);
   return out;
-}
-
-function pendingIds(): Set<string> {
-  try { return new Set((JSON.parse(localStorage.getItem('gym:outbox') || '[]') as { row: { id: string } }[]).map((i) => i.row.id)); } catch { return new Set(); }
 }
 
 /** Food data from the phone's copy first, then fresh from the database. */

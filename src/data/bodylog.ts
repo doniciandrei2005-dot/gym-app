@@ -1,7 +1,7 @@
 // Loads phase 3 data (check-ins, tape, photo rows, cardio, VO2max, weekly actions) and keeps a copy on the phone.
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
-import { save } from './outbox';
+import { save, withPending } from './outbox';
 import { median, type CheckinRow } from '../rules/checkin';
 
 export interface Checkin extends CheckinRow {
@@ -57,12 +57,15 @@ export async function loadBodyLog(): Promise<BodyLog> {
   for (const x of [c, m, p, ca, v, a]) if (x.error) throw new Error(x.error.message);
   const d: BodyLog = {
     loadedAt: Date.now(), ready: true,
-    checkins: (c.data ?? []).map((x) => ({ ...x, height_cm: num(x.height_cm), navy_bf: num(x.navy_bf), weight_kg: num(x.weight_kg) })),
-    measurements: (m.data ?? []).map((x) => ({ ...x, value_cm: Number(x.value_cm) })),
-    photos: p.data ?? [],
-    cardio: (ca.data ?? []).map((x) => ({ ...x, minutes: num(x.minutes), hard_watts: num(x.hard_watts), easy_watts: num(x.easy_watts), intervals: x.intervals ?? [] })),
-    vo2: (v.data ?? []).map((x) => ({ ...x, value: Number(x.value) })),
-    actions: a.data ?? [],
+    // Unsent changes from this phone stay visible until the outbox has sent them.
+    checkins: withPending('checkins', (c.data ?? []).map((x) => ({ ...x, height_cm: num(x.height_cm), navy_bf: num(x.navy_bf), weight_kg: num(x.weight_kg) })) as Checkin[])
+      .sort((x, y) => x.date.localeCompare(y.date)),
+    measurements: withPending('measurements', (m.data ?? []).map((x) => ({ ...x, value_cm: Number(x.value_cm) })) as Measurement[]),
+    photos: withPending('photos', (p.data ?? []) as PhotoRow[]),
+    cardio: withPending('cardio_sessions', (ca.data ?? []).map((x) => ({ ...x, minutes: num(x.minutes), hard_watts: num(x.hard_watts), easy_watts: num(x.easy_watts), intervals: x.intervals ?? [] })) as Cardio[])
+      .sort((x, y) => x.date.localeCompare(y.date)),
+    vo2: withPending('vo2max', (v.data ?? []).map((x) => ({ ...x, value: Number(x.value) })) as Vo2[]).sort((x, y) => x.date.localeCompare(y.date)),
+    actions: withPending('week_actions', (a.data ?? []) as WeekAction[]),
     steps: await loadSteps(),
   };
   store(d);
