@@ -1,5 +1,8 @@
 # Changelog
 
+## Migration 0015 (2026-12-15)
+- Sleep hours: a night's sleep is now the length of the union of its asleep stages, not their sum, so two writers covering the same night (the Watch's stages plus an "Asleep" block from the phone or another app) no longer add up to more than the night. Every morning is worked out again. Run supabase/migrations/0015_sleep_overlap.sql in the SQL Editor.
+
 ## 0.32.1 (2026-12-15)
 Bug fixes from a review of the whole app.
 - Unsent changes no longer disappear on a reload: weigh-ins, morning check-in taps, sets, sessions, food, check-ins and cardio logged on the phone stay visible until the database has them (deleted rows stay gone, edits win over the older copy). Before, coming back online could reload the screen before the outbox was sent and show the old numbers.
