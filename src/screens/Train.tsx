@@ -665,6 +665,8 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
   });
   const ups = rows.filter((r) => r.trend === '↑').length;
   const xp = useSessionXp(s, d);
+  // Open at the top, so the exercise bars fill as you scroll down to them.
+  useEffect(() => { window.scrollTo(0, 0); }, []);
   return (
     <>
       <section class="card summary-hero">

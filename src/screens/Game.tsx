@@ -1,6 +1,6 @@
 // Levels, XP, the weekly streak, quests, badges, exercise and muscle levels, and the monthly recap.
 // The rules are in src/rules/game.ts: XP only for following the plan, never for doing more.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import { useSettings } from '../lib/settings';
 import { useTraining, bodyweightToday, type TrainingData } from '../data/training';
@@ -26,21 +26,32 @@ const n = (x: number) => x.toLocaleString('en-GB');
 export function XpBar({ to, from, small, label }: { to: Level; from?: Level; small?: boolean; label?: string }) {
   const start = from ?? to;
   const [shown, setShown] = useState({ level: start.level, pct: pct(start), anim: false, pop: false });
+  // With `from`, wait until the bar is on screen, so you see it fill.
+  const ref = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(!from);
+  useEffect(() => {
+    if (seen || !ref.current) return;
+    if (typeof IntersectionObserver === 'undefined') { setSeen(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); } }, { threshold: 1 });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [seen]);
   useEffect(() => {
     if (!from || (from.level === to.level && from.into === to.into)) { setShown({ level: to.level, pct: pct(to), anim: false, pop: false }); return; }
+    if (!seen) { setShown({ level: from.level, pct: pct(from), anim: false, pop: false }); return; }
     const steps: { level: number; pct: number; anim: boolean; pop: boolean; wait: number }[] = [];
     for (let l = from.level; l < to.level; l++) {
-      steps.push({ level: l, pct: 100, anim: true, pop: false, wait: 700 });
+      steps.push({ level: l, pct: 100, anim: true, pop: false, wait: 1000 });
       steps.push({ level: l + 1, pct: 0, anim: false, pop: true, wait: 60 });
     }
     steps.push({ level: to.level, pct: pct(to), anim: true, pop: to.level > from.level, wait: 0 });
     const timers: number[] = [];
-    let t = 350;
+    let t = 450;
     for (const st of steps) { timers.push(window.setTimeout(() => setShown(st), t)); t += st.wait; }
     return () => timers.forEach(clearTimeout);
-  }, [from?.level, from?.into, to.level, to.into]);
+  }, [from?.level, from?.into, to.level, to.into, seen]);
   return (
-    <div class={'xp' + (small ? ' small' : '')}>
+    <div class={'xp' + (small ? ' small' : '')} ref={ref}>
       <span class={'xp-level' + (shown.pop ? ' pop' : '')} key={shown.level}>Lv {shown.level}</span>
       <div class="xp-bar" role="progressbar" aria-label={label ?? `Level ${to.level}`} aria-valuemin={0} aria-valuemax={to.need} aria-valuenow={to.into}>
         <span class={(shown.anim ? 'anim' : '') + (shown.pop ? ' glow' : '')} style={{ width: `${shown.pct}%` }} />

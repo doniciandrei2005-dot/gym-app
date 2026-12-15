@@ -581,7 +581,7 @@ img.blur { filter: blur(18px); }
 .xp-bar { flex: 1; height: 0.6rem; border-radius: 999px; background: var(--sunk); overflow: hidden; }
 .xp.small .xp-bar { height: 0.45rem; }
 .xp-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #ffffff), var(--accent)); }
-.xp-bar span.anim { transition: width 0.65s cubic-bezier(0.3, 0.7, 0.3, 1); }
+.xp-bar span.anim { transition: width 0.95s cubic-bezier(0.3, 0.7, 0.3, 1); }
 .xp-bar span.glow { box-shadow: 0 0 10px var(--accent); }
 .game-card { position: relative; overflow: hidden; cursor: pointer; }
 .game-sub { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; color: var(--muted); margin: 0.45rem 0 0; }
