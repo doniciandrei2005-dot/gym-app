@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.1 (2026-12-15)
+- XP bars restyled to the app's own look (Andrei: keep the idea, fit the aesthetic): a level pill and a rounded accent-colour bar that fills up; on a level-up it fills, starts again and the pill pops. Quests, badges and chips use the accent colour too.
+
 ## 0.30.0 (2026-12-15)
 - Game: XP and levels for following the plan, never for doing more. Session 80, rest day the app asked for 80, food on target 45, protein floor 30, sleep 7 h+ 30, weigh-in 10, creatine 5, weekly 4x4 40, sprint finisher 10, check-in 150; up to 250 a day. Extra sets, a second session in a day, training on a Rest day or past the days-in-a-row limit, eating under the calorie range, or losing weight faster than the target check allows earn 0. Worked out from everything since the start date, so you start at the level you earned.
 - Weekly streak (weeks on plan: planned sessions, rest days the app asks for count, and food on target on 5 days); 3+ sick or away days pause a week.

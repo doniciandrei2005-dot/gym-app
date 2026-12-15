@@ -20,8 +20,8 @@ const n = (x: number) => x.toLocaleString('en-GB');
 // ---------------------------------------------------------------- the bar
 
 /**
- * XP bar in the style of a block game's experience bar: green, in segments, with the level number above it.
- * With `from`, it fills up from there, wrapping round once per level gained.
+ * XP bar: the level in a small pill, then a rounded bar in the app's accent colour.
+ * With `from`, it fills up from there, filling and starting again once per level gained (the pill pops on a level-up).
  */
 export function XpBar({ to, from, small, label }: { to: Level; from?: Level; small?: boolean; label?: string }) {
   const start = from ?? to;
@@ -41,9 +41,9 @@ export function XpBar({ to, from, small, label }: { to: Level; from?: Level; sma
   }, [from?.level, from?.into, to.level, to.into]);
   return (
     <div class={'xp' + (small ? ' small' : '')}>
-      <div class={'xp-level' + (shown.pop ? ' pop' : '')} key={shown.level}>{shown.level}</div>
+      <span class={'xp-level' + (shown.pop ? ' pop' : '')} key={shown.level}>Lv {shown.level}</span>
       <div class="xp-bar" role="progressbar" aria-label={label ?? `Level ${to.level}`} aria-valuemin={0} aria-valuemax={to.need} aria-valuenow={to.into}>
-        <span class={shown.anim ? 'anim' : ''} style={{ width: `${shown.pct}%` }} />
+        <span class={(shown.anim ? 'anim' : '') + (shown.pop ? ' glow' : '')} style={{ width: `${shown.pct}%` }} />
       </div>
     </div>
   );
