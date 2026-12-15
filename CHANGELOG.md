@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.31.0 (2026-12-15)
+- Live XP during a session: the level bar under the session progress fills with each set.
+- "New best on plan" tag on an exercise when doing today's plan as written sets a new best e1RM (never asks for more than the plan).
+- Streak shield: one free pass for every 8 weeks on plan (up to 2 held); a missed week uses it instead of ending the streak.
+- Level screen: XP calendar (26 weeks), titles under the level (Rookie, Regular, Committed, Disciplined, Iron, Steel, Veteran, Elite at levels 1/5/10/15/20/30/40/50), chapters (8-week blocks from the start date with XP, levels, strength, weight, waist and a first/last photo), and the last check-in reveal.
+- Check-in reveal card on Today for 3 days after a check-in: photo before/after, weight, body fat and every tape site against the check-in before.
+- Quests left on the app icon (home-screen app; needs notifications allowed, set on the Level screen; updates when the app opens).
+- Session XP: a reduced session (recovery reduce/rest or the readiness check) needs its reduced sets; stopped for symptoms counts in full; short-sleep or cold sessions need the normal sets. Sessions now load their readiness (existing column, no migration).
+
 ## 0.30.2 (2026-12-15)
 - Session summary opens at the top, and each exercise's XP bar fills (slower) only once it is on screen, so you see every bar fill as you scroll.
 

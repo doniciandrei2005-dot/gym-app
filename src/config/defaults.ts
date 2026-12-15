@@ -116,6 +116,10 @@ export interface Settings {
     level: { first: number; step: number };
     /** A week is on plan with the planned sessions and food on target on this many days; this many sick or away days pause it. */
     streak: { foodDays: number; pauseDays: number };
+    /** Streak shield: one free pass for every `everyWeeks` weeks on plan, at most `max` held. */
+    shield: { everyWeeks: number; max: number };
+    /** Chapter length in days (56 = 8 weeks, four check-ins). */
+    chapterDays: number;
     /** Weekly quests (the check-in comes on top when one is due). */
     quests: { max: number };
     /** Exercise XP: sets done as planned, more reps (per rep, capped) or more weight than last time, a new best. */
@@ -264,6 +268,8 @@ export const DEFAULTS: Settings = {
     dailyCap: 250,
     level: { first: 500, step: 100 },
     streak: { foodDays: 5, pauseDays: 3 },
+    shield: { everyWeeks: 8, max: 2 },
+    chapterDays: 56,
     quests: { max: 4 },
     exercise: { session: 10, perRep: 2, repCap: 10, weightUp: 10, newBest: 20, levelFirst: 40, levelStep: 10 },
     muscleLevelPct: 5,

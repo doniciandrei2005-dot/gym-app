@@ -247,7 +247,7 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .plan-name { font-weight: 500; }
 .plan-detail { color: var(--muted); font-size: 0.875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .session-bar {
-  position: sticky; top: calc(env(safe-area-inset-top) + 3.3rem); z-index: 3; display: flex; justify-content: space-between; align-items: center;
+  position: sticky; top: calc(env(safe-area-inset-top) + 3.3rem); z-index: 3; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
   background: var(--bg); padding: 0.2rem 0 0.6rem;
 }
 .session-bar .sync { font-size: 0.8125rem; color: var(--green); display: flex; align-items: center; gap: 0.35rem; }
@@ -615,3 +615,22 @@ img.blur { filter: blur(18px); }
 .ex-xp .chip { padding: 0.1rem 0.45rem; font-size: 0.75rem; }
 .chip.best { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 @media (prefers-reduced-motion: reduce) { .xp-bar span.anim { transition: none; } .xp-level.pop, .news-glow { animation: none; } }
+
+.live-xp { flex-basis: 100%; display: flex; align-items: center; gap: 0.6rem; margin-top: 0.4rem; font-size: 0.8125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.live-xp .xp { flex: 1; }
+.plan-best { display: inline-block; margin-top: 0.3rem; padding: 0.1rem 0.5rem; font-size: 0.75rem; }
+
+.game-title { font-size: 0.8125rem; font-weight: 650; color: var(--accent); margin-left: 0.3rem; }
+.cal { display: flex; gap: 3px; justify-content: space-between; }
+.cal-col { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.cal-d { display: block; aspect-ratio: 1; border-radius: 2px; background: var(--sunk); }
+.cal-d.l-1 { background: transparent; }
+.cal-d.l0 { background: var(--line); }
+.cal-d.l1 { background: color-mix(in srgb, var(--accent) 25%, var(--card)); }
+.cal-d.l2 { background: color-mix(in srgb, var(--accent) 50%, var(--card)); }
+.cal-d.l3 { background: color-mix(in srgb, var(--accent) 75%, var(--card)); }
+.cal-d.l4 { background: var(--accent); }
+.cal-legend { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.cal-legend .cal-d { width: 0.7rem; height: 0.7rem; }
+.reveal-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.3rem 0 0.6rem; }
+.reveal-photos .thumb { width: 100%; }

@@ -27,7 +27,7 @@ import { sprintDue, sprintReps } from '../rules/cardio';
 import { gameFrom } from '../data/game';
 import { cachedFood } from '../data/food';
 import { cachedBodyLog } from '../data/bodylog';
-import { levelFrom, type Level, type XpItem } from '../rules/game';
+import { levelFrom, planBeatsBest, type Level, type XpItem } from '../rules/game';
 import { XpBar } from './Game';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
@@ -347,7 +347,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       // Keep the phone's copy current so the next plan works offline.
       const c = cached();
       if (c) {
-        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason });
+        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason, readiness: done.readiness });
         for (const i of done.items) for (const x of i.logged) c.sets.push({ id: x.id, session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
         storeCache(c);
       }
@@ -356,6 +356,13 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     if (anyLogged) onFinish(done);
   }
 
+  const live = useSessionXp(a, d);
+  const bestOnPlan = useMemo(() => new Set(a.items.filter((it) => {
+    const ex = exOf(it.exerciseId);
+    if (!ex || it.logged.length) return false;
+    const past = historyFor(d, ex.id).map((h) => ({ sets: h.sets.map((x) => ({ ...x, bodyweight: x.bodyweight ?? null })) }));
+    return planBeatsBest(ex, it.plan, past, s.training.maxRepsForProjection, a.bodyweight);
+  }).map((it) => it.key)), [a.items.map((i) => i.key + i.logged.length + i.exerciseId).join(), d]);
   const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
   const currentKey = a.items.find((i) => i.logged.length < i.plan.length && !i.stoppedForPain)?.key;
   // Open at the top of the session; when an exercise is finished, bring the next one into view.
@@ -374,6 +381,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <div class="progress"><span style={{ width: `${(doneCount / Math.max(1, a.items.length)) * 100}%` }} /></div>
         </div>
         <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
+        {live && <LiveXp x={live} />}
       </div>
       {a.restEndsAt && (
         <RestBar endsAt={a.restEndsAt} total={s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
@@ -394,7 +402,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         </section>
       )}
       {a.items.map((it, idx) => (
-        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey}
+        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={bestOnPlan.has(it.key)}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
@@ -497,8 +505,8 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, onSwap }: {
-  item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean;
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, onLog, onEdit, onPain, onSwap }: {
+  item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
 }) {
   const n = item.logged.length;
@@ -513,6 +521,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, on
         <span style="flex:1;min-width:0">
           <span class="ex-name" style="display:block">{ex.name}</span>
           <span class="summary">{planLine(item.plan)}</span>
+          {bestOnPlan && <span class="chip best plan-best">New best on plan</span>}
         </span>
         <span class="chev muted">›</span>
       </button>
@@ -536,6 +545,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, on
         <div>
           <h2 class="ex-name">{ex.name}</h2>
           <p class="tiny">{ex.rep_min} to {ex.rep_max} reps, {unit}{(ex.loading === 'bodyweight_plus_load' || ex.loading === 'assisted') && bw ? `, bodyweight ${fmt(bw)}` : ''}</p>
+          {bestOnPlan && <span class="chip best plan-best" title="Doing today's plan as written sets a new best e1RM">New best on plan</span>}
         </div>
         <span class="ex-actions">
           {!done && <button class="small-btn" onClick={onSwap}>Swap</button>}
@@ -706,7 +716,7 @@ function useSessionXp(a: ActiveSession, d: TrainingData) {
     if (!st) return null;
     const f = cachedFood(), log = cachedBodyLog();
     const base = { ...d, sessions: d.sessions.filter((x) => x.id !== a.id), sets: d.sets.filter((x) => x.session_id !== a.id) };
-    const sess = { id: a.id, date: a.date, day_type: a.dayType, exclude_reason: a.stopped ? 'Stop rule' : a.excludedReason };
+    const sess = { id: a.id, date: a.date, day_type: a.dayType, exclude_reason: a.stopped ? 'Stop rule' : a.excludedReason, readiness: a.readiness };
     const sets = a.items.flatMap((i) => i.logged.map((x) => ({ session_id: a.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: a.bodyweight })));
     const before = gameFrom(st, base, b, f, log);
     const after = gameFrom(st, base, b, f, log, { sessions: [sess], sets });
@@ -718,7 +728,20 @@ function useSessionXp(a: ActiveSession, d: TrainingData) {
     }
     const item = after.days.find((x) => x.date === a.date)?.items.find((i) => i.key === 'session');
     return { from: before.level, to: after.level, gained: after.total - before.total, ex, sessionLabel: item ? (item.xp ? item.label : item.label + ': no XP') : '' };
-  }, [st, b]);
+  }, [st, b, d, a.items.reduce((n, i) => n + i.logged.length, 0), a.items.map((i) => i.exerciseId).join()]);
+}
+
+/** During the session: XP earned so far, on the level bar, filling with each set. */
+function LiveXp({ x }: { x: { from: Level; to: Level; gained: number } }) {
+  const prev = useRef<Level | null>(null);
+  const from = prev.current ?? x.to;
+  useEffect(() => { prev.current = x.to; }, [x.to.total]);
+  return (
+    <div class="live-xp">
+      <XpBar from={from} to={x.to} small label={`Level ${x.to.level}`} />
+      <span class={x.gained ? 'xp-gain' : 'muted'}>+{x.gained} XP</span>
+    </div>
+  );
 }
 
 function ExerciseXp({ x, name }: { x: { from: Level; to: Level; xp: number; parts: XpItem[] }; name: string }) {
