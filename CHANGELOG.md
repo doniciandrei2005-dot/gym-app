@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.35.1 (2026-12-15)
+- Plan: a set you dropped lighter last time is planned at that lighter weight with reps + 1 (it used to be planned at set 1's weight, which could be too heavy). The session preview shows each set's weight when they differ.
+
 ## 0.35.0 (2026-12-15)
 - Today: Sleep card. Last night's time asleep against your goal, a stage timeline (Awake, REM, Core, Deep) from the Watch's sleep stages, time and share of each stage (with the typical adult ranges: deep 13-23%, REM 20-25%), bed and wake time, how far your bedtime was from your usual one (median of the 14 nights before; shown from 20 min), and the last 7 nights against your sleep goal. Overlapping writers are counted once; the Watch's stages win over a plain "Asleep" block.
 - Today: Steps card. Steps today at the last sync with a bar to your goal, yesterday, the 7-day average and the days at goal this week.
