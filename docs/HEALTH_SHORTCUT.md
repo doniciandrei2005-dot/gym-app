@@ -61,7 +61,7 @@ Do the same block for each of these types:
 | Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
 | Heart Rate | `HR` | Sort by **Value**, **Largest First**, **Limit 400**: only the highest readings, so the Shortcut stays fast. No Value filter (iOS compares it as text). Only one Format Date is needed: Text `Formatted Start;;Value;Source` |
 | VO2 Max | `VO2` | Shown in Health as Cardio Fitness |
-| Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **Value**, **Smallest First**, **Limit 150**: the lowest readings, which come from sleep. Text `Formatted Start;;Value;Source` |
+| Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **None**, Limit **off**: every reading; the database keeps only those taken while asleep. Text `Formatted Start;;Value;Source` |
 
 **Steps** (one total per day)
 7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is in the last `Days` days, with **Group By: Day**.
@@ -125,7 +125,6 @@ You can also sync any time with Settings → **Sync Health now**.
 
 1. Supabase → SQL Editor → New query → paste `supabase/migrations/0011_sleep_rhr.sql` → Run.
 2. In the Shortcut, duplicate the **Heart Rate** block (Find Health Samples, Repeat, Combine Text, Set Variable).
-3. In the copy: Sort by **Value**, **Smallest First**, Limit **150**. Set Variable → `SleepHR`.
+3. In the copy: Sort by **None**, Limit **off** (iOS may sort values as text, so no sort). Set Variable → `SleepHR`.
 4. In **Get Contents of URL**, add one Text field: `shr` = `SleepHR`.
-5. Once, to fill in the last 30 mornings: set `Days` to 30 and the copy's Limit to **3000**, run the Shortcut,
-   then set them back to 2 and 150. Your score's baseline then uses the same kind of resting HR every morning.
+5. Once, to fill in the last 30 mornings: set `Days` to 30, run the Shortcut (it takes longer), then set it back to 2. Your score's baseline then uses the same kind of resting HR every morning.

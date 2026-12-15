@@ -1,5 +1,6 @@
 -- 0011: morning resting HR from last night's heart rate (15 Dec), ready by the 9:00 sync.
--- - health_samples accepts kind 'shr': the lowest heart-rate readings, sent by the Shortcut as `shr`.
+-- - health_samples accepts kind 'shr': heart-rate readings sent by the Shortcut as `shr`, kept only while asleep
+--   (the Shortcut sends sleep in the same sync).
 -- - A morning's resting HR = mean of the 5 lowest readings while asleep. The Watch's Resting Heart Rate
 --   is used only when there are fewer than 5 sleep readings.
 -- Safe to run again. Deletes no rows (dropping the old function signature removes no data).
@@ -70,11 +71,16 @@ begin
   on conflict do nothing;
   get diagnostics c = row_count; n := n + c;
 
-  -- Sleeping heart rate (0011): the lowest readings, for the morning resting HR.
+  -- Sleeping heart rate (0011): heart-rate readings sent as shr, kept only when taken while asleep
+  -- (inside an asleep stage sent in this same sync), for the morning resting HR.
   insert into health_samples (user_id, kind, start_at, end_at, local_start, local_end, value, source)
+  with sl as materialized (
+    select s.start_at, s.end_at from health_parse(p_data ->> 'sleep') s
+     where s.end_at is not null and health_is_asleep(s.val))
   select uid, 'shr', p.start_at, p.end_at, p.local_start, p.local_end, health_num(p.val), p.source
     from health_parse(p_data ->> 'shr') p
    where health_num(p.val) between 25 and 120
+     and exists (select 1 from sl where p.start_at >= sl.start_at and p.start_at <= sl.end_at)
   on conflict do nothing;
   get diagnostics c = row_count; n := n + c;
 
