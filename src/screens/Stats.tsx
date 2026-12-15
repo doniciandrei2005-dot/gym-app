@@ -5,7 +5,7 @@ import { useTraining, bodyweightToday, type TrainingData } from '../data/trainin
 import { useBody, type BodyData } from '../data/body';
 import { byExercise } from '../data/stats';
 import { weekText } from '../data/week';
-import { series, change, stallStatus, weeklySets, weekStart, muscleWeights, type Point } from '../rules/stats';
+import { series, change, stallStatus, sessionE1rm, weeklySets, weekStart, muscleWeights, type Point } from '../rules/stats';
 import { flagWeighIns, cleanAverage, trend, clean } from '../rules/weight';
 import { verdictFor } from '../rules/recovery';
 import { addDays, localDate, fmtDay } from '../lib/dates';
@@ -132,7 +132,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
         <p class="hint"><span class="key lvl-up" /> stronger <span class="key lvl-flat" /> about the same <span class="key lvl-down" /> weaker, {rangeLabel}. The deeper the colour, the bigger the change.</p>
         <div class="muscle-list">
           {Object.entries(muscleChange).filter(([, v]) => v !== null).sort((a, b) => b[1]! - a[1]!).map(([m, v]) => (
-            <div class="muscle-row"><span>{s.muscles[m] ?? m}{from && <small class="lvl-chip">Lv {muscleLevel(v, s.game.muscleLevelPct)!.level}</small>}</span><strong class={v! > 0.005 ? 'up-text' : v! < -0.005 ? 'down-text' : 'muted'}>{pctText(v!)}</strong></div>
+            <div class="muscle-row"><span>{s.muscles[m] ?? m}{from && s.game.enabled && <small class="lvl-chip">Lv {muscleLevel(v, s.game.muscleLevelPct)!.level}</small>}</span><strong class={v! > 0.005 ? 'up-text' : v! < -0.005 ? 'down-text' : 'muted'}>{pctText(v!)}</strong></div>
           ))}
         </div>
       </section>
@@ -169,6 +169,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
         )) : <p class="muted">Every lift progressed in its last counted session.</p>}
         <p class="hint">Progress means a new best, a set above the rep range, more reps at the same weight, or holding up after a weight increase. Sessions after illness or short sleep don't count.</p>
       </section>
+      <Records t={t} s={s} />
     </>
   );
 }
@@ -271,5 +272,36 @@ function Recovery({ b, s }: { b: BodyData; s: Settings }) {
         <p class="hint">Hollow dots are mornings after alcohol or away from home, which don't count toward your normal.</p>
       </section>
     </>
+  );
+}
+
+/** Records wall: per lift, the best set (highest e1RM) and the heaviest set, with dates. Whole history on the phone. */
+function Records({ t, s }: { t: TrainingData; s: Settings }) {
+  const rows = useMemo(() => {
+    const per = byExercise(t), bw = bodyweightToday(t);
+    return t.exercises.filter((e) => e.active).map((ex) => {
+      let best: { e: number; w: number; r: number; date: string } | null = null, heavy: { w: number; r: number; date: string } | null = null;
+      for (const q of per.get(ex.id) ?? []) for (const x of q.sets) {
+        const e = sessionE1rm(ex, [x], s.training.maxRepsForProjection, bw);
+        if (!best || e > best.e + 1e-9) best = { e, w: x.weight, r: x.reps, date: q.date };
+        if (!heavy || x.weight > heavy.w || (x.weight === heavy.w && x.reps > heavy.r)) heavy = { w: x.weight, r: x.reps, date: q.date };
+      }
+      return { ex, best, heavy };
+    }).filter((r) => r.best && r.best.e > 0).sort((a, b) => b.best!.date.localeCompare(a.best!.date));
+  }, [t, s]);
+  if (!rows.length) return null;
+  const f = (x: number) => (Math.round(x * 100) / 100).toString();
+  return (
+    <section class="card">
+      <h2 class="card-title">Records</h2>
+      <p class="muted small" style="margin-bottom:0.4rem">Best set by estimated 1-rep max, and heaviest set, for each lift. Newest records first.</p>
+      {rows.map(({ ex, best, heavy }) => (
+        <div class="record-row">
+          <strong>{ex.name}</strong>
+          <span>Best {f(best!.w)}×{best!.r} <small class="muted">e1RM {Math.round(best!.e)} · {fmtDay(best!.date, false)}</small></span>
+          {heavy && (heavy.w !== best!.w || heavy.r !== best!.r) && <span>Heaviest {f(heavy.w)}×{heavy.r} <small class="muted">{fmtDay(heavy.date, false)}</small></span>}
+        </div>
+      ))}
+    </section>
   );
 }

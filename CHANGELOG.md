@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.35.1 (2026-12-15)
+## 0.36.1 (2026-12-15)
 - Plan: a set you dropped lighter last time is planned at that lighter weight with reps + 1 (it used to be planned at set 1's weight, which could be too heavy). The session preview shows each set's weight when they differ.
+
+## 0.36.0 (2026-12-15)
+- Game numbers in Settings › Your numbers › Game: every XP value, the daily cap, food days for a week on plan, pause days, shield weeks, quests per week, % per muscle level. Changing them works out your history again.
+- Off switch (same panel): hides the level card, session XP bars, live XP, quests, "New best on plan" and muscle level chips; XP keeps counting.
+- Records on Stats › Strength: best set by e1RM and heaviest set per lift, with dates.
+- Year recap next to the month recap on the Level screen. Closed weeks now also keep their session and new-best counts, so recaps stay right after the data leaves the phone.
+- The app saves this week's game line (level, streak, quests) for the Monday notification; the notification itself needs migration 0016 (next release).
 
 ## 0.35.0 (2026-12-15)
 - Today: Sleep card. Last night's time asleep against your goal, a stage timeline (Awake, REM, Core, Deep) from the Watch's sleep stages, time and share of each stage (with the typical adult ranges: deep 13-23%, REM 20-25%), bed and wake time, how far your bedtime was from your usual one (median of the 14 nights before; shown from 20 min), and the last 7 nights against your sleep goal. Overlapping writers are counted once; the Watch's stages win over a plain "Asleep" block.
