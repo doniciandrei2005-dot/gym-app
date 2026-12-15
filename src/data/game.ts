@@ -42,11 +42,23 @@ export function bankGame(g: GameState) {
   saveSettings({ gameBank: { weeks: g.toBank, badges: g.newBadgesToBank } }).catch(() => { banking = false; });
 }
 
+let lastStatus = '';
+/** Saves this week's line for the Monday 9:00 notification (level, streak, quests) when it changed. */
+export function saveStatus(s: Settings, g: GameState) {
+  const w = g.weeks[g.weeks.length - 1];
+  if (!w) return;
+  const st = { week: w.start, level: g.level.level, streak: g.streak, met: w.onPlan === true, quests: `${w.quests.filter((q) => q.done).length}/${w.quests.length}` };
+  const key = JSON.stringify(st);
+  if (key === lastStatus || key === JSON.stringify(s.gameStatus)) return;
+  lastStatus = key;
+  saveSettings({ gameStatus: st }).catch(() => { lastStatus = ''; });
+}
+
 /** The game state from data already loaded by the screen. Only for screens that have all four. */
 export function useGame(s: Settings | null, t: TrainingData | null, b: BodyData | null, f: FoodData | null, log: BodyLog | null): GameState | null {
   const g = useMemo(() => (s && t ? gameFrom(s, t, b, f, log) : null), [s, t, b, f, log]);
   // Bank only once the body and food data are in, so a week is never saved with parts missing.
-  useEffect(() => { if (g && b && f && log) bankGame(g); }, [g]);
+  useEffect(() => { if (g && b && f && log) { bankGame(g); if (s) saveStatus(s, g); } }, [g]);
   return g;
 }
 

@@ -33,7 +33,7 @@ export interface GSet { session_id: string; exercise_id: string; set_number: num
 export interface GSlot { day_type: string; exercise_id: string; sets: number; backup_for: string | null; abs_rotation: boolean }
 
 /** Closed weeks kept in the user's settings, so XP does not shrink when old data leaves the phone's window. */
-export interface BankWeek { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number> }
+export interface BankWeek { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number>; sessions?: number; bests?: number }
 export interface GameBank { weeks: Record<string, BankWeek>; badges: Record<string, string> }
 
 export interface GameInput {
@@ -73,6 +73,8 @@ export interface GameWeek {
   banked: boolean;
   /** A missed week covered by a streak shield. */
   shielded?: boolean;
+  /** The saved totals of a banked week. */
+  bank?: BankWeek;
 }
 
 export interface Badge { id: string; group: string; title: string; need: string; date: string | null; progress: [number, number] | null }
@@ -166,7 +168,7 @@ export function computeGame(x: GameInput): GameState {
   // --- Days ---
   const firstLiveWeek = (() => {
     let w = weekStart(start);
-    while (bank.weeks[w] && addDays(w, 6) < bankBefore) w = addDays(w, 7);
+    while (bank.weeks[w] && addDays(w, 6) < bankBefore && (bank.weeks[w].sessions !== undefined || addDays(w, 6) < addDays(today, -55))) w = addDays(w, 7);
     return w;
   })();
   const days: GameDay[] = [];
@@ -227,8 +229,9 @@ export function computeGame(x: GameInput): GameState {
   for (let w = weekStart(start); w <= today; w = addDays(w, 7)) {
     const end = addDays(w, 6), current = end >= today;
     const banked = bank.weeks[w];
-    if (banked && end < bankBefore) {
-      weeks.push({ start: w, end, onPlan: banked.onPlan, current: false, planned: 0, quests: [], xp: banked.xp, banked: true });
+    // Entries saved before sessions and bests were banked are worked out again while the data is still on the phone.
+    if (banked && end < bankBefore && (banked.sessions !== undefined || end < addDays(today, -55))) {
+      weeks.push({ start: w, end, onPlan: banked.onPlan, current: false, planned: 0, quests: [], xp: banked.xp, banked: true, bank: banked });
       prevRatios = {};
       continue;
     }
@@ -289,7 +292,10 @@ export function computeGame(x: GameInput): GameState {
     if (end < bankBefore && !current) {
       const ex: Record<string, number> = {};
       for (const [id, list] of exercise) { const n = list.filter((e) => e.date >= w && e.date <= end).reduce((a, e) => a + e.xp, 0); if (n) ex[id] = n; }
-      toBank[w] = { xp, onPlan, quests: quests.filter((q) => q.done).length, ex };
+      const inW = (d: string) => d >= w && d <= end;
+      toBank[w] = { xp, onPlan, quests: quests.filter((q) => q.done).length, ex,
+        sessions: days.filter((d) => inW(d.date) && d.items.some((i) => i.key === 'session' && i.xp > 0)).length,
+        bests: [...exercise.values()].flat().filter((e) => inW(e.date) && e.parts.some((p) => p.key === 'best')).length };
     }
   }
 
@@ -467,33 +473,38 @@ function computeBadges(x: GameInput, start: string, days: GameDay[], weeks: Game
 }
 
 export interface Recap {
-  month: string; xp: number; xpBefore: number; xpAfter: number; sessions: number; restAsTold: number;
+  period: string; xp: number; xpBefore: number; xpAfter: number; sessions: number; restAsTold: number;
   newBests: number; badges: Badge[]; weeksOnPlan: number; weeksJudged: number; foodOn: number; foodDays: number;
   sleepOk: number; days: number; quests: number;
+  /** Weeks of the period kept only as totals (older than the phone's data): food and sleep counts leave them out. */
+  bankedWeeks: number;
 }
 
-/** One month in numbers. `month` is yyyy-mm. */
-export function monthRecap(g: GameState, month: string): Recap {
-  const inM = (d: string) => d.startsWith(month);
-  const ds = g.days.filter((d) => inM(d.date));
-  const xp = ds.reduce((a, d) => a + d.xp, 0);
-  const before = g.weeks.filter((w) => w.banked).reduce((a, w) => a + w.xp, 0) + g.days.filter((d) => d.date < `${month}-01`).reduce((a, d) => a + d.xp, 0);
+/** A month (yyyy-mm) or a year (yyyy) in numbers. */
+export function monthRecap(g: GameState, period: string): Recap {
+  const from = period.length === 4 ? `${period}-01-01` : `${period}-01`;
+  const inP = (d: string) => d.startsWith(period);
+  const ds = g.days.filter((d) => inP(d.date));
+  const banked = g.weeks.filter((w) => w.banked && inP(w.start));
+  const xp = ds.reduce((a, d) => a + d.xp, 0) + banked.reduce((a, w) => a + w.xp, 0);
+  const before = g.weeks.filter((w) => w.banked && w.start < from).reduce((a, w) => a + w.xp, 0) + g.days.filter((d) => d.date < from).reduce((a, d) => a + d.xp, 0);
   const has = (d: GameDay, k: string, pos = true) => d.items.some((i) => i.key === k && (!pos || i.xp > 0));
-  const weeks = g.weeks.filter((w) => inM(w.end) && !w.current);
+  const weeks = g.weeks.filter((w) => inP(w.end) && !w.current);
   return {
-    month, xp,
+    period, xp,
     xpBefore: before, xpAfter: before + xp,
-    sessions: ds.filter((d) => has(d, 'session')).length,
+    sessions: ds.filter((d) => has(d, 'session')).length + banked.reduce((a, w) => a + (w.bank?.sessions ?? 0), 0),
     restAsTold: ds.filter((d) => has(d, 'rest')).length,
-    newBests: [...g.exercise.values()].flat().filter((e) => inM(e.date) && e.parts.some((p) => p.key === 'best')).length,
-    badges: g.badges.filter((b) => b.date && inM(b.date)),
+    newBests: [...g.exercise.values()].flat().filter((e) => inP(e.date) && e.parts.some((p) => p.key === 'best')).length + banked.reduce((a, w) => a + (w.bank?.bests ?? 0), 0),
+    badges: g.badges.filter((b) => b.date && inP(b.date)),
     weeksOnPlan: weeks.filter((w) => w.onPlan === true).length,
     weeksJudged: weeks.filter((w) => w.onPlan !== null).length,
     foodOn: ds.filter((d) => has(d, 'food')).length,
     foodDays: ds.filter((d) => d.items.some((i) => i.key === 'food')).length,
     sleepOk: ds.filter((d) => has(d, 'sleep')).length,
     days: ds.length,
-    quests: ds.reduce((a, d) => a + d.items.filter((i) => i.key === 'quest' && !i.label.startsWith('All')).length, 0),
+    quests: ds.reduce((a, d) => a + d.items.filter((i) => i.key === 'quest' && !i.label.startsWith('All')).length, 0) + banked.reduce((a, w) => a + (w.bank?.quests ?? 0), 0),
+    bankedWeeks: banked.length,
   };
 }
 

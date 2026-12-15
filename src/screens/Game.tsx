@@ -138,6 +138,7 @@ function GameView({ g, s, t, b, log }: { g: GameState; s: Settings; t: TrainingD
   const last = g.weeks.length > 1 ? g.weeks[g.weeks.length - 2] : null;
   return (
     <>
+      {!s.game.enabled && <div class="banner warn">The game is off: Today and sessions don't show it. XP still counts. Turn it on in Settings › Your numbers › Game.</div>}
       <section class="card game-card">
         <News g={g} />
         <div class="card-head"><h2 class="card-title">Level {g.level.level} <span class="game-title">{titleFor(g.level.level).title}</span></h2><span class="muted small">{n(g.total)} XP in all</span></div>
@@ -188,24 +189,33 @@ function GameView({ g, s, t, b, log }: { g: GameState; s: Settings; t: TrainingD
 
 function Recap({ g, s }: { g: GameState; s: Settings }) {
   const today = localDate();
-  const months = useMemo(() => {
+  const [mode, setMode] = useState<'month' | 'year'>('month');
+  const periods = useMemo(() => {
     const out: string[] = [];
-    for (let m = g.start.slice(0, 7); m <= today.slice(0, 7); m = addDays(`${m}-28`, 7).slice(0, 7)) out.push(m);
+    if (mode === 'year') for (let y = Number(g.start.slice(0, 4)); y <= Number(today.slice(0, 4)); y++) out.push(String(y));
+    else for (let m = g.start.slice(0, 7); m <= today.slice(0, 7); m = addDays(`${m}-28`, 7).slice(0, 7)) out.push(m);
     return out;
-  }, [g.start, today]);
-  // In the first week of a month, open on the month just finished.
-  const [i, setI] = useState(Math.max(0, months.length - (Number(today.slice(8)) <= 7 && months.length > 1 ? 2 : 1)));
-  const m = months[i];
-  const r = monthRecap(g, m);
+  }, [g.start, today, mode]);
+  // In the first week of a month (or of January), open on the period just finished.
+  const early = mode === 'month' ? Number(today.slice(8)) <= 7 : today.slice(5) <= '01-07';
+  const pick = () => Math.max(0, periods.length - (early && periods.length > 1 ? 2 : 1));
+  const [i, setI] = useState(pick());
+  useEffect(() => setI(pick()), [mode, periods.length]);
+  const p = periods[Math.min(i, periods.length - 1)];
+  const r = monthRecap(g, p);
   const lf = levelFrom(r.xpBefore, s.game.level.first, s.game.level.step).level, lt = levelFrom(r.xpAfter, s.game.level.first, s.game.level.step).level;
-  const name = new Date(`${m}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  const partial = m === today.slice(0, 7);
+  const name = mode === 'year' ? p : new Date(`${p}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const partial = mode === 'year' ? p === today.slice(0, 4) : p === today.slice(0, 7);
   return (
     <section class="card">
+      <div class="segmented small-seg" role="group" aria-label="Recap">
+        <button class={mode === 'month' ? 'seg on' : 'seg'} onClick={() => setMode('month')}>Month</button>
+        <button class={mode === 'year' ? 'seg on' : 'seg'} onClick={() => setMode('year')}>Year</button>
+      </div>
       <div class="card-head">
-        <button class="small-btn" disabled={i === 0} onClick={() => setI(i - 1)} aria-label="Previous month">‹</button>
+        <button class="small-btn" disabled={i === 0} onClick={() => setI(i - 1)} aria-label={`Previous ${mode}`}>‹</button>
         <h2 class="card-title">{name}{partial ? ' so far' : ''}</h2>
-        <button class="small-btn" disabled={i >= months.length - 1} onClick={() => setI(i + 1)} aria-label="Next month">›</button>
+        <button class="small-btn" disabled={i >= periods.length - 1} onClick={() => setI(i + 1)} aria-label={`Next ${mode}`}>›</button>
       </div>
       <div class="tiles">
         <div class="tile"><div class="tile-label">XP</div><div class="tile-value">+{n(r.xp)}</div><div class="tile-hint">level {lf} → {lt}</div></div>
@@ -217,6 +227,7 @@ function Recap({ g, s }: { g: GameState; s: Settings }) {
       <div class="score-line"><div><span>Nights {s.recovery.shortSleepH} h+</span></div><strong class="badge">{r.sleepOk} of {r.days}</strong></div>
       <div class="score-line"><div><span>Quests done</span></div><strong class="badge">{r.quests}</strong></div>
       {r.badges.length > 0 && <p class="hint">Badges: {r.badges.map((b) => b.title).join(', ')}</p>}
+      {r.bankedWeeks > 0 && <p class="hint">Food and sleep counts cover the last 8 weeks or so; older weeks keep only their XP, sessions, bests and quests.</p>}
     </section>
   );
 }
@@ -423,7 +434,7 @@ export function CheckinReveal({ s, log, always }: { s: Settings; log: BodyLog | 
       {now.weight_kg != null && prev.weight_kg != null && <div class="score-line"><div><span>Weight</span></div><strong class="badge">{now.weight_kg.toFixed(1)} kg ({sg(now.weight_kg - prev.weight_kg)})</strong></div>}
       {now.navy_bf != null && prev.navy_bf != null && <div class="score-line"><div><span>Body fat (Navy)</span></div><strong class="badge">{now.navy_bf.toFixed(1)}% ({sg(now.navy_bf - prev.navy_bf)})</strong></div>}
       {rows.map((r) => <div class="score-line"><div><span>{r.label}</span></div><strong class="badge">{r.v.toFixed(1)} cm ({sg(r.d)})</strong></div>)}
-      <p class="hint">+{s.game.xp.checkin} XP for the check-in. Tape and photos change slowly: look at the trend over a chapter, not one check-in.</p>
+      <p class="hint">{s.game.enabled ? `+${s.game.xp.checkin} XP for the check-in. ` : ''}Tape and photos change slowly: look at the trend over a chapter, not one check-in.</p>
       {!always && <button class="small-btn" onClick={() => { localStorage.setItem(REVEAL, now.id); setSeen(now.id); }}>Seen</button>}
     </section>
   );

@@ -160,6 +160,18 @@ describe('badges, bank and recap', () => {
     expect(g.total).toBeGreaterThanOrEqual(1234);
     expect(g.exercise.get('bench') ?? []).toEqual([]);
   });
+  it('year recap adds up the months, banked weeks included', () => {
+    const today = addDays(START, 70);
+    const ss = [...week(START, 3), ...week(addDays(START, 49), 3)];
+    const live = computeGame(input({ today, sessions: ss, sets: ss.flatMap((q) => sets(q.id, 80, [8, 8, 8])) }));
+    expect(live.toBank[START].sessions).toBe(3);
+    const bank = { weeks: Object.fromEntries(Object.entries(live.toBank)), badges: {} };
+    const g = computeGame(input({ today, bank, sessions: ss, sets: ss.flatMap((q) => sets(q.id, 80, [8, 8, 8])) }));
+    expect(g.weeks[0].banked).toBe(true);
+    const y = monthRecap(g, '2026');
+    expect(y.sessions).toBe(6);
+    expect(y.xp).toBe(monthRecap(g, '2026-11').xp + monthRecap(g, '2026-12').xp + monthRecap(g, '2026-10').xp);
+  });
   it('monthly recap counts the month', () => {
     const ss = week(START, 3);
     const g = computeGame(input({ today: addDays(START, 20), sessions: ss, sets: ss.flatMap((q) => sets(q.id, 80, [8, 8, 8])) }));

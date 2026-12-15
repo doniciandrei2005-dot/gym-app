@@ -397,7 +397,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <div class="progress"><span style={{ width: `${(doneCount / Math.max(1, a.items.length)) * 100}%` }} /></div>
         </div>
         <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
-        {live && <LiveXp x={live} />}
+        {live && s.game.enabled && <LiveXp x={live} />}
       </div>
       {!a.restEndsAt && (
         <button class="rest-start" aria-label={`Start the ${s.training.restSeconds} second rest timer`}
@@ -424,7 +424,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         </section>
       )}
       {a.items.map((it, idx) => (
-        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={bestOnPlan.has(it.key)} last={lastTime(it.exerciseId)}
+        <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={s.game.enabled && bestOnPlan.has(it.key)} last={lastTime(it.exerciseId)}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
@@ -707,7 +707,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
         <h2 class="hero-title" style="margin-top:0.5rem">{s.stopped ? 'Session saved as stopped' : 'Session saved'}</h2>
         <p class="muted">{ups ? `Stronger on ${ups} of ${rows.length} exercises` : 'Compared with your last'} {DAY_LABEL[s.dayType] ?? s.dayType} session.</p>
       </section>
-      {xp && (
+      {xp && xp.on && (
         <section class="card">
           <div class="card-head"><h2 class="card-title">+{xp.gained.toLocaleString('en-GB')} XP</h2><span class="muted small">{xp.sessionLabel}</span></div>
           <XpBar from={xp.from} to={xp.to} />
@@ -722,7 +722,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
           </div>
           <p class="sets-line">{i.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>
           {prev && <p class="tiny sets-line">Last time: {prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>}
-          {xp?.ex.get(ex.id) && <ExerciseXp x={xp.ex.get(ex.id)!} name={ex.name} />}
+          {xp?.on && xp.ex.get(ex.id) && <ExerciseXp x={xp.ex.get(ex.id)!} name={ex.name} />}
         </section>
       ))}
       <SprintFinisher a={s} />
@@ -750,7 +750,7 @@ function useSessionXp(a: ActiveSession, d: TrainingData) {
       if (row) ex.set(id, { from: levelFrom(row.total - row.xp, e.levelFirst, e.levelStep), to: levelFrom(row.total, e.levelFirst, e.levelStep), xp: row.xp, parts: row.parts });
     }
     const item = after.days.find((x) => x.date === a.date)?.items.find((i) => i.key === 'session');
-    return { from: before.level, to: after.level, gained: after.total - before.total, ex, sessionLabel: item ? (item.xp ? item.label : item.label + ': no XP') : '' };
+    return { on: st.game.enabled, from: before.level, to: after.level, gained: after.total - before.total, ex, sessionLabel: item ? (item.xp ? item.label : item.label + ': no XP') : '' };
   }, [st, b, d, a.items.reduce((n, i) => n + i.logged.length, 0), a.items.map((i) => i.exerciseId).join()]);
 }
 
