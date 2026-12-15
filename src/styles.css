@@ -648,6 +648,33 @@ img.blur { filter: blur(18px); }
 .reveal-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.3rem 0 0.6rem; }
 .reveal-photos .thumb { width: 100%; }
 
+/* Today: sleep card and steps */
+:root { --st-awake: #ff8a65; --st-rem: #7cc4ff; --st-core: #3d7bff; --st-deep: #5b3fd6; --st-asleep: #3d7bff; }
+.sleep-card { cursor: pointer; }
+.sleep-top { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.hypno-wrap { display: flex; gap: 0.4rem; margin: 0.6rem 0 0.2rem; }
+.hypno-labels { display: flex; flex-direction: column; justify-content: space-around; font-size: 0.6875rem; color: var(--muted); height: 76px; }
+.hypno { flex: 1; min-width: 0; height: 76px; display: block; }
+.hypno-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hypno .st-awake, .stage .st-awake { fill: var(--st-awake); background: var(--st-awake); }
+.hypno .st-rem, .stage .st-rem { fill: var(--st-rem); background: var(--st-rem); }
+.hypno .st-core, .stage .st-core { fill: var(--st-core); background: var(--st-core); }
+.hypno .st-deep, .stage .st-deep { fill: var(--st-deep); background: var(--st-deep); }
+.hypno .st-asleep { fill: var(--st-asleep); }
+.stage-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem 0.8rem; margin-top: 0.4rem; font-size: 0.875rem; }
+.stage { display: flex; align-items: center; gap: 0.4rem; }
+.stage strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.stage .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.night-strip { margin-top: 0.8rem; }
+.night-bars { position: relative; display: flex; gap: 0.4rem; height: 3.2rem; }
+.night-col { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.night-bar { width: 100%; max-width: 2rem; border-radius: 6px 6px 3px 3px; background: var(--st-core); opacity: 0.85; min-height: 2px; }
+.night-bar.short { background: var(--yellow); }
+.night-goal { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); opacity: 0.7; pointer-events: none; }
+.night-days { display: flex; gap: 0.4rem; margin-top: 0.2rem; }
+.night-days small { flex: 1; text-align: center; color: var(--muted); font-size: 0.7rem; }
+.steps-bar { height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden; margin: 0.4rem 0; }
+.steps-bar span { display: block; height: 100%; background: var(--green); border-radius: 999px; }
 /* Tips tab */
 .tips-group { margin: 0 0 0.5rem; }
 .tips-head { font-size: 1.0625rem; font-weight: 700; margin: 1rem 0.25rem 0.5rem; }
