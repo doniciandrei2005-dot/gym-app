@@ -61,6 +61,7 @@ Do the same block for each of these types:
 | Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
 | Heart Rate | `HR` | Sort by **Value**, **Largest First**, **Limit 400**: only the highest readings, so the Shortcut stays fast. No Value filter (iOS compares it as text). Only one Format Date is needed: Text `Formatted Start;;Value;Source` |
 | VO2 Max | `VO2` | Shown in Health as Cardio Fitness |
+| Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **Value**, **Smallest First**, **Limit 150**: the lowest readings, which come from sleep. Text `Formatted Start;;Value;Source` |
 
 **Steps** (one total per day)
 7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is in the last `Days` days, with **Group By: Day**.
@@ -74,9 +75,9 @@ Do the same block for each of these types:
     - URL: the Address from the app.
     - Method: **POST**.
     - Headers: `apikey` = the apikey from the app, and `Content-Type` = `application/json`.
-    - Request Body: **JSON**, with eight **Text** fields at the top level (no Dictionary):
+    - Request Body: **JSON**, with nine **Text** fields at the top level (no Dictionary):
       `p_token` = `Key`, `hrv` = `HRV`, `rhr` = `RHR`, `weight` = `Weight`, `sleep` = `Sleep`, `steps` = `Steps`,
-      `hr` = `HR`, `vo2` = `VO2`. (`hr` and `vo2` need migration 0009; without them the rest still works.)
+      `hr` = `HR`, `vo2` = `VO2`, `shr` = `SleepHR`. (`hr` and `vo2` need migration 0009, `shr` needs 0011; without them the rest still works.)
 11. **Get Dictionary Value**: `message` from Contents of URL.
 12. **Show Notification**: Dictionary Value.
 
@@ -101,6 +102,8 @@ You can also sync any time with Settings → **Sync Health now**.
 - A night belongs to the morning it ends on. Any sleep that ends between 18:00 the day before and
   18:00 counts for that morning.
 - HRV for a morning is the mean of the SDNN samples taken while asleep.
+- Resting HR for a morning is the mean of the 5 lowest heart-rate readings while asleep (0011). The Watch's own
+  Resting Heart Rate is used only when there are fewer than 5, because the Watch writes it later in the day.
 - Sleep counts only from sources whose name contains "watch". You can change this in settings under
   `health.sleepSourceContains`.
 - Stage names are read in English. If the phone is in another language and sleep looks wrong,
@@ -117,3 +120,12 @@ You can also sync any time with Settings → **Sync Health now**.
 5. In **Get Contents of URL**, add two Text fields: `hr` = `HR` and `vo2` = `VO2`.
 6. Run it once. The notification looks as before; on Mondays it ends with "Scorecard ready".
    Then open the app's Cardio tab: a 4x4 done with the watch on shows under "Found in Health".
+
+## Adding sleeping heart rate for the morning resting HR (migration 0011)
+
+1. Supabase → SQL Editor → New query → paste `supabase/migrations/0011_sleep_rhr.sql` → Run.
+2. In the Shortcut, duplicate the **Heart Rate** block (Find Health Samples, Repeat, Combine Text, Set Variable).
+3. In the copy: Sort by **Value**, **Smallest First**, Limit **150**. Set Variable → `SleepHR`.
+4. In **Get Contents of URL**, add one Text field: `shr` = `SleepHR`.
+5. Once, to fill in the last 30 mornings: set `Days` to 30 and the copy's Limit to **3000**, run the Shortcut,
+   then set them back to 2 and 150. Your score's baseline then uses the same kind of resting HR every morning.
