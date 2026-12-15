@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.29.1 (2026-12-15)
+- Fix past sets: Train > Recent sessions > tap a session > tap a set to change its weight or reps, or delete it (the other sets renumber). Stats and the next plan use the fixed numbers. Sets of the session you just finished can be fixed straight away too. No migration.
+
 ## 0.29.0 (2026-12-15)
 - Exercise library: 129 common gym exercises (machines, cables, plate-loaded, barbell, Smith, dumbbells, kettlebell, bodyweight, assisted), each with main and other muscles, equipment, rep range, weight step and movement. It shows under your own exercises in + Add exercise and in Edit program > Add exercise; tapping one opens it to check, then Save copies it into your exercises. Ones you already have (same name) are hidden.
 - Movement per exercise (flat press, incline press, pulldown / pull-up, row, squat / leg press, hip hinge, and so on), set in the exercise form. Exercises from before are guessed from their name until you set it.

@@ -2,7 +2,7 @@ import { estimateMinutes, minutesPerSet } from '../rules/estimate';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
-import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData } from '../data/training';
+import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData, type HistSet } from '../data/training';
 import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
 import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
@@ -141,7 +141,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
       </section>
       {sel && (
         <Sheet title={`${DAY_LABEL[sel.day_type] ?? sel.day_type}, ${fmtDay(sel.date, false)}`} onClose={() => setConfirm(null)}>
-          <SessionSets d={d} sessionId={sel.id} />
+          <SessionSets d={d} sessionId={sel.id} onChange={onChange} />
           <p class="hint">Deleting removes the session from the app and all stats. The database keeps a copy you can recover.</p>
           <button class="secondary danger" onClick={() => { const c = deleteSession(d, sel.id); setConfirm(null); if (c) onChange(c); }}>Delete session</button>
         </Sheet>
@@ -150,10 +150,57 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   );
 }
 
+/** Fixes a logged set of a past session (weight, reps) everywhere: database and the phone's copy. */
+function editPastSet(d: TrainingData, x: HistSet, weight: number, reps: number): TrainingData {
+  save('sets', { id: x.id, session_id: x.session_id, exercise_id: x.exercise_id, set_number: x.set_number, kind: 'working', weight, reps, bodyweight: x.bodyweight });
+  const next = { ...d, sets: d.sets.map((s) => (s === x ? { ...s, weight, reps } : s)) };
+  storeCache(next);
+  return next;
+}
+
+/** Removes a set logged by mistake (soft delete) and renumbers the rest of that exercise's sets. */
+function deletePastSet(d: TrainingData, x: HistSet): TrainingData {
+  if (x.id) softDelete('sets', x.id);
+  let sets = d.sets.filter((s) => s !== x);
+  const same = sets.filter((s) => s.session_id === x.session_id && s.exercise_id === x.exercise_id).sort((a, b) => a.set_number - b.set_number);
+  same.forEach((s, i) => {
+    if (s.set_number !== i + 1) {
+      const upd = { ...s, set_number: i + 1 };
+      if (s.id) save('sets', { id: s.id, session_id: s.session_id, exercise_id: s.exercise_id, set_number: i + 1, kind: 'working', weight: s.weight, reps: s.reps, bodyweight: s.bodyweight });
+      sets = sets.map((y) => (y === s ? upd : y));
+    }
+  });
+  const next = { ...d, sets };
+  storeCache(next);
+  return next;
+}
+
+function PastSetEdit({ set, ex, onSave, onDelete, onCancel }: { set: HistSet; ex?: Exercise; onSave: (w: number, r: number) => void; onDelete: () => void; onCancel: () => void }) {
+  const [w, setW] = useState(set.weight);
+  const [r, setR] = useState(set.reps);
+  const [sure, setSure] = useState(false);
+  return (
+    <div class="past-edit">
+      <div class="set-row">
+        <span class="set-num">{set.set_number}</span>
+        <Stepper value={w} step={ex?.weight_step ?? 2.5} onChange={setW} suffix=" kg" />
+        <Stepper value={r} step={1} onChange={setR} suffix="" />
+        <button class="done-btn" aria-label="Save set" onClick={() => onSave(w, r)}>✓</button>
+      </div>
+      <div class="row-between">
+        <button class="link" onClick={onCancel}>Cancel</button>
+        {sure ? <button class="link bad-text" onClick={onDelete}>Yes, delete this set</button>
+          : <button class="link muted" onClick={() => setSure(true)}>Delete set</button>}
+      </div>
+    </div>
+  );
+}
+
 /** Every working set of a past session, grouped by exercise in the order they were done. */
-function SessionSets({ d, sessionId }: { d: TrainingData; sessionId: string }) {
+function SessionSets({ d, sessionId, onChange }: { d: TrainingData; sessionId: string; onChange: (d: TrainingData) => void }) {
   const sess = d.sessions.find((x) => x.id === sessionId);
-  const groups = new Map<string, { weight: number; reps: number; set_number: number }[]>();
+  const [editing, setEditing] = useState<HistSet | null>(null);
+  const groups = new Map<string, HistSet[]>();
   for (const x of d.sets) if (x.session_id === sessionId) {
     if (!groups.has(x.exercise_id)) groups.set(x.exercise_id, []);
     groups.get(x.exercise_id)!.push(x);
@@ -166,9 +213,18 @@ function SessionSets({ d, sessionId }: { d: TrainingData; sessionId: string }) {
       {[...groups.entries()].map(([exId, sets]) => (
         <div class="past-ex">
           <div class="past-name">{d.exercises.find((e) => e.id === exId)?.name ?? 'Exercise'}</div>
-          <div class="past-sets">{[...sets].sort((a, b) => a.set_number - b.set_number).map((x) => <span>{fmt(x.weight)} kg × {x.reps}</span>)}</div>
+          <div class="past-sets">{[...sets].sort((a, b) => a.set_number - b.set_number).map((x) => (
+            <button class={'past-set' + (editing === x ? ' on' : '')} disabled={!x.id} aria-label={`${fmt(x.weight)} kg for ${x.reps} reps. Tap to edit`}
+              onClick={() => setEditing(editing === x ? null : x)}>{fmt(x.weight)} kg × {x.reps}</button>
+          ))}</div>
+          {editing && editing.exercise_id === exId && (
+            <PastSetEdit set={editing} ex={d.exercises.find((e) => e.id === exId)} onCancel={() => setEditing(null)}
+              onSave={(w, r) => { onChange(editPastSet(d, editing, w, r)); setEditing(null); }}
+              onDelete={() => { onChange(deletePastSet(d, editing)); setEditing(null); }} />
+          )}
         </div>
       ))}
+      {groups.size > 0 && <p class="hint">Tap a set to fix its weight or reps. Stats and the next plan use the fixed numbers.</p>}
       {!groups.size && <p class="muted">No sets logged in this session.</p>}
     </div>
   );
@@ -287,7 +343,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       const c = cached();
       if (c) {
         c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason });
-        for (const i of done.items) for (const x of i.logged) c.sets.push({ session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
+        for (const i of done.items) for (const x of i.logged) c.sets.push({ id: x.id, session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
         storeCache(c);
       }
     }
