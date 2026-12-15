@@ -6,7 +6,7 @@ import { useTraining } from '../data/training';
 import { useActive } from '../data/session';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
-import { verdictFor, sessionAdjust, type Verdict } from '../rules/recovery';
+import { verdictFor, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
 import { localDate, fmtDay } from '../lib/dates';
@@ -45,8 +45,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [t] = useTraining(10 * 60_000);
   const active = useActive();
   const next = t ? suggestedDay(t, s) : null;
-  const adj = sessionAdjust(v, row?.sleep_h ?? null, s.recovery);
-  const headline = (v.verdict === 'train' || v.verdict === 'train_excluded') && adj.mode === 'stop_short' ? 'Train, stop 2 reps short' : HEADLINE[v.verdict];
+  const headline = HEADLINE[v.verdict];
   const doneToday = t ? t.sessions.filter((x) => x.date === today) : [];
   const setsToday = t ? t.sets.filter((x) => doneToday.some((y) => y.id === x.session_id)).length : 0;
   const plannedSets = t && next ? t.slots.filter((x) => x.day_type === next.dayType && !x.backup_for).reduce((n, x) => n + x.sets, 0) : 0;
@@ -108,7 +107,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
           <div>
             <div class="muted small">{v.verdict === 'rest' ? 'Next session (rest is advised)' : 'Next session'}</div>
             <div class="next-day">{DAY_LABEL[next.dayType] ?? next.dayType}</div>
-            <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{adj.mode === 'stop_short' ? `${pace !== null ? ' · ' : ''}every set 2 reps short` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
+            <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
           </div>
           <button class="primary pill">{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
         </section>

@@ -94,6 +94,8 @@ describe('gates', () => {
     expect(gateVerdict(push, 8, 8)).toBe('full');
     expect(gateVerdict(push, 7, 8)).toBe('full');
     expect(gateVerdict(push, 6, 8)).toBe('reduced');
+    expect(gateVerdict({ ...push, allSetsTwoShort: 3 }, 6, 8)).toBe('all_sets_2_short');
+    expect(gateVerdict({ ...push, allSetsTwoShort: 3 }, 4, 8)).toBe('reduced');
     expect(goHome(push.goHome, 8, 11)).toBe(true);
     expect(goHome(push.goHome, 9, 11)).toBe(false);
   });

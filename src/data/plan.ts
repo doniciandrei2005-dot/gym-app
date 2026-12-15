@@ -1,7 +1,7 @@
 import type { Settings } from '../config/defaults';
 import { addDays, localDate, uuid } from '../lib/dates';
 import { recommend } from '../rules/recommend';
-import { STOP_SHORT_PREFIX } from '../rules/recovery';
+import { isStopShort } from '../rules/recovery';
 import { absToday, daysInARow, nextDayType } from '../rules/rotation';
 import { bodyweightToday, historyFor, type TrainingData } from './training';
 import type { ActiveSession, SessionItem } from './session';
@@ -21,7 +21,7 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
   const r = recommend({
     exercise: ex,
     // A session that stopped 2 short on purpose (recovery) is skipped as the base for reps.
-    history: historyFor({ ...d, sessions: d.sessions.filter((x) => !x.exclude_reason?.startsWith(STOP_SHORT_PREFIX)) }, exerciseId), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
+    history: historyFor({ ...d, sessions: d.sessions.filter((x) => !isStopShort(x.exclude_reason)) }, exerciseId), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
     startWeight: slot?.start_weight ?? null, maxRepsForProjection: s.training.maxRepsForProjection,
     windowStart: addDays(localDate(), -s.training.e1rmWindowDays),
   });

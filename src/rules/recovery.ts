@@ -10,6 +10,7 @@ export interface RecoveryRules {
   baselineDays: number;
   weights: { hrv: number; restingHr: number; sleep: number };
   sleepTargetH: number;
+  scoreCentre?: number;
   scoreScale: number;
   shortSleepH: number;
   restScoreBelow: number;
@@ -18,7 +19,6 @@ export interface RecoveryRules {
   reduceRestingHrAboveMean: number;
   reduceClearRestingHrWithin: number;
   restAfterReduceMornings: number;
-  stopShortBelowScore?: number;
   restSleepBelowH?: number | null;
 }
 /** Extra context: trip dates (away) and party days (alcohol the night before). */
@@ -81,10 +81,10 @@ export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules) {
   let num = 0, den = 0;
   if (parts.hrv !== undefined) { num += w.hrv * parts.hrv; den += w.hrv; }
   if (parts.restingHr !== undefined) { num += w.restingHr * parts.restingHr; den += w.restingHr; }
-  if (parts.sleep !== undefined) { num += w.sleep * parts.sleep; den += w.sleep; }
+  if (parts.sleep !== undefined && w.sleep > 0) { num += w.sleep * parts.sleep; den += w.sleep; }
   // Needs HRV or resting HR: sleep alone is not a score.
   if (parts.hrv === undefined && parts.restingHr === undefined) return { value: null, parts };
-  return { value: Math.round(clamp(50 + r.scoreScale * (num / den), 0, 100)), parts };
+  return { value: Math.round(clamp((r.scoreCentre ?? 50) + r.scoreScale * (num / den), 0, 100)), parts };
 }
 
 /** Mean resting HR of the previous 7 home mornings that have one. */
@@ -175,22 +175,20 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
   train: 'Train', train_excluded: 'Train (not counted for stalls)', reduce: 'Reduce', rest: 'Rest', unknown: 'No data yet',
 };
 
-/** How the morning changes today's session (decided 14 Dec: fewer sets or stop short, weights unchanged). */
+/** How the morning changes today's session: fewer sets on a reduce or rest day, weights unchanged.
+ *  Stopping 2 reps short is decided by the first set (the readiness gate), not by recovery (15 Dec). */
 export type SessionMode = 'normal' | 'stop_short' | 'reduced';
 export interface SessionAdjust { mode: SessionMode; rest: boolean; reason: string | null; exclude: string | null }
 
 export function sessionAdjust(v: DayVerdict, sleepH: number | null, r: RecoveryRules): SessionAdjust {
-  const low = r.stopShortBelowScore ?? 40;
   if (v.verdict === 'rest') return { mode: 'reduced', rest: true, reason: 'Recovery says rest today. If you train anyway, keep it short.', exclude: 'Recovery: rest day' };
   if (v.verdict === 'reduce') return { mode: 'reduced', rest: false, reason: 'HRV is down and resting HR is up, so fewer sets today.', exclude: 'Recovery: reduce' };
-  const short = sleepH !== null && sleepH < r.shortSleepH;
-  if (short || (v.score !== null && v.score < low)) {
-    const why = short ? `You slept ${Math.floor(sleepH!)}h${String(Math.round((sleepH! % 1) * 60)).padStart(2, '0')}` : `Recovery score is ${v.score}`;
-    return { mode: 'stop_short', rest: false, reason: `${why}, so every set stops 2 reps short. Weights stay the same.`, exclude: short ? 'Recovery: 2 short (short sleep)' : 'Recovery: 2 short (low score)' };
-  }
+  if (sleepH !== null && sleepH < r.shortSleepH) return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: short sleep' };
   if (v.verdict === 'train_excluded') return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: cold' };
   return { mode: 'normal', rest: false, reason: null, exclude: null };
 }
 
 /** Sessions that stopped 2 short on purpose are not a base for next time's reps. */
 export const STOP_SHORT_PREFIX = 'Recovery: 2 short';
+export const GATE_SHORT_REASON = '2 short (first set)';
+export const isStopShort = (reason: string | null | undefined) => !!reason && (reason.startsWith(STOP_SHORT_PREFIX) || reason.startsWith('2 short'));

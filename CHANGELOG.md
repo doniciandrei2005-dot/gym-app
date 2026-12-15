@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0 (2026-12-15)
+- Recovery score is now on the same scale as a commercial recovery app's %. Fitted to 33 mornings where both were logged: centre 58, scale 29, weights HRV 0.55 and resting HR 0.45. Sleep no longer moves the score (that app's score barely uses it), but sleep keeps its own rules: under 7 h is not counted for stalls, under 5 h is a rest day. Off by about 5 points on average against that app over those mornings. Migration 0010_recovery_scale.sql gives the morning notification the same numbers.
+- Stopping every set 2 reps short is now decided only by the first set (the readiness gate), not by the recovery score or a short night. When the gate says 2 short, every set still to do drops 2 reps (weights stay the same), and the session is left out of the stall rule and the reps base. Relative gates can now have a 2-short band too (allSetsTwoShort = reps short). The "Sets stop 2 short when the score is under" setting is gone.
+
 ## 0.25.0 (2026-12-14)
 - Stats › Strength: the muscle figure is now Andrei's anatomy chart picture, front and back, with every muscle tappable on its own, left and right (each one has an id and data-muscle, such as biceps-brachii-left). Selected muscles are coloured by their group's strength change: green stronger, orange about the same, red weaker, deeper for a bigger change. All muscles with data start selected; tap one to clear or select it, or use All and None. The readout names the last muscle tapped. The chart sits on a white panel in dark mode too.
 

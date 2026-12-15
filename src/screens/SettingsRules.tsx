@@ -33,9 +33,8 @@ export const GROUPS: Group[] = [
     summary: (s) => `Sleep goal ${s.recovery.sleepTargetH} h · HRV low under ${num(s.recovery.reduceHrvBelow)}`,
     fields: [
       { path: 'recovery.sleepTargetH', label: 'Sleep goal', kind: 'number', unit: 'h' },
-      { path: 'recovery.shortSleepH', label: 'Short night (sets stop 2 short) under', kind: 'number', unit: 'h' },
+      { path: 'recovery.shortSleepH', label: 'Short night (not counted for stalls) under', kind: 'number', unit: 'h' },
       { path: 'recovery.restSleepBelowH', label: 'Rest day after a night under', kind: 'number', unit: 'h', nullable: true, placeholder: 'off' },
-      { path: 'recovery.stopShortBelowScore', label: 'Sets stop 2 short when the score is under', kind: 'int' },
       { path: 'recovery.reduceHrvBelow', label: 'Go lighter when HRV is under', kind: 'int', unit: 'ms', nullable: true, placeholder: 'off' },
       { path: 'recovery.restRestingHrAbove', label: 'Rest when resting HR is over', kind: 'int', unit: 'bpm', nullable: true, placeholder: 'off' },
     ],
