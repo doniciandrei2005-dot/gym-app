@@ -14,9 +14,11 @@ import { go } from '../lib/route';
 import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
 import { Loading } from './ui';
-import { useFood, saveDay } from '../data/food';
+import { useFood, saveDay, type FoodData } from '../data/food';
 import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
-import { useBodyLog } from '../data/bodylog';
+import { useBodyLog, type BodyLog } from '../data/bodylog';
+import { useGame } from '../data/game';
+import { GameCard } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
 
@@ -53,10 +55,15 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const parties = d.partyDates.filter((x) => x.startsWith(today.slice(0, 7))).length;
   const allowed = s.lifestyle.partyDaysPerMonth;
   const tooMany = next && next.inARow >= s.training.maxSessionsInARow;
+  // Loaded once here and shared by the cards below.
+  const [f, , updateFood] = useFood();
+  const [log] = useBodyLog();
+  const game = useGame(s, t, d, f, log);
 
   return (
     <>
       {err && <p class="muted small-left">{err}</p>}
+      {game && <GameCard g={game} />}
       <section class={'card hero v-' + v.verdict}>
         <div class="hero-top">
           <h2 class="hero-title">{headline}</h2>
@@ -114,9 +121,9 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       )}
 
       <CheckIn d={d} row={row} update={update} />
-      <CheckinDue s={s} />
-      <CardioCard s={s} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
-      <FoodCard s={s} />
+      <CheckinDue s={s} log={log} />
+      <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
+      <FoodCard s={s} f={f} update={updateFood} />
 
 
       <section class="card next" onClick={() => go('body')}>
@@ -177,8 +184,7 @@ function CheckIn({ d, row, update }: { d: BodyData; row: RecoveryRow | null; upd
 }
 
 /** Calories and protein left today, and the creatine tick with its streak. */
-function FoodCard({ s }: { s: Settings }) {
-  const [f, , update] = useFood();
+function FoodCard({ s, f, update }: { s: Settings; f: FoodData | null; update: (d: FoodData) => void }) {
   if (!f) return null;
   const today = localDate();
   const day = f.days.find((x) => x.date === today) ?? null;
@@ -206,8 +212,7 @@ function FoodCard({ s }: { s: Settings }) {
 }
 
 /** Reminder for the 14-day tape and photo check-in: from 2 days before, on the day, and while late. */
-function CheckinDue({ s }: { s: Settings }) {
-  const [log] = useBodyLog();
+function CheckinDue({ s, log }: { s: Settings; log: BodyLog | null }) {
   if (!log?.ready) return null;
   const due = currentDue(localDate(), log.checkins, s.body);
   if (!due || !['soon', 'today', 'late'].includes(due.state)) return null;
@@ -225,8 +230,7 @@ function CheckinDue({ s }: { s: Settings }) {
 }
 
 /** The weekly 4x4, shown only on a good day for it (see rules/cardio suggest4x4). */
-function CardioCard({ s, verdict, lifted, nextDay }: { s: Settings; verdict: string; lifted: boolean; nextDay: string | null }) {
-  const [log] = useBodyLog();
+function CardioCard({ s, log, verdict, lifted, nextDay }: { s: Settings; log: BodyLog | null; verdict: string; lifted: boolean; nextDay: string | null }) {
   if (!log?.ready) return null;
   const today = localDate();
   const fb = s.cardio.fourByFour;

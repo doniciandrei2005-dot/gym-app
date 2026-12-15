@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.30.0 (2026-12-15)
+- Game: XP and levels for following the plan, never for doing more. Session 80, rest day the app asked for 80, food on target 45, protein floor 30, sleep 7 h+ 30, weigh-in 10, creatine 5, weekly 4x4 40, sprint finisher 10, check-in 150; up to 250 a day. Extra sets, a second session in a day, training on a Rest day or past the days-in-a-row limit, eating under the calorie range, or losing weight faster than the target check allows earn 0. Worked out from everything since the start date, so you start at the level you earned.
+- Weekly streak (weeks on plan: planned sessions, rest days the app asks for count, and food on target on 5 days); 3+ sick or away days pause a week.
+- Weekly quests made by the rules (sessions first, then last week's weakest areas), +50 each, +100 for all.
+- Badges (sessions, new bests, 100/140/180 kg, weighted bodyweight lifts, 4x4 watts, VO2 max, check-ins, streak, levels, 7 days on target).
+- Exercise levels with block-game style XP bars on the session summary that fill up (and wrap round on a level-up); muscle levels (one per 5% stronger) on Stats > Strength and the Level screen; monthly recap.
+- Level card at the top of Today (tap for the Level screen); level-ups and new badges shown once.
+- All values in settings (game); closed weeks and badges are kept in your settings (gameBank) so XP does not shrink when old data leaves the phone. No migration.
+
 ## 0.29.1 (2026-12-15)
 - Fix past sets: Train > Recent sessions > tap a session > tap a set to change its weight or reps, or delete it (the other sets renumber). Stats and the next plan use the fixed numbers. Sets of the session you just finished can be fixed straight away too. No migration.
 
