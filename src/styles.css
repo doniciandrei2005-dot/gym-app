@@ -297,8 +297,10 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .set-tag.best { color: var(--accent); font-weight: 700; }
 .active-set { border-top: 1px solid var(--line); padding-top: 0.2rem; }
 .stepper { flex: 1; display: flex; align-items: center; justify-content: space-between; border-radius: var(--r-sm); background: var(--sunk); border: 1px solid var(--line); min-width: 0; }
-.stepper button { flex: none; width: 2.2rem; height: 3rem; background: none; border: 0; color: var(--accent); font-size: 1.5rem; font-weight: 500; }
+.stepper button { flex: none; width: 2rem; height: 3rem; background: none; border: 0; color: var(--accent); font-size: 1.5rem; font-weight: 500; }
 .stepper span { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stepper .stepper-val { width: auto; height: 3rem; flex: 1; min-width: 0; padding: 0; text-align: center; color: var(--text); font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stepper-input { flex: 1; min-width: 0; width: 100%; height: 2.4rem; text-align: center; font-size: 1.05rem; font-weight: 700; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--card); color: var(--text); padding: 0; }
 .stepper small { font-weight: 500; font-size: 0.6875rem; color: var(--muted); }
 .done-btn { flex: none; width: 3.2rem; height: 3rem; border-radius: var(--r-sm); border: 0; background: var(--accent); color: var(--accent-text); font-size: 1.35rem; font-weight: 700; }
 .done-btn:active { filter: brightness(0.9); }
@@ -559,3 +561,6 @@ img.blur { filter: blur(18px); }
 .sprint-timer { text-align: center; }
 .sprint-timer .big-stat.go { color: var(--accent); }
 .row-gap > .secondary { margin-top: 0; }
+.field { margin: 0 0 0.75rem; }
+.field-label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 0.35rem; }
+.add-ex-btn { margin-top: 0.25rem; }

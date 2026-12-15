@@ -12,7 +12,8 @@ import { adjustAfterSet, effectiveLoad } from '../rules/recommend';
 import { warmups } from '../rules/warmup';
 import { gateVerdict, goHome } from '../rules/gate';
 import { platesPerSide } from '../rules/plates';
-import type { Exercise } from '../rules/types';
+import { BAR_LOADINGS, BODYWEIGHT_LOADINGS, type Exercise } from '../rules/types';
+import { ExerciseForm } from './Program';
 import { uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
 import { useBody } from '../data/body';
@@ -174,9 +175,12 @@ function SessionSets({ d, sessionId }: { d: TrainingData; sessionId: string }) {
 
 function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData; s: Settings; onFinish: (s: ActiveSession) => void }) {
   const pending = usePending();
-  const [sheet, setSheet] = useState<null | 'stop' | 'discard' | { swap: string }>(null);
+  const [sheet, setSheet] = useState<null | 'stop' | 'discard' | 'add' | 'new' | { swap: string }>(null);
+  const [addSets, setAddSets] = useState(3);
+  const [addKeep, setAddKeep] = useState(false);
+  const [addQuery, setAddQuery] = useState('');
   const exOf = (id: string) => d.exercises.find((e) => e.id === id)!;
-  const needsBw = a.items.some((i) => exOf(i.exerciseId).loading === 'bodyweight_plus_load') && a.bodyweight === null;
+  const needsBw = a.items.some((i) => ['bodyweight_plus_load', 'assisted'].includes(exOf(i.exerciseId).loading)) && a.bodyweight === null;
   const anyLogged = a.items.some((i) => i.logged.length);
 
   function update(next: ActiveSession) { setActive(next); }
@@ -245,6 +249,34 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     setSheet(null);
   }
 
+  /** Adds an exercise to today's session, right after the one in progress; with keep, also to the program for this day. */
+  function addExercise(ex: Exercise, sets: number, keep: boolean) {
+    if (!d.exercises.some((e) => e.id === ex.id)) d.exercises.push(ex);
+    const cur = a.items.findIndex((i) => i.key === currentKey);
+    const at = cur >= 0 ? cur + 1 : a.items.length;
+    let slotId: string | null = null;
+    if (keep && d.programVersionId) {
+      if (!ex.active) { ex.active = true; save('exercises', { ...ex }); }
+      const main = d.slots.filter((x) => x.day_type === a.dayType && !x.backup_for).sort((x, y) => x.position - y.position);
+      const before = a.items.slice(0, at).map((i) => d.slots.find((x) => x.id === i.slotId)).filter((x) => x && !x.backup_for && x.day_type === a.dayType);
+      const pos = before.length ? Math.max(...before.map((x) => x!.position)) + 1 : 1;
+      for (const x of main) if (x.position >= pos) { x.position += 1; save('template_slots', { ...x, program_version_id: d.programVersionId }); }
+      const slot = { id: uuid(), day_type: a.dayType, position: pos, label: null, exercise_id: ex.id, sets, start_weight: BAR_LOADINGS.includes(ex.loading) ? ex.bar_weight ?? null : null, backup_for: null, abs_rotation: false };
+      save('template_slots', { ...slot, program_version_id: d.programVersionId });
+      d.slots.push(slot);
+      slotId = slot.id;
+    }
+    storeCache(d);
+    const it = planItem(d, s, a.dayType, ex.id, { id: slotId ?? '', sets, start_weight: BAR_LOADINGS.includes(ex.loading) ? ex.bar_weight ?? null : null, position: at }, a.bodyweight, at);
+    it.slotId = slotId;
+    // Today's adjustments apply to it too: fewer sets, or every set 2 short.
+    if (a.readiness === 'reduced' || a.recoveryMode === 'reduced') it.plan = it.plan.slice(0, s.training.reducedSessionSets);
+    if (a.readiness === 'all_sets_2_short') it.plan = it.plan.map((p) => ({ ...p, reps: Math.max(1, p.reps - 2), min: false }));
+    const items = [...a.items.slice(0, at), it, ...a.items.slice(at)].map((i, k) => ({ ...i, position: k }));
+    update({ ...a, items });
+    setSheet(null); setAddQuery(''); setAddSets(3); setAddKeep(false);
+  }
+
   function finish(stopped = false) {
     const done: ActiveSession = { ...a, stopped: stopped || a.stopped, stopReason: stopped ? 'Stop rule: symptoms' : a.stopReason, finishedAt: new Date().toISOString(), restEndsAt: null };
     if (anyLogged) {
@@ -302,6 +334,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })} />
       ))}
+      <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
       <button class="primary big" onClick={() => finish()}>{anyLogged ? 'Finish session' : 'Cancel session'}</button>
       <button class="danger-link" onClick={() => setSheet('stop')}>I feel unwell</button>
       {anyLogged && <button class="danger-link muted" onClick={() => setSheet('discard')}>Discard this session</button>}
@@ -323,6 +356,43 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <button class="primary danger" onClick={() => { setSheet(null); finish(true); }}>Stop session</button>
         </Sheet>
       )}
+      {(sheet === 'add' || sheet === 'new') && (() => {
+        const opts = (
+          <>
+            <div class="row-between">
+              <span>Sets</span>
+              <span class="mini-stepper">
+                <button aria-label="One set fewer" onClick={() => setAddSets(Math.max(1, addSets - 1))}>−</button>{addSets} sets<button aria-label="One set more" onClick={() => setAddSets(Math.min(8, addSets + 1))}>+</button>
+              </span>
+            </div>
+            <Switch label="Keep it in the program" hint={`Also add it to ${DAY_LABEL[a.dayType] ?? a.dayType} from the next session`} checked={addKeep} onChange={setAddKeep} />
+          </>
+        );
+        if (sheet === 'new') return (
+          <Sheet title="New exercise" onClose={() => setSheet('add')} closeLabel="Back">
+            <ExerciseForm ex={{ id: uuid(), name: addQuery.trim(), muscle: null, secondary_muscles: [], day_type: a.dayType, rep_min: 8, rep_max: 12, weight_step: 2.5, loading: 'stack', bar_weight: null, active: addKeep }}
+              muscles={s.muscles} extra={opts} onCancel={() => setSheet('add')}
+              onSave={(e) => { const ex = { ...e, active: addKeep || e.active }; save('exercises', { ...ex }); addExercise(ex, addSets, addKeep); }} />
+          </Sheet>
+        );
+        const inSession = new Set(a.items.map((i) => i.exerciseId));
+        const q = addQuery.trim().toLowerCase();
+        const list = d.exercises.filter((e) => !inSession.has(e.id) && (!q || e.name.toLowerCase().includes(q) || (s.muscles[e.muscle ?? ''] ?? '').toLowerCase().includes(q)))
+          .sort((x, y) => Number(y.day_type === a.dayType) - Number(x.day_type === a.dayType) || Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
+        return (
+          <Sheet title="Add exercise" onClose={() => setSheet(null)}>
+            {opts}
+            <input type="search" placeholder="Search name or muscle" value={addQuery} onInput={(e) => setAddQuery((e.target as HTMLInputElement).value)} style="margin:0.5rem 0" />
+            <button class="secondary" onClick={() => setSheet('new')}>Create a new exercise{q ? ` "${addQuery.trim()}"` : ''}</button>
+            {list.map((e) => (
+              <button class="list-btn" onClick={() => addExercise(e, addSets, addKeep)}>
+                {e.name}<span class="muted">{e.muscle ? ` · ${s.muscles[e.muscle] ?? e.muscle}` : ''}{e.active ? '' : ' (not in program)'}</span>
+              </button>
+            ))}
+            {!list.length && <p class="muted">No match. Create it as a new exercise.</p>}
+          </Sheet>
+        );
+      })()}
       {sheet && typeof sheet === 'object' && (() => {
         const it = a.items.find((i) => i.key === sheet.swap)!;
         const cur = exOf(it.exerciseId);
@@ -339,6 +409,11 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   );
 }
 
+const UNIT: Partial<Record<Exercise['loading'], string>> = {
+  plates_per_side: 'kg per side', bodyweight_plus_load: 'kg added', assisted: 'kg of help', dumbbell: 'kg per hand',
+  barbell: 'kg with the bar', smith: 'kg with the bar',
+};
+
 function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, onSwap }: {
   item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
@@ -347,7 +422,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, on
   const done = n >= item.plan.length || item.stoppedForPain;
   const [open, setOpen] = useState(false);
   const wu = n === 0 && item.plan[0] ? warmups(idx, item.plan[0].weight, ex.weight_step, s.training.warmupFirstExercises, s.training.warmupOtherExercises) : [];
-  const unit = ex.loading === 'plates_per_side' ? 'kg per side' : ex.loading === 'bodyweight_plus_load' ? 'kg added' : 'kg';
+  const unit = UNIT[ex.loading] ?? 'kg';
   if (!done && !current && n === 0 && !open) return (
     <section class="card ex later" id={`ex-${item.key}`}>
       <button class="ex-done-line" onClick={() => setOpen(true)} aria-label={`${ex.name}, coming up. Tap to open`}>
@@ -377,14 +452,14 @@ function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, on
       <div class="ex-head">
         <div>
           <h2 class="ex-name">{ex.name}</h2>
-          <p class="tiny">{ex.rep_min} to {ex.rep_max} reps, {unit}{ex.loading === 'bodyweight_plus_load' && bw ? `, bodyweight ${fmt(bw)}` : ''}</p>
+          <p class="tiny">{ex.rep_min} to {ex.rep_max} reps, {unit}{(ex.loading === 'bodyweight_plus_load' || ex.loading === 'assisted') && bw ? `, bodyweight ${fmt(bw)}` : ''}</p>
         </div>
         <span class="ex-actions">
           {!done && <button class="small-btn" onClick={onSwap}>Swap</button>}
           {(done || (!current && n === 0)) && <button class="small-btn" onClick={() => setOpen(false)}>{done ? 'Done' : 'Close'}</button>}
         </span>
       </div>
-      {!done && wu.length > 0 && ex.loading !== 'bodyweight_plus_load' && (
+      {!done && wu.length > 0 && !BODYWEIGHT_LOADINGS.includes(ex.loading) && (
         <div class="warmup">Warm-up first: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', then ')}</div>
       )}
       {item.logged.map((set) => <LoggedRow set={set} ex={ex} onSave={(w, r) => onEdit(set, w, r)} />)}
@@ -397,20 +472,40 @@ function ExerciseCard({ item, ex, idx, s, bw, current, onLog, onEdit, onPain, on
   );
 }
 
+/** Parses a typed number; accepts a decimal comma. null when it is not a usable number. */
+export function parseTyped(t: string, whole: boolean): number | null {
+  const v = parseFloat(t.replace(',', '.').trim());
+  if (!Number.isFinite(v) || v < 0 || v > 1000) return null;
+  return whole ? Math.round(v) : Math.round(v * 100) / 100;
+}
+
 function Stepper({ value, step, onChange, suffix }: { value: number; step: number; onChange: (v: number) => void; suffix: string }) {
   const what = suffix.includes('kg') ? 'weight' : 'reps';
+  const [typing, setTyping] = useState(false);
+  const commit = (el: HTMLInputElement) => {
+    const v = parseTyped(el.value, what === 'reps');
+    if (v !== null) onChange(v);
+    setTyping(false);
+  };
   return (
     <div class="stepper">
       <button aria-label={`Less ${what}`} onClick={() => onChange(Math.max(0, Math.round((value - step) * 100) / 100))}>−</button>
-      <span aria-live="polite">{fmt(value)}<small>{suffix}</small></span>
+      {typing
+        ? <input class="stepper-input" type="text" inputMode={what === 'reps' ? 'numeric' : 'decimal'} aria-label={`Type ${what}`}
+            defaultValue={fmt(value)} autoFocus onFocus={(e) => (e.target as HTMLInputElement).select()}
+            onBlur={(e) => commit(e.target as HTMLInputElement)}
+            onKeyDown={(e) => { if (e.key === 'Enter') commit(e.target as HTMLInputElement); if (e.key === 'Escape') setTyping(false); }} />
+        : <button class="stepper-val" aria-label={`${fmt(value)} ${what}. Tap to type`} onClick={() => setTyping(true)}>{fmt(value)}<small>{suffix}</small></button>}
       <button aria-label={`More ${what}`} onClick={() => onChange(Math.round((value + step) * 100) / 100)}>+</button>
     </div>
   );
 }
 
 function PlateHint({ ex, w, plates }: { ex: Exercise; w: number; plates: number[] }) {
-  if (ex.loading !== 'plates_per_side' && ex.loading !== 'plates_total') return null;
-  const side = ex.loading === 'plates_total' ? w / 2 : w;
+  const bar = BAR_LOADINGS.includes(ex.loading) ? ex.bar_weight ?? 20 : 0;
+  if (ex.loading !== 'plates_per_side' && ex.loading !== 'plates_total' && !bar) return null;
+  if (bar && w < bar) return <p class="muted tiny">Less than the {fmt(bar)} kg bar</p>;
+  const side = ex.loading === 'plates_per_side' ? w : (w - bar) / 2;
   const p = platesPerSide(side, plates);
   return <p class="muted tiny">Per side: {p ? (p.length ? p.join(' + ') : 'none') : 'not exact with your plates'}</p>;
 }

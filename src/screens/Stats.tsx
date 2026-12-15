@@ -4,7 +4,7 @@ import { useTraining, bodyweightToday, type TrainingData } from '../data/trainin
 import { useBody, type BodyData } from '../data/body';
 import { byExercise } from '../data/stats';
 import { weekText } from '../data/week';
-import { series, change, stallStatus, weeklySets, weekStart, type Point } from '../rules/stats';
+import { series, change, stallStatus, weeklySets, weekStart, muscleWeights, type Point } from '../rules/stats';
 import { flagWeighIns, cleanAverage, trend, clean } from '../rules/weight';
 import { verdictFor } from '../rules/recovery';
 import { addDays, localDate, fmtDay } from '../lib/dates';
@@ -96,13 +96,14 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
   }).filter((l) => l.pts.length > 0).sort((a, b) => (b.ch?.pct ?? -9) - (a.ch?.pct ?? -9)), [t, s, from]);
 
   const muscleChange = useMemo(() => {
-    const acc: Record<string, number[]> = {};
+    // Weighted mean per muscle: main muscle counts 1, other muscles 0.5.
+    const acc: Record<string, { sum: number; w: number }> = {};
     for (const l of lifts) {
       const c = change(l.pts, from, asOf);
-      if (c && l.ex.muscle) (acc[l.ex.muscle] ??= []).push(c.pct);
+      if (c) for (const [m, w] of muscleWeights(l.ex)) { const a = (acc[m] ??= { sum: 0, w: 0 }); a.sum += c.pct * w; a.w += w; }
     }
     const out: Record<string, number | null> = {};
-    for (const m of Object.keys(s.muscles)) out[m] = acc[m] ? acc[m].reduce((x, y) => x + y, 0) / acc[m].length : null;
+    for (const m of Object.keys(s.muscles)) out[m] = acc[m] ? acc[m].sum / acc[m].w : null;
     return out;
   }, [lifts, from, asOf, s]);
 

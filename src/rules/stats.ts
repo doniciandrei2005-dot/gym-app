@@ -89,6 +89,14 @@ export function weekStart(date: string): string {
   return addDays(date, -((d.getUTCDay() + 6) % 7));
 }
 
+/** Muscles an exercise works, with weights: main muscle 1, each other muscle 0.5. */
+export function muscleWeights(ex: Pick<Exercise, 'muscle' | 'secondary_muscles'> | undefined): [string, number][] {
+  if (!ex) return [];
+  const out: [string, number][] = ex.muscle ? [[ex.muscle, 1]] : [];
+  for (const m of ex.secondary_muscles ?? []) if (m && m !== ex.muscle && !out.some(([k]) => k === m)) out.push([m, 0.5]);
+  return out;
+}
+
 export interface MuscleWeek { muscle: string; done: number; planned: number | null }
 
 /**
@@ -105,17 +113,16 @@ export function weeklySets(
   const end = addDays(monday, 6);
   const inWeek = sessions.filter((s) => s.date >= monday && s.date <= end);
   const ids = new Set(inWeek.map((s) => s.id));
-  const muscleOf = new Map(exercises.map((e) => [e.id, e.muscle]));
+  const exOf = new Map(exercises.map((e) => [e.id, e]));
+  const add = (to: Map<string, number>, id: string, n: number) => {
+    for (const [m, w] of muscleWeights(exOf.get(id))) to.set(m, (to.get(m) ?? 0) + n * w);
+  };
   const done = new Map<string, number>();
-  for (const x of sets) if (ids.has(x.session_id)) {
-    const m = muscleOf.get(x.exercise_id);
-    if (m) done.set(m, (done.get(m) ?? 0) + 1);
-  }
+  for (const x of sets) if (ids.has(x.session_id)) add(done, x.exercise_id, 1);
   const planned = new Map<string, number>();
   for (const s of inWeek) for (const sl of slots) {
     if (sl.day_type !== s.day_type || sl.backup_for || sl.abs_rotation) continue;
-    const m = muscleOf.get(sl.exercise_id);
-    if (m) planned.set(m, (planned.get(m) ?? 0) + sl.sets);
+    add(planned, sl.exercise_id, sl.sets);
   }
   const muscles = new Set([...done.keys(), ...planned.keys()]);
   return [...muscles].map((m) => ({ muscle: m, done: done.get(m) ?? 0, planned: m === 'abs' ? null : planned.get(m) ?? 0 }))

@@ -61,7 +61,7 @@ Do the same block for each of these types:
 | Sleep Analysis | `Sleep` | Value is the sleep stage, such as Core, REM or Awake |
 | Heart Rate | `HR` | Sort by **Value**, **Largest First**, **Limit 400**: only the highest readings, so the Shortcut stays fast. No Value filter (iOS compares it as text). Only one Format Date is needed: Text `Formatted Start;;Value;Source` |
 | VO2 Max | `VO2` | Shown in Health as Cardio Fitness |
-| Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **None**, Limit **off**: every reading; the database keeps only those taken while asleep. Text `Formatted Start;;Value;Source` |
+| Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **Start Date, Latest First**, Limit **300** (last night's readings; the database keeps only those taken while asleep). Text `Formatted Start;;Value;Source` |
 
 **Steps** (one total per day)
 7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is in the last `Days` days, with **Group By: Day**.
@@ -77,7 +77,7 @@ Do the same block for each of these types:
     - Headers: `apikey` = the apikey from the app, and `Content-Type` = `application/json`.
     - Request Body: **JSON**, with nine **Text** fields at the top level (no Dictionary):
       `p_token` = `Key`, `hrv` = `HRV`, `rhr` = `RHR`, `weight` = `Weight`, `sleep` = `Sleep`, `steps` = `Steps`,
-      `hr` = `HR`, `vo2` = `VO2`, `shr` = `SleepHR`. (`hr` and `vo2` need migration 0009, `shr` needs 0011; without them the rest still works.)
+      `hr` = `HR`, `vo2` = `VO2`, `shr` = `SleepHR`. (`hr` and `vo2` need migration 0009, `shr` needs 0011; run each migration before adding its field, or the whole sync fails.)
 11. **Get Dictionary Value**: `message` from Contents of URL.
 12. **Show Notification**: Dictionary Value.
 
@@ -125,6 +125,7 @@ You can also sync any time with Settings → **Sync Health now**.
 
 1. Supabase → SQL Editor → New query → paste `supabase/migrations/0011_sleep_rhr.sql` → Run.
 2. In the Shortcut, duplicate the **Heart Rate** block (Find Health Samples, Repeat, Combine Text, Set Variable).
-3. In the copy: Sort by **None**, Limit **off** (iOS may sort values as text, so no sort). Set Variable → `SleepHR`.
+3. In the copy: Sort by **Start Date, Latest First**, Limit **300** (never sort by Value: iOS may sort it as text). Set Variable → `SleepHR`.
+   A copied block keeps its blue variables pointing at the ORIGINAL block. Re-pick each one from the copy itself: the Repeat's *Health Samples* (this Find), the Text's *Formatted Date* (this Format Date), Combine's *Repeat Results* (this End Repeat).
 4. In **Get Contents of URL**, add one Text field: `shr` = `SleepHR`.
-5. Once, to fill in the last 30 mornings: set `Days` to 30, run the Shortcut (it takes longer), then set it back to 2. Your score's baseline then uses the same kind of resting HR every morning.
+5. Run it once. In the notification's `received.shr`, the first line should be a time from last night. No backfill: the baseline moves to sleeping resting HR over the following weeks.

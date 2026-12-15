@@ -6,12 +6,14 @@ import { save, softDelete } from '../data/outbox';
 import { uuid } from '../lib/dates';
 import { go } from '../lib/route';
 import { Switch } from './ui';
-import type { Exercise, Loading } from '../rules/types';
+import { BAR_LOADINGS, type Exercise, type Loading } from '../rules/types';
 
 const DAYS: [string, string][] = [['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['abs', 'Abs (rotation)']];
-const LOADING: [Loading, string][] = [
-  ['stack', 'Machine / cable stack'], ['plates_total', 'Plates, total (no bar)'], ['plates_per_side', 'Plates, per side'],
-  ['dumbbell', 'Dumbbell'], ['bodyweight_plus_load', 'Bodyweight + added load'], ['bodyweight', 'Bodyweight only'],
+export const LOADING: [Loading, string][] = [
+  ['stack', 'Machine or cable with a pin stack'], ['plates_per_side', 'Plate-loaded machine, kg per side'],
+  ['plates_total', 'Plate-loaded machine, total kg'], ['barbell', 'Barbell (bar + plates)'], ['smith', 'Smith machine (bar + plates)'],
+  ['dumbbell', 'Dumbbells (kg per hand)'], ['kettlebell', 'Kettlebell'], ['bodyweight_plus_load', 'Bodyweight + added load (belt, vest)'],
+  ['bodyweight', 'Bodyweight only'], ['assisted', 'Assisted machine (kg of help)'],
 ];
 
 function saveSlot(d: TrainingData, s: Slot) {
@@ -137,14 +139,18 @@ export function Program() {
   );
 }
 
-function ExerciseForm({ ex, muscles, onSave, onCancel }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void }) {
-  const [e, setE] = useState<Exercise>(ex);
+/** extra: shown above Save (the session's add sheet puts its sets and program switch there). */
+export function ExerciseForm({ ex, muscles, onSave, onCancel, extra }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void; extra?: preact.ComponentChildren }) {
+  const [e, setE] = useState<Exercise>({ ...ex, secondary_muscles: ex.secondary_muscles ?? [] });
+  const others = e.secondary_muscles ?? [];
+  const toggle = (m: string) => set('secondary_muscles', others.includes(m) ? others.filter((x) => x !== m) : [...others, m]);
+  const hasBar = BAR_LOADINGS.includes(e.loading);
   const set = <K extends keyof Exercise>(k: K, v: Exercise[K]) => setE({ ...e, [k]: v });
   const num = (v: string) => parseFloat(v.replace(',', '.'));
   const valid = e.name.trim().length > 0 && e.rep_min > 0 && e.rep_max >= e.rep_min && e.weight_step > 0;
   return (
     <section class="card form">
-      <h2>{ex.name ? 'Edit exercise' : 'New exercise'}</h2>
+      {!extra && <h2>{ex.name ? 'Edit exercise' : 'New exercise'}</h2>}
       <label>Name<input value={e.name} onInput={(x) => set('name', (x.target as HTMLInputElement).value)} /></label>
       <label>Muscle
         <select value={e.muscle ?? ''} onChange={(x) => set('muscle', (x.target as HTMLSelectElement).value || null)}>
@@ -152,19 +158,35 @@ function ExerciseForm({ ex, muscles, onSave, onCancel }: { ex: Exercise; muscles
           {Object.entries(muscles).map(([k, l]) => <option value={k}>{l}</option>)}
         </select>
       </label>
-      <label>Loading
-        <select value={e.loading} onChange={(x) => set('loading', (x.target as HTMLSelectElement).value as Loading)}>
+      <div class="field">
+        <span class="field-label">Also works <span class="muted">(counts half)</span></span>
+        <div class="chips">
+          {Object.entries(muscles).filter(([k]) => k !== e.muscle).map(([k, l]) => (
+            <button type="button" class={others.includes(k) ? 'chip on' : 'chip'} aria-pressed={others.includes(k)} onClick={() => toggle(k)}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <label>Equipment
+        <select value={e.loading} onChange={(x) => {
+          const l = (x.target as HTMLSelectElement).value as Loading;
+          setE({ ...e, loading: l, bar_weight: BAR_LOADINGS.includes(l) ? e.bar_weight ?? (l === 'smith' ? 15 : 20) : null });
+        }}>
           {LOADING.map(([k, l]) => <option value={k}>{l}</option>)}
         </select>
       </label>
+      {hasBar && <label>Bar weight, kg (the weight you log includes it)
+        <input type="number" inputMode="decimal" step="0.5" value={e.bar_weight ?? ''} onInput={(x) => set('bar_weight', num((x.target as HTMLInputElement).value) || 0)} />
+      </label>}
+      {e.loading === 'assisted' && <p class="muted tiny">Log the kg of help. Less help counts as stronger.</p>}
       <div class="grid3">
         <label>Min reps<input type="number" inputMode="numeric" value={e.rep_min} onInput={(x) => set('rep_min', num((x.target as HTMLInputElement).value))} /></label>
         <label>Max reps<input type="number" inputMode="numeric" value={e.rep_max} onInput={(x) => set('rep_max', num((x.target as HTMLInputElement).value))} /></label>
         <label>Step, kg<input type="number" inputMode="decimal" step="0.25" value={e.weight_step} onInput={(x) => set('weight_step', num((x.target as HTMLInputElement).value))} /></label>
       </div>
-      <Switch label="In my program" hint="Turn off to keep the history but hide it from swaps" checked={e.active} onChange={(v) => set('active', v)} />
+      {!extra && <Switch label="In my program" hint="Turn off to keep the history but hide it from swaps" checked={e.active} onChange={(v) => set('active', v)} />}
+      {extra}
       <div style="height:0.75rem" />
-      <button class="primary" disabled={!valid} onClick={() => onSave({ ...e, name: e.name.trim() })}>Save</button>
+      <button class="primary" disabled={!valid} onClick={() => onSave({ ...e, name: e.name.trim(), secondary_muscles: others.filter((m) => m !== e.muscle) })}>Save</button>
       <button class="ghost" onClick={onCancel}>Cancel</button>
     </section>
   );
