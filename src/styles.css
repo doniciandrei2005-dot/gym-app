@@ -265,6 +265,14 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .rest-bar > div { display: flex; align-items: baseline; gap: 0.6rem; }
 .rest-bar .link { padding: 0.55rem 0.6rem; }
 .rest-space { height: 4rem; }
+/* Rest timer not running: a small button in the same place, to start it yourself. */
+.rest-start {
+  position: fixed; right: 0.75rem; bottom: calc(env(safe-area-inset-bottom) + 3.75rem); z-index: 5;
+  background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0.6rem 1rem; font-weight: 650; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+@media (min-width: 640px) { .rest-start { right: calc(50% - 308px); } }
+.last-time { margin: 0.1rem 0 0.4rem; }
 .rest-bar .rest-fill { position: absolute; inset: 0 auto 0 0; background: rgba(255, 255, 255, 0.18); transition: width 0.25s linear; }
 .rest-bar > *:not(.rest-fill) { position: relative; }
 .rest-bar .rest-time { font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }

@@ -81,7 +81,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
       {err && <p class="note">{err}</p>}
       <div class="week-nav">
         <button class="icon-btn icon-sm" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>‹</button>
-        <strong>{fmtDay(date)}</strong>
+        {date === today ? <strong>{fmtDay(date)}</strong>
+          : <button class="link" aria-label={`${fmtDay(date)}. Back to today`} onClick={() => setDate(today)}><strong>{fmtDay(date)}</strong> <small>· back to today</small></button>}
         <button class="icon-btn icon-sm" aria-label="Next day" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>›</button>
       </div>
 

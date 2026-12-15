@@ -94,14 +94,16 @@ function AddWeighIn({ onAdd }: { onAdd: (row: { id: string; date: string; measur
   const [nf, setNf] = useState(false);
   const n = Number(v.replace(',', '.'));
   const ok = n >= 20 && n <= 400;
+  const add = () => {
+    onAdd({ id: uuid(), date: localDate(), measured_at: new Date().toISOString(), weight_kg: Math.round(n * 100) / 100, not_fasted: nf, source: 'manual' });
+    setV(''); setNf(false);
+  };
   return (
     <div class="add-row">
-      <input type="text" inputMode="decimal" placeholder="Weight, kg" aria-label="Today's weight in kg" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)} />
+      <input type="text" inputMode="decimal" enterKeyHint="done" placeholder="Weight, kg" aria-label="Today's weight in kg" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && ok) add(); }} />
       <button class={nf ? 'toggle on' : 'toggle'} aria-pressed={nf} onClick={() => setNf(!nf)}>Not fasted</button>
-      <button class="primary" disabled={!ok} onClick={() => {
-        onAdd({ id: uuid(), date: localDate(), measured_at: new Date().toISOString(), weight_kg: Math.round(n * 100) / 100, not_fasted: nf, source: 'manual' });
-        setV(''); setNf(false);
-      }}>Add</button>
+      <button class="primary" disabled={!ok} onClick={add}>Add</button>
     </div>
   );
 }

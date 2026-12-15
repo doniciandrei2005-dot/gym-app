@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0 (2026-12-15)
+- Rest timer: a "Rest 2:00" button sits above the tabs during a session whenever the timer isn't running, so you can start it yourself (e.g. after a warm-up). Settings › Your numbers › Training has "Start the rest timer by itself after each set": switch it off to only start it with the button.
+- Session: each exercise shows what you did last time ("Last time Thu 10 Dec: 102.5×11  102.5×9").
+- Session: when every exercise is done, the screen scrolls to the button, now "All done: finish session".
+- Food: when looking at another day, tap the date to jump back to today.
+- Body: Enter on the keyboard adds the typed weight.
+
 ## Migration 0015 (2026-12-15)
 - Sleep hours: a night's sleep is now the length of the union of its asleep stages, not their sum, so two writers covering the same night (the Watch's stages plus an "Asleep" block from the phone or another app) no longer add up to more than the night. Every morning is worked out again. Run supabase/migrations/0015_sleep_overlap.sql in the SQL Editor.
 
