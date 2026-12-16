@@ -66,7 +66,7 @@ function Card({ c, s, ready }: { c: Scorecard; s: Settings; ready: boolean }) {
     <section class="card">
       <h2 class="card-title">Week {fmtDay(c.from, false)} to {fmtDay(c.to, false)}</h2>
       <Line label="Sessions" value={sess.planned ? `${sess.done} of ${sess.planned}` : String(sess.done)}
-        sub={[types, sess.notCounted ? `${sess.notCounted} not counted for stalls` : ''].filter(Boolean).join('. ') || undefined}
+        sub={[types, sess.notCounted ? `${sess.notCounted} not counted for progress` : ''].filter(Boolean).join('. ') || undefined}
         tone={sess.planned ? (sess.done >= sess.planned ? 'ok' : sess.done >= sess.planned - 1 ? 'warn' : 'bad') : ''} />
       <Line label="Lifts" value={c.deload.length ? `${c.deload.length} deload watch` : c.stalled.length ? `${c.stalled.length} stalled` : 'No stalls'}
         sub={[...c.deload.map((n) => `${n} (deload watch)`), ...c.stalled].join(', ') || undefined}
@@ -75,8 +75,8 @@ function Card({ c, s, ready }: { c: Scorecard; s: Settings; ready: boolean }) {
         sub={[c.weight.vsPrev !== null ? `${sgn(c.weight.vsPrev, 2)} kg vs the week before` : '', c.weight.trend ? `trend ${sgn(c.weight.trend.perWeek, 2)} kg/wk` : '', c.weight.low ? `only ${c.weight.n} clean weigh-in${c.weight.n === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || undefined}
         tone={c.weight.low ? 'warn' : ''} />
       {f && <Line label="Food on target" value={f.pct !== null ? `${f.on} of ${f.n} days` : '–'}
-        sub={[f.pct !== null ? `${Math.round(f.pct * 100)}%` : '', f.proteinMisses ? `protein under the floor on ${f.proteinMisses}` : '', f.estimated ? `${f.estimated} estimated` : '', f.missing ? `${f.missing} not fully logged` : ''].filter(Boolean).join(', ') || undefined}
-        tone={f.pct === null ? '' : f.pct >= 0.8 ? 'ok' : f.pct >= 0.5 ? 'warn' : 'bad'} />}
+        sub={[f.pct !== null ? `${Math.round(f.pct * 100)}%` : '', f.proteinMisses ? `protein under the minimum on ${f.proteinMisses}` : '', f.estimated ? `${f.estimated} estimated` : '', f.missing ? `${f.missing} not fully logged` : ''].filter(Boolean).join(', ') || undefined}
+        tone={f.pct !== null && f.pct >= 0.8 ? 'ok' : ''} />}
       <Line label="Party days" value={String(c.party.week)} sub={`${c.party.month} of ${c.party.allowance} this month`}
         tone={c.party.month > c.party.allowance ? 'bad' : c.party.month === c.party.allowance ? 'warn' : 'ok'} />
       <Line label={`Nights under ${s.recovery.shortSleepH} h`} value={`${c.shortSleep} of ${c.sleepNights}`} tone={c.shortSleep === 0 ? 'ok' : c.shortSleep <= 2 ? 'warn' : 'bad'} />

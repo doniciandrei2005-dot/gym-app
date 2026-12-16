@@ -1,7 +1,7 @@
 // Tips: the app's links between training, recovery, food, body and cardio, as ranked cards with their sources.
 // Coded rules only; a tip changes nothing unless you tap its button.
 import { useMemo, useState } from 'preact/hooks';
-import { useSettings } from '../lib/settings';
+import { useSettings, saveSettings } from '../lib/settings';
 import { useBody } from '../data/body';
 import { useTraining } from '../data/training';
 import { useFood, saveTarget } from '../data/food';
@@ -9,7 +9,7 @@ import { useBodyLog } from '../data/bodylog';
 import { tipsFrom, useSnoozed } from '../data/tips';
 import { visible, SOURCES, type Tip, type TipGroup } from '../rules/tips';
 import { targetFor, type Target } from '../rules/nutrition';
-import { localDate, uuid } from '../lib/dates';
+import { localDate, uuid, addDays } from '../lib/dates';
 import { go } from '../lib/route';
 import { Loading } from './ui';
 
@@ -36,6 +36,7 @@ export function Tips() {
   const hidden = tips.filter((x) => !shown.includes(x));
 
   function apply(tip: Tip) {
+    if (tip.apply?.kind === 'deload') { saveSettings({ training: { deloadUntil: addDays(today, 6) } }).catch(() => {}); return; }
     if (!f || tip.apply?.kind !== 'proteinFloor') return;
     const cur = targetFor(today, f.targets);
     if (!cur) return;
@@ -95,7 +96,7 @@ function TipCard({ tip, open, onToggle, onSnooze, onApply, days }: { tip: Tip; o
         {tip.group !== 'patterns' && <button class="link inline muted" onClick={onSnooze} title={`Hide for ${days} days`}>Not now</button>}
         {tip.apply && (applied
           ? <span class="ok-text small">Saved</span>
-          : <button class="primary pill" onClick={() => { onApply(); setApplied(true); }}>Set {tip.apply.grams} g</button>)}
+          : <button class="primary pill" onClick={() => { onApply(); setApplied(true); }}>{tip.apply.kind === 'deload' ? 'Start deload week' : `Set ${tip.apply.grams} g`}</button>)}
       </div>
     </article>
   );

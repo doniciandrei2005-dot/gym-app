@@ -1,4 +1,6 @@
+import { stepsSummary } from '../rules/cardio';
 import { checkSchedule } from '../rules/target';
+import { dayLoad, effortTarget, effortText } from '../rules/effort';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
@@ -21,12 +23,12 @@ import { useGame } from '../data/game';
 import { GameCard, CheckinReveal, setIconBadge } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
-import { SleepCard, StepsCard } from './today/SleepSteps';
+import { SleepCard } from './today/SleepSteps';
 import { rhrRising } from '../rules/links';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
-  train: 'Good to train', train_excluded: 'Train, not counted for stalls', reduce: 'Go lighter today', rest: 'Rest today', unknown: 'Waiting for last night',
+  train: 'Good to train', train_excluded: 'Train normally', reduce: 'Go lighter today', rest: 'Rest today', unknown: 'Waiting for last night',
 };
 const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -62,6 +64,10 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [log] = useBodyLog();
   const game = useGame(s, t, d, f, log);
   useEffect(() => { if (!s.game.enabled) setIconBadge(0); }, [s.game.enabled]);
+  const effort = useMemo(() => {
+    const target = effortTarget(v.verdict, v.score, s.recovery.scoreCentre);
+    return target === null ? null : { target, load: dayLoad(setsToday, (log?.cardio ?? []).filter((c) => c.date === today)) };
+  }, [v, setsToday, log, s]);
   const rhrUp = useMemo(() => rhrRising(d.recovery, today, v.normal.restingHr, s.tips), [d, v, s]);
 
   return (
@@ -84,6 +90,14 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
             <Tile label="Sleep" value={row.sleep_h !== null ? hm(row.sleep_h) : '–'} hint={`goal ${s.recovery.sleepTargetH}h`} good={row.sleep_h === null ? null : row.sleep_h >= s.recovery.shortSleepH} />
             <Tile label="HRV" value={row.hrv_ms !== null ? `${Math.round(row.hrv_ms)}` : '–'} unit="ms" hint={v.normal.hrv ? `normal ${Math.round(v.normal.hrv)}` : ''} good={row.hrv_ms === null || !v.normal.hrv || v.hrvIgnored ? null : row.hrv_ms >= v.normal.hrv * 0.9} />
             <Tile label="Resting HR" value={row.resting_hr !== null ? `${Math.round(row.resting_hr)}` : '–'} unit="bpm" hint={v.normal.restingHr ? `normal ${Math.round(v.normal.restingHr)}` : ''} good={row.resting_hr === null || !v.normal.restingHr ? null : row.resting_hr <= v.normal.restingHr + 2} />
+          </div>
+        )}
+        {effort && (
+          <div class="effort-line" aria-label={`Today's load ${Math.round(effort.load)} of ${effort.target}`}>
+            <span class="muted small">Today's load</span>
+            <div class="effort-bar"><span style={{ width: `${Math.min(100, effort.load * 10)}%` }} /><i style={{ left: `${effort.target * 10}%` }} /></div>
+            <strong class="small">{Math.round(effort.load)} of {effort.target}</strong>
+            <span class="muted small effort-text">{effortText(effort.load, effort.target)}</span>
           </div>
         )}
         {v.verdict === 'unknown' ? (
@@ -127,23 +141,10 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         </section>
       )}
 
-      <CheckIn d={d} row={row} update={update} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
+      <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />
+      <CheckIn d={d} row={row} update={update} tagList={s.recovery.dayTags ?? []} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
       <CheckinDue s={s} log={log} />
       <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
-      <FoodCard s={s} f={f} update={updateFood} />
-      <StepsCard log={log} s={s} />
-
-
-      <section class="card next" onClick={() => go('body')}>
-        <div>
-          <div class="muted small">Weight, 7-day average</div>
-          <div class={avg.lowConfidence ? 'next-day muted' : 'next-day'}>{avg.avg !== null ? `${avg.avg.toFixed(1)} kg` : '–'}</div>
-          <div class="muted small">{weighedToday ? 'Weighed in today' : 'Not weighed in yet today'}{avg.lowConfidence ? '. Few clean readings this week' : ''}</div>
-        </div>
-        <div class={'party ' + (parties > allowed ? 'bad' : parties === allowed ? 'warn-text' : 'muted')}>
-          <strong>{parties}/{allowed}</strong><span class="small">party days</span>
-        </div>
-      </section>
     </>
   );
 }
@@ -161,13 +162,25 @@ function Tile({ label, value, unit, hint, good }: { label: string; value: string
 const ILL = [['none', 'Fine'], ['cold_above_neck', 'Cold'], ['fever_aches_chest', 'Fever']] as const;
 
 /** One-tap morning check-in: every tap saves straight away. */
-function CheckIn({ d, row, update, ask, normal }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null }) {
+function CheckIn({ d, row, update, ask, normal, tagList }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[] }) {
+  // Once you've said how you feel, the card folds into one line (tap to change).
+  const [open, setOpen] = useState(false);
+  const answered = !!row?.illness;
+  if (answered && !open && !ask) {
+    const bits = [ILL.find(([k]) => k === row!.illness)?.[1] ?? 'Fine', row!.alcohol ? 'drank last night' : null, row!.away ? 'slept away' : null,
+      row!.soreness !== null ? `soreness ${row!.soreness}` : null, ...(row!.tags ?? []).map((t) => t.toLowerCase())].filter(Boolean);
+    return (
+      <button class="card morning-line" onClick={() => setOpen(true)} aria-label="This morning's check-in. Tap to change">
+        <span><strong>This morning</strong> <span class="muted">{bits.join(' · ')}</span></span><span class="link">Change</span>
+      </button>
+    );
+  }
   async function set(changes: Partial<RecoveryRow>) {
     const date = localDate();
     const id = row?.id ?? (await dayId(d.userId, date));
     const base: RecoveryRow = row ?? { id, date, sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null };
     const next = { ...base, ...changes };
-    save('recovery_days', { id, date, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness });
+    save('recovery_days', { id, date, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness, tags: next.tags ?? [] });
     update({ ...d, recovery: [...d.recovery.filter((r) => r.date !== date), next].sort((a, b) => a.date.localeCompare(b.date)) });
   }
   const ill = row?.illness ?? 'none';
@@ -185,6 +198,12 @@ function CheckIn({ d, row, update, ask, normal }: { d: BodyData; row: RecoveryRo
       <div class="segmented" role="group" aria-label="How do you feel">
         {ILL.map(([k, l]) => <button class={ill === k ? 'seg on' : 'seg'} aria-pressed={ill === k} onClick={() => set({ illness: k })}>{l}</button>)}
       </div>
+      <div class="chips day-tags" role="group" aria-label="Yesterday">
+        {tagList.map((t) => {
+          const on = (row?.tags ?? []).includes(t);
+          return <button class={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => set({ tags: on ? (row?.tags ?? []).filter((x) => x !== t) : [...(row?.tags ?? []), t] })}>{t}</button>;
+        })}
+      </div>
       <div class="sore">
         <span>Soreness</span>
         <input type="range" min={0} max={10} step={1} value={sore ?? 0} onChange={(e) => set({ soreness: Number((e.target as HTMLInputElement).value) })} aria-label="Soreness from 0 to 10" />
@@ -194,29 +213,49 @@ function CheckIn({ d, row, update, ask, normal }: { d: BodyData; row: RecoveryRo
   );
 }
 
-/** Calories and protein left today, and the creatine tick with its streak. */
-function FoodCard({ s, f, update }: { s: Settings; f: FoodData | null; update: (d: FoodData) => void }) {
-  if (!f) return null;
+/** Three headline numbers (idea 3): food left, steps, weight. Each opens its screen; creatine tick below. */
+function Glance({ s, f, update, log, weight, weightLow, weighedToday, parties, allowed }: {
+  s: Settings; f: FoodData | null; update: (d: FoodData) => void; log: BodyLog | null;
+  weight: number | null; weightLow: boolean; weighedToday: boolean; parties: number; allowed: number;
+}) {
   const today = localDate();
-  const day = f.days.find((x) => x.date === today) ?? null;
-  const t = dayTotals(today, today, f.entries, day, s.nutrition);
-  const target = targetFor(today, f.targets);
-  const streak = creatineStreak(today, f.days);
+  const day = f?.days.find((x) => x.date === today) ?? null;
+  const t = f ? dayTotals(today, today, f.entries, day, s.nutrition) : null;
+  const target = f ? targetFor(today, f.targets) : null;
+  const streak = f ? creatineStreak(today, f.days) : 0;
   const took = !!day?.creatine;
-  const kcalLeft = target ? target.kcal - t.kcal : null;
-  const pLeft = target ? Math.max(0, Math.ceil(target.protein_floor - t.protein)) : null;
+  const kcalLeft = t && target ? target.kcal - t.kcal : null;
+  const pLeft = t && target ? Math.max(0, Math.ceil(target.protein_floor - t.protein)) : null;
+  const st = log?.steps?.length ? stepsSummary(log.steps, today, s.cardio.steps.dailyGoal) : null;
+  const fill = st?.goal ? Math.min(100, ((st.today ?? 0) / st.goal) * 100) : null;
   return (
-    <section class="card next" style="flex-wrap:wrap">
-      <div onClick={() => go('food')}>
-        <div class="muted small">Food today</div>
-        <div class="next-day">{kcalLeft === null ? `${Math.round(t.kcal)} kcal` : kcalLeft >= 0 ? `${kcalLeft.toLocaleString('en-GB')} kcal left` : `${(-kcalLeft).toLocaleString('en-GB')} kcal over`}</div>
-        <div class="muted small">{pLeft === null ? '' : pLeft > 0 ? `${pLeft} g protein to go` : 'Protein floor reached'}</div>
+    <section class="card glance">
+      <div class="glance-row">
+        <button class="glance-cell area-food" onClick={() => go('food')}>
+          <span class="muted tiny">{kcalLeft !== null && kcalLeft < 0 ? 'kcal over' : kcalLeft !== null ? 'kcal left' : 'kcal eaten'}</span>
+          <strong>{t ? Math.abs(kcalLeft ?? Math.round(t.kcal)).toLocaleString('en-GB') : '–'}</strong>
+          <small class="muted">{pLeft === null ? 'Food' : pLeft > 0 ? `${pLeft} g protein to go` : 'Protein reached'}</small>
+        </button>
+        <button class="glance-cell area-train" onClick={() => go('cardio')}>
+          <span class="muted tiny">steps</span>
+          <strong>{st?.today != null ? st.today.toLocaleString('en-GB') : '–'}</strong>
+          {fill !== null ? <span class="steps-bar"><span style={{ width: `${fill}%` }} /></span> : <small class="muted">{st?.avg7 != null ? `avg ${st.avg7.toLocaleString('en-GB')}` : 'No sync yet'}</small>}
+        </button>
+        <button class="glance-cell area-progress" onClick={() => go('body')}>
+          <span class="muted tiny">kg, 7-day avg</span>
+          <strong class={weightLow ? 'muted' : ''}>{weight !== null ? weight.toFixed(1) : '–'}</strong>
+          <small class={parties > allowed ? 'bad' : 'muted'}>{weighedToday ? 'Weighed today' : 'Not weighed yet'} · {parties}/{allowed} party</small>
+        </button>
       </div>
-      <button class={took ? 'toggle on' : 'toggle'} aria-pressed={took} onClick={async () => update(await saveDay(f, today, { creatine: !took }))}>
-        {took ? 'Creatine taken' : 'Creatine'}{streak > 1 ? ` · ${streak} days` : ''}
-      </button>
-      {checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && (
-        <button class="link" style="width:100%;text-align:left" onClick={() => go('stats')}>Target check ready: see Stats › Food</button>
+      {f && (
+        <div class="glance-foot">
+          <button class={took ? 'toggle on' : 'toggle'} aria-pressed={took} onClick={async () => update(await saveDay(f, today, { creatine: !took }))}>
+            {took ? 'Creatine taken' : 'Creatine'}{streak > 1 ? ` · ${streak} days` : ''}
+          </button>
+          {checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && (
+            <button class="link" onClick={() => go('stats')}>Target check ready</button>
+          )}
+        </div>
       )}
     </section>
   );

@@ -21,6 +21,8 @@ export interface Exercise {
   max_weight?: number | null;
   /** Rest between sets for this exercise in seconds; null = the general rest time. */
   rest_seconds?: number | null;
+  /** Your note: seat height, grip, pin, cues. Shown on the card in the session. */
+  note?: string | null;
   /** Movement pattern (keys in data/library MOVEMENTS); null = guessed from the name. */
   movement?: string | null;
   /** Barbell or Smith machine: the bar's own weight in kg (counted in the logged weight). */

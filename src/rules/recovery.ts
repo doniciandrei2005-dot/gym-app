@@ -5,6 +5,8 @@ import { addDays } from '../lib/dates';
 export interface RecoveryDay {
   date: string; sleep_h: number | null; hrv_ms: number | null; resting_hr: number | null;
   alcohol: boolean | null; away: boolean | null; illness: string | null; soreness: number | null;
+  /** Your own tags for the day or night before (late caffeine, sauna...). */
+  tags?: string[] | null;
 }
 export interface RecoveryRules {
   baselineDays: number;
@@ -170,14 +172,14 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
     v = 'reduce'; reasons.unshift(`HRV under ${r.reduceHrvBelow} two mornings in a row with resting HR up: reduce or rest until HRV is back and resting HR settles.`);
   } else if ((row.sleep_h !== null && row.sleep_h < r.shortSleepH) || row.illness === 'cold_above_neck') {
     v = 'train_excluded';
-    reasons.unshift(row.illness === 'cold_above_neck' ? 'Cold above the neck: train if you feel fine; the session is left out of the stall rule.'
-      : `Slept ${row.sleep_h!.toFixed(1)} h (under ${r.shortSleepH}): train; the session is left out of the stall rule.`);
+    reasons.unshift(row.illness === 'cold_above_neck' ? 'Cold above the neck: train if you feel fine; today does not count against your progress.'
+      : `Slept ${row.sleep_h!.toFixed(1)} h (under ${r.shortSleepH}): train; today won't count against your progress.`);
   }
   return { verdict: v, reasons, score: sc.value, parts: sc.parts, hrvIgnored: ignored, ...base };
 }
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
-  train: 'Train', train_excluded: 'Train (not counted for stalls)', reduce: 'Reduce', rest: 'Rest', unknown: 'No data yet',
+  train: 'Train', train_excluded: 'Train (won\'t count against progress)', reduce: 'Reduce', rest: 'Rest', unknown: 'No data yet',
 };
 
 /** How the morning changes today's session: fewer sets on a reduce or rest day, weights unchanged.
@@ -195,6 +197,13 @@ export function sessionAdjust(v: DayVerdict, sleepH: number | null, r: RecoveryR
   if (sleepH !== null && sleepH < r.shortSleepH) return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: short sleep' };
   if (v.verdict === 'train_excluded') return { mode: 'normal', rest: false, reason: null, exclude: 'Recovery: cold' };
   return { mode: 'normal', rest: false, reason: null, exclude: null };
+}
+
+/** Deload week (started from the tip): fewer sets at the same weights until `until`, left out of progress. */
+export const DELOAD_REASON = 'Deload week';
+export function deloadAdjust(today: string, until: string | null | undefined): SessionAdjust | null {
+  if (!until || today > until) return null;
+  return { mode: 'reduced', rest: false, reason: `Deload week until ${until.slice(8)}/${until.slice(5, 7)}: same weights, fewer sets. These sessions don't count against your progress.`, exclude: DELOAD_REASON };
 }
 
 /** Sessions that stopped 2 short on purpose are not a base for next time's reps. */

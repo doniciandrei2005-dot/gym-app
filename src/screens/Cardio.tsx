@@ -1,5 +1,6 @@
 // Cardio tab: today's advice (4x4 and sprint finisher), the next 4x4 plan, logging, weekly stats,
 // hard-watts and VO2max charts, history with the legs clash flag, and the cardio settings.
+import { takeQuick } from '../lib/quick';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import { useSettings, saveSettings } from '../lib/settings';
@@ -43,7 +44,7 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
   const sug = suggest4x4({ today, verdict, liftedToday: sessions.some((x) => x.date === today), nextDay: next, cardio: log.cardio, fb });
   const last = last4x4(log.cardio);
   const hr = last ? hrCheck(last, fb) : null;
-  const [form, setForm] = useState<{ kind: string; row?: CardioRow; effort?: Effort } | null>(null);
+  const [form, setForm] = useState<{ kind: string; row?: CardioRow; effort?: Effort } | null>(() => takeQuick('cardio') ? { kind: 'easy' } : null);
   const [efforts, setEfforts] = useState<Effort[]>([]);
   useEffect(() => { loadHr(addDays(today, -21)).then((hr) => setEfforts(detectEfforts(hr, fb))).catch(() => {}); }, []);
   const unlogged = efforts.filter((e) => !log.cardio.some((c) => c.kind === '4x4' && c.date === e.date));

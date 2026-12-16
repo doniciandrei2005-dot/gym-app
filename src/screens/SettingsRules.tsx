@@ -6,7 +6,7 @@ import { saveSettings } from '../lib/settings';
 import { go } from '../lib/route';
 import { Sheet, Switch } from './ui';
 
-type Kind = 'number' | 'int' | 'date' | 'bool' | 'choice';
+type Kind = 'number' | 'int' | 'date' | 'bool' | 'choice' | 'list';
 interface Field { path: string; label: string; kind: Kind; unit?: string; hint?: string; nullable?: boolean; placeholder?: string; options?: [string, string][] }
 interface Group { key: string; title: string; summary: (s: Settings) => string; fields: Field[]; note?: string; link?: { label: string; to: 'program' } }
 
@@ -25,6 +25,7 @@ export const GROUPS: Group[] = [
       { path: 'training.autoRestTimer', label: 'Start the rest timer by itself after each set', kind: 'bool' },
       { path: 'training.maxSessionsInARow', label: 'Sessions in a row before a rest day', kind: 'int' },
       { path: 'training.reducedSessionSets', label: 'Sets per exercise on a reduced day', kind: 'int' },
+      { path: 'training.deloadUntil', label: 'Deload week until (fewer sets, not counted)', kind: 'date', nullable: true, placeholder: 'no deload' },
       { path: 'training.e1rmWindowDays', label: 'Days of history for the base e1RM', kind: 'int', unit: 'days' },
     ],
     link: { label: 'Program, exercises and rep ranges', to: 'program' },
@@ -34,7 +35,8 @@ export const GROUPS: Group[] = [
     summary: (s) => `Sleep goal ${s.recovery.sleepTargetH} h · HRV low under ${num(s.recovery.reduceHrvBelow)}`,
     fields: [
       { path: 'recovery.sleepTargetH', label: 'Sleep goal', kind: 'number', unit: 'h' },
-      { path: 'recovery.shortSleepH', label: 'Short night (not counted for stalls) under', kind: 'number', unit: 'h' },
+      { path: 'recovery.dayTags', label: 'Day tags on the morning check-in', kind: 'list', hint: 'Separated by commas, up to 20.' },
+      { path: 'recovery.shortSleepH', label: 'Short night (session doesn\'t count against progress) under', kind: 'number', unit: 'h' },
       { path: 'recovery.restSleepBelowH', label: 'Rest day after a night under', kind: 'number', unit: 'h', nullable: true, placeholder: 'off' },
       { path: 'recovery.reduceHrvBelow', label: 'Go lighter when HRV is under', kind: 'int', unit: 'ms', nullable: true, placeholder: 'off' },
       { path: 'recovery.restRestingHrAbove', label: 'Rest when resting HR is over', kind: 'int', unit: 'bpm', nullable: true, placeholder: 'off' },
@@ -46,6 +48,7 @@ export const GROUPS: Group[] = [
     summary: (s) => `Every ${s.body.checkinEveryDays} days · height ${num(s.body.checkin.heightCm)} cm`,
     fields: [
       { path: 'body.startDate', label: 'Day 1 (for "since start")', kind: 'date' },
+      { path: 'body.goalWeightKg', label: 'Goal weight (for the goal date)', kind: 'number', unit: 'kg', nullable: true, placeholder: 'none' },
       { path: 'body.checkinEveryDays', label: 'Check-in every', kind: 'int', unit: 'days' },
       { path: 'body.checkin.heightCm', label: 'Height', kind: 'number', unit: 'cm', nullable: true },
       { path: 'body.checkin.remindDaysBefore', label: 'Remind me this many days before', kind: 'int' },
@@ -87,7 +90,7 @@ export const GROUPS: Group[] = [
     key: 'tips', title: 'Tips',
     summary: (s) => `Protein ${s.tips.protein.floorPerKg} g/kg · ${s.tips.setsPerMuscle.min}-${s.tips.setsPerMuscle.max} sets per muscle`,
     fields: [
-      { path: 'tips.protein.floorPerKg', label: 'Protein floor', kind: 'number', unit: 'g per kg' },
+      { path: 'tips.protein.floorPerKg', label: 'Protein minimum', kind: 'number', unit: 'g per kg' },
       { path: 'tips.protein.deficitPerKgLean', label: 'Protein on a deficit', kind: 'number', unit: 'g per kg lean mass' },
       { path: 'tips.protein.perMealPerKg', label: 'Protein per meal', kind: 'number', unit: 'g per kg' },
       { path: 'tips.protein.meals', label: 'Meals with that much protein', kind: 'int' },
@@ -112,7 +115,7 @@ export const GROUPS: Group[] = [
       { path: 'game.xp.session', label: 'Session done', kind: 'int', unit: 'XP' },
       { path: 'game.xp.restAsTold', label: 'Rest day the app asked for', kind: 'int', unit: 'XP' },
       { path: 'game.xp.foodOnTarget', label: 'Food on target', kind: 'int', unit: 'XP' },
-      { path: 'game.xp.protein', label: 'Protein floor', kind: 'int', unit: 'XP' },
+      { path: 'game.xp.protein', label: 'Protein minimum', kind: 'int', unit: 'XP' },
       { path: 'game.xp.sleep', label: 'Sleep goal night', kind: 'int', unit: 'XP' },
       { path: 'game.xp.weighIn', label: 'Weigh-in', kind: 'int', unit: 'XP' },
       { path: 'game.xp.creatine', label: 'Creatine', kind: 'int', unit: 'XP' },
@@ -157,13 +160,14 @@ export function RulesSettings({ s, onSaved }: { s: Settings; onSaved: () => void
 
 function GroupSheet({ g, s, onClose, onSaved }: { g: Group; s: Settings; onClose: () => void; onSaved: () => void }) {
   const init = Object.fromEntries(g.fields.map((f) => [f.path, get(s, f.path)]));
-  const [vals, setVals] = useState<Record<string, unknown>>(Object.fromEntries(g.fields.map((f) => [f.path, f.kind === 'bool' ? !!init[f.path] : init[f.path] ?? ''])));
+  const [vals, setVals] = useState<Record<string, unknown>>(Object.fromEntries(g.fields.map((f) => [f.path, f.kind === 'bool' ? !!init[f.path] : f.kind === 'list' ? ((init[f.path] as string[] | undefined) ?? []).join(', ') : init[f.path] ?? ''])));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
   function parse(f: Field, raw: unknown): { ok: boolean; v: unknown } {
     if (f.kind === 'bool') return { ok: true, v: !!raw };
     if (f.kind === 'choice') return { ok: true, v: raw };
+    if (f.kind === 'list') { const xs = String(raw ?? '').split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean); return { ok: xs.length <= 20, v: [...new Set(xs)] }; }
     const t = String(raw ?? '').trim().replace(',', '.');
     if (t === '') return f.nullable ? { ok: true, v: null } : { ok: false, v: null };
     if (f.kind === 'date') return { ok: /^\d{4}-\d{2}-\d{2}$/.test(t), v: t };
@@ -214,14 +218,14 @@ function GroupSheet({ g, s, onClose, onSaved }: { g: Group; s: Settings; onClose
             {f.label}{f.unit ? `, ${f.unit}` : ''}
             {f.kind === 'date'
               ? <input type="date" value={String(vals[f.path] ?? '')} onInput={(e) => setVals({ ...vals, [f.path]: (e.target as HTMLInputElement).value })} />
-              : <input type="text" inputMode={f.kind === 'int' ? 'numeric' : 'decimal'} placeholder={f.placeholder ?? ''} value={String(vals[f.path] ?? '')}
+              : <input type="text" inputMode={f.kind === 'list' ? 'text' : f.kind === 'int' ? 'numeric' : 'decimal'} placeholder={f.placeholder ?? ''} value={String(vals[f.path] ?? '')}
                   onInput={(e) => setVals({ ...vals, [f.path]: (e.target as HTMLInputElement).value })} />}
             {f.hint && <span class="hint">{f.hint}</span>}
           </label>
         ))}
         {g.note && <p class="hint">{g.note}</p>}
         {g.link && <button class="link" style="text-align:left" onClick={() => { onClose(); go(g.link!.to); }}>{g.link.label} ›</button>}
-        {bad && <p class="note">Check "{bad.f.label}": a number{bad.f.nullable ? ', or empty for none' : ''}.</p>}
+        {bad && <p class="note">Check "{bad.f.label}": {bad.f.kind === 'list' ? 'up to 20, separated by commas' : `a number${bad.f.nullable ? ', or empty for none' : ''}`}.</p>}
         {err && <p class="note">{err}</p>}
         <button class="primary" disabled={!!bad || busy} onClick={submit}>{busy ? 'Saving…' : 'Save'}</button>
       </div>

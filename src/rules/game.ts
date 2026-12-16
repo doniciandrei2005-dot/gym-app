@@ -206,7 +206,7 @@ export function computeGame(x: GameInput): GameState {
       if (on && losingTooFast(d)) items.push({ key: 'food', label: 'Losing too fast: eat to target', xp: 0 });
       else if (on) items.push({ key: 'food', label: 'Food on target', xp: g.xp.foodOnTarget });
       else if (on === false && target && t.status === 'logged' && t.kcal < target.kcal_low) items.push({ key: 'food', label: 'Under the calorie range', xp: 0 });
-      if (target && (t.status === 'logged' || t.status === 'open' || t.status === 'estimated') && t.protein >= target.protein_floor) items.push({ key: 'protein', label: 'Protein floor', xp: g.xp.protein });
+      if (target && (t.status === 'logged' || t.status === 'open' || t.status === 'estimated') && t.protein >= target.protein_floor) items.push({ key: 'protein', label: 'Protein minimum', xp: g.xp.protein });
     }
     const r = recByDate.get(d);
     if (r?.sleep_h != null && r.sleep_h >= s.recovery.shortSleepH) items.push({ key: 'sleep', label: `Slept ${s.recovery.shortSleepH} h+`, xp: g.xp.sleep });
@@ -254,7 +254,7 @@ export function computeGame(x: GameInput): GameState {
     const optional: { key: QuestKey; label: string; target: number }[] = [];
     defs.push({ key: 'sessions', label: `Train ${planned} times (rest days the app asks for count)`, target: planned });
     if (dueThisWeek) defs.push({ key: 'checkin', label: 'Do your tape and photo check-in', target: 1 });
-    if (hasTargets) optional.push({ key: 'protein', label: 'Protein floor on 6 days', target: 6 });
+    if (hasTargets) optional.push({ key: 'protein', label: 'Protein minimum on 6 days', target: 6 });
     if (hasTargets) optional.push({ key: 'food', label: 'Food on target on 5 days', target: 5 });
     optional.push({ key: 'sleep', label: `Sleep ${s.recovery.shortSleepH} h or more on 5 nights`, target: 5 });
     optional.push({ key: 'weigh', label: 'Weigh in on 4 mornings', target: 4 });

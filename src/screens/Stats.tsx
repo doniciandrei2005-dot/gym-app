@@ -13,6 +13,8 @@ import type { Settings } from '../config/defaults';
 import type { Exercise } from '../rules/types';
 import { Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
+import { goalDate } from '../rules/balance';
+import { tagEffects } from '../rules/tags';
 import { MuscleFigure } from './stats/figure';
 import { muscleLevel } from '../rules/game';
 import { NutritionStats } from './stats/nutrition';
@@ -160,7 +162,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
       </section>
 
       <section class="card">
-        <h2 class="card-title">Stalls</h2>
+        <h2 class="card-title">Stuck lifts</h2>
         {stalls.length ? stalls.map((l) => (
           <div class="stall-row">
             <div class="row-between"><strong>{l.ex.name}</strong><StallDots n={l.stall.count} deload={l.stall.deload} /></div>
@@ -230,6 +232,7 @@ function Weight({ b, s }: { b: BodyData; s: Settings }) {
         dots={shown.map((w) => ({ date: w.date, y: w.weight_kg, hollow: !clean(w), note: clean(w) ? undefined : 'left out' }))} line={avgLine} />
       <p class="hint"><span class="key dot" /> weigh-in <span class="key hollow" /> left out (noise) <span class="key line" /> 7-day average of clean weigh-ins</p>
       {tr && <p class="small" style="margin-top:0.6rem">Trend over 14 days: <strong>{tr.perWeek > 0 ? '+' : ''}{tr.perWeek.toFixed(2)} kg/week</strong>, likely between {tr.low.toFixed(2)} and {tr.high.toFixed(2)}.</p>}
+      <GoalLine s={s} fl={fl} tr={tr} today={today} />
       {gaps.length > 0 && <p class="muted small">Trips in this range: {gaps.map((g) => `${g.place ?? 'trip'} ${fmtDay(g.start_date, false)} to ${fmtDay(g.end_date, false)}`).join('; ')}.</p>}
     </section>
   );
@@ -271,6 +274,7 @@ function Recovery({ b, s }: { b: BodyData; s: Settings }) {
           dots={rows.filter(({ r }) => r.resting_hr !== null).map(({ r, v }) => ({ date: r.date, y: r.resting_hr!, hollow: !v.eligible }))} />
         <p class="hint">Hollow dots are mornings after alcohol or away from home, which don't count toward your normal.</p>
       </section>
+      <TagEffects b={b} s={s} />
     </>
   );
 }
@@ -302,6 +306,50 @@ function Records({ t, s }: { t: TrainingData; s: Settings }) {
           {heavy && (heavy.w !== best!.w || heavy.r !== best!.r) && <span>Heaviest {f(heavy.w)}×{heavy.r} <small class="muted">{fmtDay(heavy.date, false)}</small></span>}
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Goal date: when the goal weight is reached at the 14-day trend, with the likely range. */
+function GoalLine({ s, fl, tr, today }: { s: Settings; fl: ReturnType<typeof flagWeighIns>; tr: ReturnType<typeof trend>; today: string }) {
+  const goal = s.body.goalWeightKg;
+  const now = cleanAverage(fl, today, s.body).avg;
+  if (goal === null || goal === undefined) return <p class="hint">Set a goal weight in Settings › Your numbers › Body to see when you'd reach it.</p>;
+  if (now === null) return null;
+  const g = goalDate(today, now, goal, tr);
+  const d = (x: string | null) => (x ? fmtDay(x, false) : 'not within 2 years');
+  return (
+    <div class="goal-line">
+      <span class="muted small">Goal {goal} kg · now {now.toFixed(1)} kg</span>
+      {g ? (g.reached ? <strong>Goal reached</strong>
+        : <><strong>Around {d(g.date)}</strong><span class="muted small"> ({g.weeks} weeks at the trend; likely {d(g.earliest)} to {d(g.latest)})</span></>)
+        : <strong class="small">The trend isn't heading to the goal yet.</strong>}
+    </div>
+  );
+}
+
+/** Your day tags (tapped on Today): mornings after each one against the other mornings of the last 90 days. */
+function TagEffects({ b, s }: { b: BodyData; s: Settings }) {
+  const today = localDate();
+  const effects = useMemo(() => {
+    const ctx = { trips: b.trips, partyDates: b.partyDates };
+    return tagEffects(b.recovery.filter((r) => r.date >= addDays(today, -89)).map((r) => ({ tags: r.tags, sleep_h: r.sleep_h, score: verdictFor(b.recovery, r.date, ctx, s.recovery).score })));
+  }, [b, s]);
+  const used = b.recovery.some((r) => r.tags?.length);
+  return (
+    <section class="card">
+      <h2 class="card-title">What your tags do</h2>
+      {effects.map((e) => (
+        <div class="row-between tag-row">
+          <span>{e.tag} <small class="muted">{e.n} mornings</small></span>
+          <span class="small">
+            {e.scoreDiff !== null && <strong class={e.scoreDiff >= 3 ? 'up-text' : e.scoreDiff <= -3 ? 'down-text' : 'muted'}>{e.scoreDiff > 0 ? '+' : ''}{e.scoreDiff} score</strong>}
+            {e.sleepDiffMin !== null && <span class="muted"> · {e.sleepDiffMin > 0 ? '+' : ''}{e.sleepDiffMin} min sleep</span>}
+          </span>
+        </div>
+      ))}
+      {!effects.length && <p class="muted small" style="margin:0">{used ? 'Each tag needs 3 mornings before it shows here.' : 'Tap tags like "Late caffeine" in the morning card on Today; after 3 mornings each, this shows what they do to your recovery and sleep.'}</p>}
+      <p class="hint">Mornings after a tagged day against your other mornings, last 90 days. Small numbers can be chance.</p>
     </section>
   );
 }

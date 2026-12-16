@@ -5,6 +5,8 @@
 
 export interface Settings {
   training: {
+    /** Deload week: until this date (inclusive) every session has fewer sets and doesn't count against progress. */
+    deloadUntil?: string | null;
     restSeconds: number;
     /** Start the rest timer by itself when a set is logged (off: start it with the Rest button). */
     autoRestTimer: boolean;
@@ -42,6 +44,8 @@ export interface Settings {
     minCleanForConfidence: number;
     /** Recomp day 1, used as the reference for "since start" changes. Filled per user. */
     startDate: string | null;
+    /** Goal weight for the goal date on Stats > Weight (kg). null = no goal. */
+    goalWeightKg: number | null;
     checkinEveryDays: number;
     checkin: {
       /** Tape sites in the order you measure them. side: measured on one side only. */
@@ -87,6 +91,8 @@ export interface Settings {
     maxTypedActions: number;
   };
   recovery: {
+    /** Tags you can tap on Today for the day or night before; Stats > Recovery shows what each one does. */
+    dayTags: string[];
     baselineDays: number;
     weights: { hrv: number; restingHr: number; sleep: number };
     sleepTargetH: number;
@@ -246,6 +252,7 @@ export const DEFAULTS: Settings = {
     avgWindowDays: 7,
     minCleanForConfidence: 4,
     startDate: null,
+    goalWeightKg: null,
     checkinEveryDays: 14,
     checkin: {
       sites: [
@@ -287,6 +294,7 @@ export const DEFAULTS: Settings = {
   },
   scorecard: { plannedSessionsPerWeek: null, maxTypedActions: 3 },
   recovery: {
+    dayTags: ['Late caffeine', 'Late meal', 'Screens in bed', 'Stressful day', 'Sauna', 'Stretching'],
     baselineDays: 30,
     weights: { hrv: 0.55, restingHr: 0.45, sleep: 0 },
     sleepTargetH: 8,

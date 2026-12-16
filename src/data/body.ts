@@ -33,7 +33,7 @@ export async function loadBody(): Promise<BodyData> {
     sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
     sb.from('party_days').select('id,date').is('deleted_at', null).gte('date', since).limit(1000),
-    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,alcohol,away,illness,soreness').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,alcohol,away,illness,soreness,tags').is('deleted_at', null).gte('date', since).order('date').limit(1000),
   ]);
   for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
   const d: BodyData = {
