@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.2 (2026-12-16)
+Health Auto Export in two small automations. Needs migration 0025.
+- Uploads of every raw heart-rate reading (3 days) were too big for the database and restarted it twice. Health Auto Export now uses two automations: heart, steps and weight as minute summaries (about 20x smaller), and sleep stages on their own.
+- Settings > Apple Health shows a setup button for each.
+- Migration 0025: sleeping heart rate also matches sleep stages already saved (sleep arrives separately); summarized steps are summed for the day (the phone already removes iPhone/Watch overlap).
+
 ## 0.47.1 (2026-12-16)
 Health Auto Export import made fast. Needs migration 0024.
 - The first manual export (7 days) timed out and overloaded the database: every heart-rate reading was compared with every sleep stage. Sleeping heart rate is now matched to the night's sleep with an index, and times are read without heavy text parsing. A month of data (30,000 heart-rate readings) now takes about 1.5 s instead of 60 s, with the same results.
