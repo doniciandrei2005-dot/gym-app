@@ -64,11 +64,18 @@ Do the same block for each of these types:
 | Heart Rate | `SleepHR` | Second Heart Rate block: Sort by **Start Date, Latest First**, Limit **300** (last night's readings; the database keeps only those taken while asleep). Text `Formatted Start;;Value;Source` |
 
 **Steps** (one total per day)
-7. **Find Health Samples** where *Type* is *Steps* and *Start Date* is in the last `Days` days, with **Group By: Day**.
+
+Group By: Day adds up every source, so iPhone and Apple Watch steps are counted twice (the Health app removes the overlap, Shortcuts does not).
+Read each device on its own instead; the database keeps the larger of the two for each day.
+
+7. **Find Health Samples** where *Type* is *Steps*, *Start Date* is in the last `Days` days and *Source* is your **Apple Watch**, with **Group By: Day**.
 8. **Repeat with Each**:
    - **Format Date**: *Start Date* in ISO 8601 format.
-   - **Text**: `Formatted Date;;Value;`
-9. **End Repeat**. Then **Combine Text** with New Lines. Then **Set Variable** → `Steps`.
+   - **Text**: `Formatted Date;;Value;watch`
+9. **End Repeat**. Then **Combine Text** with New Lines. Then **Set Variable** → `StepsWatch`.
+9b. The same three steps again with *Source* is your **iPhone** and Text `Formatted Date;;Value;phone`, ending with **Set Variable** → `StepsPhone`.
+9c. **Text** with `StepsWatch` on the first line and `StepsPhone` on the second. Then **Set Variable** → `Steps`.
+   Without a watch, use only the iPhone block and set it straight to `Steps`.
 
 **Send**
 10. **Get Contents of URL**:
