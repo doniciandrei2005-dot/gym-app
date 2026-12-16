@@ -90,7 +90,7 @@ describe('recovery', () => {
   });
   it('no data yet', () => {
     expect(verdictFor(normal('2026-12-14'), '2026-12-14', ctx, RR).verdict).toBe('unknown');
-    expect(score(day('x', 80, 48), { n: 0, lnHrv: null, rhr: null, sleepSd: 0.75 }, RR).value).toBeNull();
+    expect(score(day('x', 80, 48), { n: 0, lnHrv: null, rhr: null, sleepSd: 0.75, resp: null, temp: null, spo2: null }, RR).value).toBeNull();
   });
 });
 

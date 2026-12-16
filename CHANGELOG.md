@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.48.0 (2026-12-16)
+Extra Health metrics in the app's numbers, and resting HR that knows how full the night was. Needs migration 0028.
+- A third Health Auto Export automation, "Gym extras", sends one number a day of active and resting energy, exercise and stand time, flights, walking + running distance, breathing rate, blood oxygen, sleeping wrist temperature, walking heart rate, heart rate recovery, breathing disturbances, body fat and lean mass (Settings > Apple Health has its setup button).
+- Illness warning: resting HR, HRV, breathing rate, wrist temperature and blood oxygen against your normal. Two signs together show a warning on Today; three make the day a reduce day.
+- Recovery score: breathing rate and wrist temperature count a little (weight 0.1 each) when they are in.
+- Today has a Movement and fitness card: movement against your 30-day average, the fitness trend (VO2 max, heart rate recovery, walking heart rate, last 4 weeks against the 4 before), last night's breathing, blood oxygen and wrist temperature, and body composition.
+- Resting HR from Health Auto Export covers the whole night (about 10 bpm lower than the Shortcut's, which stopped at midnight). Mornings are now compared only with mornings built the same way, so resting HR counts in the score again after 7 whole nights. Calorie targets are unchanged.
+
 ## 0.47.4 (2026-12-16)
 Same reading from the Shortcut and Health Auto Export is stored once. Needs migration 0027.
 - The two apps spell the Watch's name with different spaces (and the Shortcut sends sleep with no source), so readings were saved twice. New readings are cleaned before saving; existing copies are hidden (nothing removed) and every morning is worked out again.

@@ -27,6 +27,7 @@ import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
 import { SleepCard } from './today/SleepSteps';
 import { DrinksCard } from './today/Drinks';
+import { MovementCard } from './today/Movement';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
@@ -158,6 +159,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + Math.round((log?.cardio ?? []).filter((c) => c.date === today).reduce((a, c) => a + (c.minutes ?? 0), 0))} />
       <CheckIn d={d} row={row} update={update} tagList={s.recovery.dayTags ?? []} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
       <CheckinDue s={s} log={log} />
+      <MovementCard d={d} />
       <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
     </>
   );

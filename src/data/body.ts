@@ -13,7 +13,10 @@ export interface BodyData {
   trips: (Trip & { id: string; place: string | null })[];
   partyDates: string[];
   recovery: RecoveryRow[];
+  /** One number per day per extra Health metric (health_daily, 0028): active_kcal, resp_rate, vo2max... */
+  daily?: DailyRow[];
 }
+export interface DailyRow { date: string; metric: string; value: number }
 
 const KEY = 'gym:body-cache';
 const DAYS = 180;
@@ -29,13 +32,16 @@ export async function loadBody(): Promise<BodyData> {
   const sb = supabase!;
   const since = addDays(localDate(), -DAYS);
   const { data: u } = await sb.auth.getUser();
-  const [w, t, p, r] = await Promise.all([
+  const [w, t, p, r, hd] = await Promise.all([
     sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
     sb.from('party_days').select('id,date').is('deleted_at', null).gte('date', since).limit(1000),
-    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,alcohol,away,illness,soreness,tags').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,rhr_samples,alcohol,away,illness,soreness,tags').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+    sb.from('health_daily').select('date,metric,value').gte('date', since).order('date').limit(5000),
   ]);
   for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
+  // Before migration 0028 the table does not exist: the app works without it.
+  const daily: DailyRow[] = hd.error ? [] : (hd.data ?? []).map((x) => ({ date: x.date, metric: x.metric, value: Number(x.value) }));
   const d: BodyData = {
     loadedAt: Date.now(),
     userId: u.user?.id ?? '',
@@ -47,9 +53,21 @@ export async function loadBody(): Promise<BodyData> {
     recovery: withPending('recovery_days', (r.data ?? []).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness) })) as RecoveryRow[],
       (x) => ({ sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null, ...x }) as RecoveryRow)
       .sort((a, b) => a.date.localeCompare(b.date)),
+    daily,
   };
+  d.recovery = withNightSigns(d.recovery, daily);
   storeBody(d);
   return d;
+}
+
+/** Breathing rate, wrist temperature and blood oxygen of the night onto its morning (that day's number,
+ *  else the day before: Health dates a night's reading by its evening or its morning depending on the metric). */
+export function withNightSigns<T extends RecoveryDay>(rows: T[], daily: DailyRow[]): T[] {
+  if (!daily.length) return rows;
+  const by = new Map(daily.map((x) => [`${x.date}|${x.metric}`, x.value]));
+  const get = (date: string, m: string) => by.get(`${date}|${m}`) ?? by.get(`${addDays(date, -1)}|${m}`) ?? null;
+  return rows.map((r) => ({ ...r, rhr_samples: r.rhr_samples == null ? null : Number(r.rhr_samples),
+    resp_rate: get(r.date, 'resp_rate'), wrist_temp: get(r.date, 'wrist_temp_c'), spo2: get(r.date, 'spo2') }));
 }
 
 /** Same id the database gives a morning's row (see migration 0004), so check-in and Health sync merge. */
@@ -72,12 +90,14 @@ export const HAE_OPEN = 'com.HealthExport://';
 /** One-tap setup: Health Auto Export's link that fills in a REST API automation (url, headers, JSON,
  *  every 15 min, on). Metrics are still picked in the app. Two automations keep uploads small (0.47.2):
  *  'summary' = minute summaries (HRV, resting HR, heart rate, steps, VO2max, weight); 'sleep' = raw sleep stages. */
-export function haeSetupLink(endpoint: string, apikey: string, token: string, kind: 'summary' | 'sleep' = 'summary'): string {
+export function haeSetupLink(endpoint: string, apikey: string, token: string, kind: 'summary' | 'sleep' | 'extras' = 'summary'): string {
   const q = new URLSearchParams({
-    url: endpoint, name: kind === 'sleep' ? 'Gym sleep' : 'Gym app', headers: `apikey,${apikey},x-health-token,${token}`,
+    url: endpoint, name: kind === 'sleep' ? 'Gym sleep' : kind === 'extras' ? 'Gym extras' : 'Gym app',
+    headers: `apikey,${apikey},x-health-token,${token}`,
     format: 'json', datatype: 'healthmetrics',
-    ...(kind === 'sleep' ? { aggregatedata: 'false' } : { aggregatedata: 'true', interval: 'minutes' }),
-    syncinterval: 'minutes', syncquantity: '15', enabled: 'true',
+    // 'extras' (0.48.0): one number per day of each extra metric, synced hourly.
+    ...(kind === 'sleep' ? { aggregatedata: 'false' } : { aggregatedata: 'true', interval: kind === 'extras' ? 'days' : 'minutes' }),
+    syncinterval: kind === 'extras' ? 'hours' : 'minutes', syncquantity: kind === 'extras' ? '1' : '15', enabled: 'true',
   });
   return 'com.HealthExport://automation?' + q.toString().replace(/\+/g, '%20');
 }

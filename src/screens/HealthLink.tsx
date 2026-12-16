@@ -105,11 +105,13 @@ export function HealthLink() {
         via === 'autoexport' ? (
           <div class="callout">
             <p><strong>Set up the automation now.</strong> The key is shown only once.</p>
-            <p class="muted small">Two automations keep each upload small. Tap both, and in each one pick its metrics, keep Date Range Default, and save.</p>
+            <p class="muted small">Separate automations keep each upload small. Tap each, and in each one pick its metrics, keep Date Range Default, and save.</p>
             <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh, 'summary')}>1. Heart, steps and weight</a>
             <p class="muted small">Pick Heart Rate Variability, Resting Heart Rate, Heart Rate, Step Count, VO2 Max and Weight &amp; Body Mass. Summarize Data on, Time Grouping Minutes.</p>
             <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh, 'sleep')}>2. Sleep</a>
             <p class="muted small">Pick only Sleep Analysis. Summarize Data off.</p>
+            <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh, 'extras')}>3. Extras (once a day)</a>
+            <p class="muted small">Pick Active Energy, Resting Energy, Exercise Minutes, Stand Hours, Stand Minutes, Flights Climbed, Walking + Running Distance, Respiratory Rate, Blood Oxygen, Sleeping Wrist Temperature, Walking Heart Rate Average, Cardio Recovery, Breathing Disturbances, Body Fat Percentage and Lean Body Mass. Summarize Data on, Time Grouping Day.</p>
             <p class="muted small">If a button does nothing, make the REST API automations by hand (JSON) with these:</p>
             <CopyRow label="URL" value={haeEndpoint} />
             <CopyRow label="Header apikey" value={publishableKey} />
