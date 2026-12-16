@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.0 (2026-12-16)
+More accurate muscle recovery on Train:
+- Each muscle has its own time: hamstrings about 3 days, quads, glutes, adductors and lower back 2½, chest and back 2, arms and front delts about 1⅔, side and rear delts, calves, forearms and abs 1½ (after about 4 sets; +8% per extra set).
+- Easier days ("2 short", reduced, deload) count 0.7 per set: sets short of failure recover sooner.
+- Recovery follows a curve: fast at first, slow at the end (95% at the full time), not a straight line.
+- Two recent sessions on the same muscle add up instead of only the worse one counting; the window is 5 days.
+- Learns your own speed: each time an exercise comes back, the app checks if your best set held after that many hours and shortens or lengthens that muscle's time (needs 6+ comparisons, shown under the card).
+
 ## 0.41.0 (2026-12-16)
 Easier to use (needs migration 0019):
 - Five places: Today · Train (Weights | Cardio) · + · Food · Progress (Body | Charts | Tips). Each area has its own colour on the tab, the title and its cards.

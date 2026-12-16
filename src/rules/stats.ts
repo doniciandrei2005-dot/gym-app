@@ -159,27 +159,3 @@ export function exerciseRecords(ex: Exercise, sessions: StatSession[], maxReps: 
   return out;
 }
 
-/**
- * How recovered each muscle is, 0-100, from the sets of the last few days (main muscle 1 set, other muscles 0.5).
- * A muscle needs about 48 h after a few hard sets and longer after more (+6 h per set above 4, up to 96 h),
- * in line with muscle protein synthesis staying raised for 24-48 h and strength coming back over 48-72 h.
- * Muscles not trained in the window are fully recovered (100). The worst recent session counts.
- */
-export function muscleFreshness(
-  sessions: { endedAt: number; sets: { exercise: Pick<Exercise, 'muscle' | 'secondary_muscles'> | undefined }[] }[],
-  now: number, base = 48, perSet = 6, maxH = 96,
-): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const s of sessions) {
-    const h = (now - s.endedAt) / 3600000;
-    if (h < 0 || h > maxH) continue;
-    const load: Record<string, number> = {};
-    for (const x of s.sets) for (const [m, w] of muscleWeights(x.exercise)) load[m] = (load[m] ?? 0) + w;
-    for (const [m, l] of Object.entries(load)) {
-      const need = Math.min(maxH, base + perSet * Math.max(0, l - 4));
-      const pct = Math.max(0, Math.min(100, Math.round((h / need) * 100)));
-      out[m] = Math.min(out[m] ?? 100, pct);
-    }
-  }
-  return out;
-}

@@ -1,7 +1,9 @@
 import { estimateMinutes, minutesPerSet, setsLeft, finishAt } from '../rules/estimate';
 import { ExerciseSheet } from './ExerciseSheet';
 import { MuscleFigure } from './stats/figure';
-import { muscleFreshness, muscleWeights } from '../rules/stats';
+import { muscleWeights, sessionE1rm } from '../rules/stats';
+import { muscleFreshness, personalScale, WINDOW_HOURS, type Outing } from '../rules/freshness';
+import { byExercise } from '../data/stats';
 import { shareData, shareCard } from '../lib/sharecard';
 import { setRestAlert } from '../lib/restpush';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -1055,14 +1057,33 @@ function SessionClock({ startedAt, left, perSet }: { startedAt: string; left: nu
 /** Before starting: how recovered each muscle is from the last few days, with today's muscles first. */
 function Freshness({ d, s, planned }: { d: TrainingData; s: Settings; planned: string[] }) {
   const [map, setMap] = useState(false);
-  const fresh = useMemo(() => {
+  const { fresh, scales } = useMemo(() => {
     const exById = new Map(d.exercises.map((e) => [e.id, e]));
-    const since = Date.now() - 4 * 86400000;
-    const sessions = d.sessions.map((x) => ({ x, endedAt: Date.parse(x.ended_at ?? x.started_at ?? `${x.date}T18:00:00`) }))
+    const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: string }) => Date.parse(x.ended_at ?? x.started_at ?? `${x.date}T18:00:00`);
+    // Lighter days: "2 short", reduced or deload sessions (their exclude reason says so).
+    const easy = (r: string | null | undefined) => !!r && /short|reduc|deload|fewer/i.test(r);
+    // Your own recovery speed per muscle, from every time an exercise came back.
+    const sessById = new Map(d.sessions.map((x) => [x.id, x]));
+    const outings: Outing[] = [];
+    for (const [exId, list] of byExercise(d)) {
+      const ex = exById.get(exId);
+      if (!ex?.muscle) continue;
+      for (const g of list) {
+        const row = sessById.get(g.id);
+        if (!row) continue;
+        outings.push({ exerciseId: exId, muscle: ex.muscle, at: endOf(row), e1rm: sessionE1rm(ex, g.sets, s.training.maxRepsForProjection, null), counted: g.counted,
+          load: d.sets.filter((z) => z.session_id === row.id && exById.get(z.exercise_id)?.muscle === ex.muscle).length });
+      }
+    }
+    const own = personalScale(outings);
+    const sc = Object.fromEntries(Object.entries(own).map(([m, v]) => [m, v.scale]));
+    const since = Date.now() - WINDOW_HOURS * 3600000;
+    const sessions = d.sessions.map((x) => ({ x, endedAt: endOf(x) }))
       .filter((y) => y.endedAt >= since)
-      .map(({ x, endedAt }) => ({ endedAt, sets: d.sets.filter((z) => z.session_id === x.id).map((z) => ({ exercise: exById.get(z.exercise_id) })) }));
-    return muscleFreshness(sessions, Date.now());
-  }, [d]);
+      .map(({ x, endedAt }) => ({ endedAt, easy: easy(x.exclude_reason), sets: d.sets.filter((z) => z.session_id === x.id).map((z) => ({ exercise: exById.get(z.exercise_id) })) }));
+    return { fresh: muscleFreshness(sessions, Date.now(), sc), scales: own };
+  }, [d, s]);
+  const learned = Object.entries(scales).filter(([, v]) => Math.abs(v.scale - 1) >= 0.05);
   const todays = new Set(planned.flatMap((id) => muscleWeights(d.exercises.find((e) => e.id === id)).filter(([, w]) => w === 1).map(([m]) => m)));
   const tired = Object.entries(fresh).filter(([, v]) => v < 90).sort((a, b) => Number(todays.has(b[0])) - Number(todays.has(a[0])) || a[1] - b[1]);
   const worst = tired.filter(([m, v]) => todays.has(m) && v < 50);
@@ -1084,7 +1105,10 @@ function Freshness({ d, s, planned }: { d: TrainingData; s: Settings; planned: s
           depthOf={(v) => Math.round(40 + (100 - v) * 0.6)}
           textOf={(v) => (v === null || v === undefined ? 'fully recovered' : `${Math.round(v)}% recovered`)} />
       )}
-      <p class="hint">From your sets of the last 4 days: about 2 days after a few hard sets, longer after more. Shown at 90% or under.</p>
+      <p class="hint">From your sets of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Shown at 90% or under.</p>
+      {learned.length > 0 && (
+        <p class="hint">Learned from your lifts: {learned.map(([m, v]) => `${label(m)} ${v.scale < 1 ? 'faster' : 'slower'} (${Math.round(Math.abs(1 - v.scale) * 100)}%)`).join(', ')}.</p>
+      )}
     </section>
   );
 }
