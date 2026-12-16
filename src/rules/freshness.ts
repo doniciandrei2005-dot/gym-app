@@ -90,3 +90,15 @@ export function personalScale(outings: Outing[], minPairs = 6): Record<string, {
   }
   return out;
 }
+
+/**
+ * Cardio as muscle load (idea 33): a 4x4 or sprints load the legs like a few hard sets, a long easy ride a little
+ * (interference, Wilson 2012). Counted as sets on quads, glutes and calves.
+ */
+export function cardioLoad(c: { kind: string; minutes: number | null }): FreshSession['sets'] {
+  const sets = (m: string, n: number) => Array.from({ length: n }, () => ({ exercise: { muscle: m, secondary_muscles: [] as string[] } }));
+  if (c.kind === '4x4') return [...sets('quads', 3), ...sets('glutes', 2), ...sets('calves', 1)];
+  if (c.kind === 'sprint') return [...sets('quads', 2), ...sets('glutes', 1)];
+  if ((c.minutes ?? 0) >= 30) return [...sets('quads', 1), ...sets('calves', 1)];
+  return [];
+}

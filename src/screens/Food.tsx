@@ -1,5 +1,7 @@
 // Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
 import { takeQuick } from '../lib/quick';
+import { cached as cachedTraining, bodyweightToday } from '../data/training';
+import { proteinAfterTraining } from '../rules/links3';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
@@ -59,6 +61,15 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   const [added, setAdded] = useState<string[]>([]);
   const close = () => { setOpen(null); setAdded([]); };
   const [weekView, setWeekView] = useState(false);
+  // Protein after training (idea 40): split what is left over the meals still to come today.
+  const afterTraining = useMemo(() => {
+    const tr = cachedTraining();
+    if (date !== today || !target || !tr?.sessions.some((x) => x.date === today)) return null;
+    const bw = bodyweightToday(tr);
+    const hour = new Date().getHours();
+    const mealsLeft = s.nutrition.meals.filter((m) => m.fromHour > hour).length + 1;
+    return bw ? proteinAfterTraining(target.protein_floor - t.protein, mealsLeft, bw, s.tips.protein.perMealPerKg) : null;
+  }, [date, t, target, s]);
   const budget = useMemo(() => {
     if (!target || date !== today) return null;
     return weekBudget(today, target, (x) => {
@@ -114,6 +125,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           <div>
             <div class="big-stat">{fmt(t.kcal)}<small> kcal</small></div>
             <p class="stat-sub">{target ? leftText(t, target) : 'No target set yet'}</p>
+            {afterTraining && <p class="stat-sub ok-text">Trained today: {afterTraining.left} g protein to go, about {afterTraining.each} g in each of your {afterTraining.meals} meal{afterTraining.meals > 1 ? 's' : ''} left.</p>}
           </div>
           <StatusBadge t={t} />
         </div>

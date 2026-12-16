@@ -49,6 +49,7 @@ export const GROUPS: Group[] = [
     fields: [
       { path: 'body.startDate', label: 'Day 1 (for "since start")', kind: 'date' },
       { path: 'body.goalWeightKg', label: 'Goal weight (for the goal date)', kind: 'number', unit: 'kg', nullable: true, placeholder: 'none' },
+      { path: 'body.goalBy', label: 'Reach it by (optional)', kind: 'date', nullable: true, placeholder: 'no date' },
       { path: 'body.checkinEveryDays', label: 'Check-in every', kind: 'int', unit: 'days' },
       { path: 'body.checkin.heightCm', label: 'Height', kind: 'number', unit: 'cm', nullable: true },
       { path: 'body.checkin.remindDaysBefore', label: 'Remind me this many days before', kind: 'int' },

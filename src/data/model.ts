@@ -1,0 +1,118 @@
+// Puts sessions, mornings, cardio and food together for the round 3 models (src/rules/model.ts, freshness.ts).
+import type { Settings } from '../config/defaults';
+import type { TrainingData } from './training';
+import type { BodyData } from './body';
+import type { Cardio } from './bodylog';
+import { byExercise } from './stats';
+import { verdictFor, hadAlcohol } from '../rules/recovery';
+import { muscleWeights, sessionE1rm } from '../rules/stats';
+import { muscleFreshness, personalScale, cardioLoad, WINDOW_HOURS, type FreshSession, type Outing } from '../rules/freshness';
+import { formBySession, ridge, expectedStrength, ownScoreWeights, sleepDebt, STRENGTH_KEYS } from '../rules/model';
+
+const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: string }) => Date.parse(x.ended_at ?? x.started_at ?? `${x.date}T18:00:00`);
+/** Lighter days: "2 short", reduced, deload or break sessions (their exclude reason says so). */
+const easyReason = (r: string | null | undefined) => !!r && /short|reduc|deload|fewer|break/i.test(r);
+
+/** Every lifting session and cardio row as muscle load. */
+export function freshSessions(d: TrainingData, cardio: Cardio[]): FreshSession[] {
+  const exById = new Map(d.exercises.map((e) => [e.id, e]));
+  const lift = d.sessions.map((x) => ({ endedAt: endOf(x), easy: easyReason(x.exclude_reason),
+    sets: d.sets.filter((z) => z.session_id === x.id).map((z) => ({ exercise: exById.get(z.exercise_id) })) }));
+  const car = cardio.map((c) => ({ endedAt: c.started_at ? Date.parse(c.started_at) + (c.minutes ?? 30) * 60000 : Date.parse(`${c.date}T19:00:00`), easy: c.kind === 'easy', sets: cardioLoad(c) }))
+    .filter((c) => c.sets.length);
+  return [...lift, ...car];
+}
+
+/** Your own recovery speed per muscle (see personalScale). */
+export function ownScales(d: TrainingData, maxReps: number) {
+  const exById = new Map(d.exercises.map((e) => [e.id, e]));
+  const sessById = new Map(d.sessions.map((x) => [x.id, x]));
+  const outings: Outing[] = [];
+  for (const [exId, list] of byExercise(d)) {
+    const ex = exById.get(exId);
+    if (!ex?.muscle) continue;
+    for (const g of list) {
+      const row = sessById.get(g.id);
+      if (!row) continue;
+      outings.push({ exerciseId: exId, muscle: ex.muscle, at: endOf(row), e1rm: sessionE1rm(ex, g.sets, maxReps, null), counted: g.counted,
+        load: d.sets.filter((z) => z.session_id === row.id && exById.get(z.exercise_id)?.muscle === ex.muscle).length });
+    }
+  }
+  return personalScale(outings);
+}
+
+/** Muscle recovery at `at` from everything before it. */
+export function freshAt(all: FreshSession[], at: number, scales: Record<string, number>) {
+  const since = at - WINDOW_HOURS * 3600000;
+  return muscleFreshness(all.filter((x) => x.endedAt < at && x.endedAt >= since), at, scales);
+}
+
+/** Mean recovery (%) of the main muscles of these exercises; 100 for muscles not in the map. */
+export function freshOf(fresh: Record<string, number>, exercises: (Parameters<typeof muscleWeights>[0])[]): number | null {
+  const ms = [...new Set(exercises.flatMap((e) => muscleWeights(e).filter(([, w]) => w === 1).map(([m]) => m)))];
+  return ms.length ? ms.reduce((a, m) => a + (fresh[m] ?? 100), 0) / ms.length : null;
+}
+
+export interface Model {
+  scales: Record<string, number>;
+  learned: [string, { scale: number; pairs: number }][];
+  fresh: Record<string, number>;
+  expected: ReturnType<typeof expectedStrength>;
+  weights: ReturnType<typeof ownScoreWeights>;
+  debt: number | null;
+}
+
+/**
+ * The round 3 models from everything loaded: muscle recovery now (with cardio and your own speeds), expected
+ * strength for a session now on `plannedExercises`, your own score weights, and tonight's sleep debt.
+ */
+export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[], s: Settings, today: string, now: number, planned: string[]): Model {
+  const own = ownScales(d, s.training.maxRepsForProjection);
+  const scales = Object.fromEntries(Object.entries(own).map(([m, v]) => [m, v.scale]));
+  const all = freshSessions(d, cardio);
+  const fresh = freshAt(all, now, scales);
+  const exById = new Map(d.exercises.map((e) => [e.id, e]));
+  const goal = s.recovery.sleepTargetH;
+  const ctx = { trips: b?.trips ?? [], partyDates: b?.partyDates ?? [] };
+  const rec = b?.recovery ?? [];
+  const recBy = new Map(rec.map((r) => [r.date, r]));
+  const verdicts = new Map<string, ReturnType<typeof verdictFor>>();
+  const v = (date: string) => { let x = verdicts.get(date); if (!x) { x = verdictFor(rec, date, ctx, s.recovery); verdicts.set(date, x); } return x; };
+
+  const dates = [...new Set(d.sessions.map((x) => x.date))].sort();
+  const lastBefore = (date: string) => { let p: string | null = null; for (const x of dates) { if (x >= date) break; p = x; } return p; };
+  const features = (date: string, at: number, exIds: string[]) => {
+    const vd = b ? v(date) : null;
+    const row = recBy.get(date);
+    const prev = lastBefore(date);
+    return {
+      score: vd?.score ?? null,
+      sleep: row?.sleep_h ? row.sleep_h - goal : null,
+      debt: b ? sleepDebt(rec, date, goal) : null,
+      fresh: freshOf(freshAt(all, at, scales), exIds.map((id) => exById.get(id))),
+      alcohol: b ? Number(hadAlcohol(date, ctx, row ?? null)) : null,
+      off: prev ? Math.min(4, (Date.parse(date) - Date.parse(prev)) / 864e5) : null,
+    };
+  };
+
+  const form = formBySession(byExercise(d), d.exercises, s.training.maxRepsForProjection, null);
+  const rows: { x: Record<string, number | null>; y: number }[] = [];
+  const scoreRows: { hrv?: number; restingHr?: number; sleep?: number; form: number }[] = [];
+  for (const x of d.sessions) {
+    const f = form.get(x.id);
+    if (f === undefined || x.exclude_reason) continue; // adjusted days are planned lighter: not a fair read
+    const at = Date.parse(x.started_at ?? `${x.date}T17:00:00`);
+    const exIds = [...new Set(d.sets.filter((z) => z.session_id === x.id).map((z) => z.exercise_id))];
+    rows.push({ x: features(x.date, at, exIds), y: (f - 1) * 100 });
+    if (b) { const p = v(x.date).parts; scoreRows.push({ ...p, form: f }); }
+  }
+  const fit = ridge(rows, [...STRENGTH_KEYS]);
+  return {
+    scales, learned: Object.entries(own).filter(([, x]) => Math.abs(x.scale - 1) >= 0.05),
+    fresh,
+    expected: planned.length ? expectedStrength(fit, features(today, now, planned)) : null,
+    weights: ownScoreWeights(scoreRows),
+    debt: b ? sleepDebt(rec, today, goal) : null,
+  };
+}
+

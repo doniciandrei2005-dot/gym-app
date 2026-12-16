@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings, saveSettings } from '../lib/settings';
 import { useBody } from '../data/body';
-import { useTraining } from '../data/training';
+import { useTraining, storeCache } from '../data/training';
+import { save } from '../data/outbox';
 import { useFood, saveTarget } from '../data/food';
 import { useBodyLog } from '../data/bodylog';
 import { tipsFrom, useSnoozed } from '../data/tips';
@@ -36,7 +37,26 @@ export function Tips() {
   const hidden = tips.filter((x) => !shown.includes(x));
 
   function apply(tip: Tip) {
-    if (tip.apply?.kind === 'deload') { saveSettings({ training: { deloadUntil: addDays(today, 6) } }).catch(() => {}); return; }
+    const a = tip.apply;
+    if (a?.kind === 'deload') { saveSettings({ training: { deloadUntil: addDays(today, 6) } }).catch(() => {}); return; }
+    if (a?.kind === 'scoreWeights') { saveSettings({ recovery: { weights: a.weights } }).catch(() => {}); return; }
+    if (a?.kind === 'kcalPerKg') { saveSettings({ nutrition: { targetCheck: { kcalPerKg: a.value } } }).catch(() => {}); return; }
+    if (a?.kind === 'sets' && t) {
+      const slot = t.slots.find((x) => x.id === a.slotId);
+      if (!slot) return;
+      slot.sets = a.sets;
+      save('template_slots', { ...slot, program_version_id: t.programVersionId });
+      storeCache(t);
+      return;
+    }
+    if (a?.kind === 'kcalUp' && f) {
+      const cur = targetFor(today, f.targets);
+      if (!cur) return;
+      const { id: _i, start_date: _s, reason: _r, ...vals } = cur;
+      updateFood(saveTarget(f, { ...vals, kcal: cur.kcal + a.kcal, kcal_low: cur.kcal_low + a.kcal, kcal_high: cur.kcal_high + a.kcal, id: uuid(), start_date: today,
+        reason: `Tips: cutting too fast for strength, +${a.kcal} kcal (${tip.numbers.join(', ')})` }));
+      return;
+    }
     if (!f || tip.apply?.kind !== 'proteinFloor') return;
     const cur = targetFor(today, f.targets);
     if (!cur) return;
@@ -96,8 +116,19 @@ function TipCard({ tip, open, onToggle, onSnooze, onApply, days }: { tip: Tip; o
         {tip.group !== 'patterns' && <button class="link inline muted" onClick={onSnooze} title={`Hide for ${days} days`}>Not now</button>}
         {tip.apply && (applied
           ? <span class="ok-text small">Saved</span>
-          : <button class="primary pill" onClick={() => { onApply(); setApplied(true); }}>{tip.apply.kind === 'deload' ? 'Start deload week' : `Set ${tip.apply.grams} g`}</button>)}
+          : <button class="primary pill" onClick={() => { onApply(); setApplied(true); }}>{applyLabel(tip.apply)}</button>)}
       </div>
     </article>
   );
+}
+
+function applyLabel(a: NonNullable<Tip['apply']>): string {
+  switch (a.kind) {
+    case 'deload': return 'Start deload week';
+    case 'proteinFloor': return `Set ${a.grams} g`;
+    case 'scoreWeights': return 'Use my weights';
+    case 'kcalUp': return `+${a.kcal} kcal`;
+    case 'kcalPerKg': return `Use ${a.value.toLocaleString('en-GB')}`;
+    case 'sets': return a.label;
+  }
 }

@@ -46,6 +46,8 @@ export interface Settings {
     startDate: string | null;
     /** Goal weight for the goal date on Stats > Weight (kg). null = no goal. */
     goalWeightKg: number | null;
+    /** Optional date to reach the goal weight by: shows the rate and kcal it needs. */
+    goalBy?: string | null;
     checkinEveryDays: number;
     checkin: {
       /** Tape sites in the order you measure them. side: measured on one side only. */
@@ -253,6 +255,7 @@ export const DEFAULTS: Settings = {
     minCleanForConfidence: 4,
     startDate: null,
     goalWeightKg: null,
+    goalBy: null,
     checkinEveryDays: 14,
     checkin: {
       sites: [

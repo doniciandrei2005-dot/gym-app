@@ -37,6 +37,11 @@ export const SOURCES = {
   fitness: { label: 'Kodama et al. 2009, JAMA', url: 'https://pubmed.ncbi.nlm.nih.gov/19454641/' },
   rhr: { label: 'Buchheit 2014, Front Physiol', url: 'https://pubmed.ncbi.nlm.nih.gov/24578692/' },
   water: { label: 'Kreitzman et al. 1992, Am J Clin Nutr (glycogen holds water)', url: '' },
+  sleepDebt: { label: 'Van Dongen et al. 2003, Sleep', url: 'https://pubmed.ncbi.nlm.nih.gov/12683469/' },
+  failure: { label: 'Morán-Navarro et al. 2017, Eur J Appl Physiol (recovery after sets to failure)', url: '' },
+  mets: { label: 'Ainsworth et al. 2011, Compendium of Physical Activities', url: 'https://pubmed.ncbi.nlm.nih.gov/21681120/' },
+  keytel: { label: 'Keytel et al. 2005, J Sports Sci (energy from heart rate)', url: 'https://pubmed.ncbi.nlm.nih.gov/15966347/' },
+  energyDensity: { label: 'Hall 2008, Int J Obes (energy per kg of weight change)', url: 'https://pubmed.ncbi.nlm.nih.gov/17848938/' },
   own: { label: 'Your own logs', url: '' },
 } as const;
 export type SourceKey = keyof typeof SOURCES;

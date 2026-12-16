@@ -13,6 +13,7 @@ import type { Settings } from '../config/defaults';
 import type { Exercise } from '../rules/types';
 import { Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
+import { goalRate } from '../rules/links3';
 import { goalDate } from '../rules/balance';
 import { tagEffects } from '../rules/tags';
 import { MuscleFigure } from './stats/figure';
@@ -317,6 +318,7 @@ function GoalLine({ s, fl, tr, today }: { s: Settings; fl: ReturnType<typeof fla
   if (goal === null || goal === undefined) return <p class="hint">Set a goal weight in Settings › Your numbers › Body to see when you'd reach it.</p>;
   if (now === null) return null;
   const g = goalDate(today, now, goal, tr);
+  const by = s.body.goalBy ? goalRate(now, goal, today, s.body.goalBy, s.nutrition.targetCheck.kcalPerKg) : null;
   const d = (x: string | null) => (x ? fmtDay(x, false) : 'not within 2 years');
   return (
     <div class="goal-line">
@@ -324,6 +326,12 @@ function GoalLine({ s, fl, tr, today }: { s: Settings; fl: ReturnType<typeof fla
       {g ? (g.reached ? <strong>Goal reached</strong>
         : <><strong>Around {d(g.date)}</strong><span class="muted small"> ({g.weeks} weeks at the trend; likely {d(g.earliest)} to {d(g.latest)})</span></>)
         : <strong class="small">The trend isn't heading to the goal yet.</strong>}
+      {by && !g?.reached && (
+        <span class={'small' + (Math.abs(by.pct) > 1 ? ' warn-text' : ' muted')} style="display:block">
+          By {fmtDay(s.body.goalBy!, false)}: {by.perWeek > 0 ? '+' : ''}{by.perWeek} kg a week ({by.pct > 0 ? '+' : ''}{by.pct}% of body weight), about {by.kcalPerDay > 0 ? '+' : ''}{by.kcalPerDay} kcal a day against maintenance.
+          {Math.abs(by.pct) > 1 ? ' Faster than 1% a week costs muscle: a later date is safer.' : ''}
+        </span>
+      )}
     </div>
   );
 }

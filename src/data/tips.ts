@@ -16,6 +16,12 @@ import { median } from '../rules/checkin';
 import { weekStart } from '../rules/stats';
 import { buildTips, type Tip } from '../rules/tips';
 import type { TapePoint } from '../rules/links';
+import { buildModel, freshSessions, freshAt, ownScales } from './model';
+import { muscleWeights, series, sessionE1rm, change } from '../rules/stats';
+import { trend } from '../rules/weight';
+import { targetFor } from '../rules/nutrition';
+import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
+import { scores } from '../rules/links';
 
 export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null): Tip[] {
   const today = localDate();
@@ -36,7 +42,9 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
     return { date: c.date, weight: c.weight_kg, waist, bf: c.navy_bf };
   }) : [];
   const monday = weekStart(today);
+  const r3 = round3(s, t, b, f, log, today, bw, checkins);
   return buildTips({
+    r3,
     today, s,
     verdict: b ? verdictFor(b.recovery, today, ctx, s.recovery) : null,
     recovery: b?.recovery ?? [], ctx, weighIns, bw,
@@ -63,4 +71,76 @@ export function useSnoozed(days: number): [Record<string, string>, (id: string) 
     localStorage.setItem(KEY, JSON.stringify(keep)); setM(keep);
   };
   return [m, (id) => write({ ...m, [id]: addDays(localDate(), days) }), (id) => { const n = { ...m }; delete n[id]; write(n); }];
+}
+
+export type Round3 = ReturnType<typeof round3>;
+
+/** Inputs for the round 3 tips (0.43.0): your own score weights, cut speed vs strength, food patterns, sets by response, burn, kcal per kg. */
+function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, bw: number | null, checkins: TapePoint[]) {
+  const cardio = log?.ready ? log.cardio : [];
+  const model = buildModel(t, b, cardio, s, today, Date.now(), []);
+  const kg = bw ?? 80;
+  const age = s.profile.birthYear ? Number(today.slice(0, 4)) - s.profile.birthYear : null;
+  const burn = trainingBurn(t.sessions, cardio, kg, age, s.profile.sex, addDays(today, -7), addDays(today, -1));
+
+  // Cut speed vs strength: program lifts, best e1RM 2-4 weeks ago vs the last 2 weeks.
+  const per = byExercise(t);
+  const progEx = [...new Set(t.slots.filter((x) => !x.backup_for && !x.abs_rotation).map((x) => x.exercise_id))];
+  const lifts = progEx.map((id) => {
+    const ex = t.exercises.find((e) => e.id === id);
+    const ss = per.get(id) ?? [];
+    if (!ex) return null;
+    const best = (from: string, to: string) => Math.max(0, ...ss.filter((x) => x.counted && x.date >= from && x.date < to).map((x) => sessionE1rm(ex, x.sets, s.training.maxRepsForProjection, bw)));
+    return { before: best(addDays(today, -28), addDays(today, -14)), now: best(addDays(today, -14), addDays(today, 1)) };
+  }).filter((x): x is { before: number; now: number } => !!x && x.before > 0 && x.now > 0);
+  const ws = b ? flagWeighIns(b.weighIns, b.trips, s.body) : [];
+  const tr = trend(ws, today);
+  const cut = cutTooFast(tr?.perWeek ?? null, bw, lifts);
+
+  // Food patterns and maintenance range (complete days of the last 60).
+  let foodPat = null, range = null;
+  if (f && b) {
+    const byDate = new Map(f.days.map((x) => [x.date, x]));
+    const days: FoodDay[] = [];
+    for (let d = addDays(today, -60); d < today; d = addDays(d, 1)) {
+      const tt = dayTotals(d, today, f.entries, byDate.get(d) ?? null, s.nutrition);
+      const late = f.entries.filter((e) => e.date === d && e.eaten_at && new Date(e.eaten_at).getHours() >= 21).reduce((a, e) => a + (e.kcal ?? 0), 0);
+      days.push({ date: d, kcal: tt.kcal, carbs: tt.carbs, lateKcal: late, complete: tt.status === 'logged' && tt.basis === 'entries' });
+    }
+    const target = targetFor(today, f.targets);
+    const ctx = { trips: b.trips, partyDates: b.partyDates };
+    foodPat = foodPatterns(days, scores(b.recovery, ctx, s.recovery, addDays(today, -60), today), target?.maintenance ?? null);
+    const full = days.filter((d) => d.complete && d.date >= addDays(today, -14));
+    if (tr && full.length >= 7) range = maintenanceRange(full.reduce((a, d) => a + d.kcal, 0) / full.length, tr, s.nutrition.targetCheck.kcalPerKg);
+  }
+
+  // Learned kcal per kg from the last two tape check-ins with body fat.
+  const tapes = checkins.filter((c) => c.bf !== null && c.weight !== null);
+  const kpk = tapes.length >= 2 ? learnedKcalPerKg(tapes[tapes.length - 2], tapes[tapes.length - 1], 7700) : null;
+
+  // Sets tuned by response: per main muscle of the program, the last 4 weeks.
+  const scales = Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection)).map(([m, v]) => [m, v.scale]));
+  const all = freshSessions(t, cardio);
+  const from = addDays(today, -28);
+  const exById = new Map(t.exercises.map((e) => [e.id, e]));
+  const muscles = [...new Set(progEx.map((id) => exById.get(id)?.muscle).filter((m): m is string => !!m && m !== 'abs'))];
+  const resp: MuscleResponse[] = muscles.map((m) => {
+    const recent = t.sessions.filter((x) => x.date >= from && x.date < today);
+    let sets = 0; const fr: number[] = [];
+    for (const x of recent) {
+      const ss = t.sets.filter((z) => z.session_id === x.id);
+      const load = ss.reduce((a, z) => a + (muscleWeights(exById.get(z.exercise_id)).find(([k]) => k === m)?.[1] ?? 0), 0);
+      sets += load;
+      if (ss.some((z) => exById.get(z.exercise_id)?.muscle === m)) fr.push(freshAt(all, Date.parse(x.started_at ?? `${x.date}T17:00:00`), scales)[m] ?? 100);
+    }
+    const pcts = progEx.filter((id) => exById.get(id)?.muscle === m).map((id) => change(series(exById.get(id)!, per.get(id) ?? [], s.training.maxRepsForProjection, bw), from)?.pct).filter((x): x is number => x !== undefined);
+    return { muscle: m, setsPerWeek: Math.round((sets / 4) * 10) / 10, progressPct: pcts.length ? Math.round((pcts.reduce((a, x) => a + x, 0) / pcts.length) * 1000) / 10 : null, freshBefore: fr.length ? fr.reduce((a, x) => a + x, 0) / fr.length : null };
+  });
+  const setsAdvice = setsByResponse(resp).map((a) => {
+    const mine = t.slots.filter((x) => !x.backup_for && !x.abs_rotation && exById.get(x.exercise_id)?.muscle === a.muscle);
+    const slot = a.change > 0 ? mine.filter((x) => x.sets < 5).sort((p, q) => p.sets - q.sets)[0] : mine.filter((x) => x.sets > 2).sort((p, q) => q.sets - p.sets)[0];
+    return slot ? { ...a, slotId: slot.id, exercise: exById.get(slot.exercise_id)?.name ?? '?', from: slot.sets, to: slot.sets + a.change } : null;
+  }).filter((x): x is NonNullable<typeof x> => !!x);
+
+  return { weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, cut, foodPat, range, kpk, setsAdvice };
 }

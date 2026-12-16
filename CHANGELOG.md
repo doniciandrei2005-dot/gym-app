@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.43.0 (2026-12-16)
+Round 3: the formulas feed each other (ideas 29-42):
+- Train: "Expected today: −3% (± 4%)" from your own sessions: recovery score, sleep, sleep debt, muscle recovery, alcohol and days off, each weighted by how much it moved your strength before (shrunk towards zero until the data show it). The two biggest reasons are named.
+- Plan for it: a rep fewer on exercises whose main muscle is under 70% recovered, and everywhere when expected strength is 4%+ low (switch, on by default).
+- Fresher day: when the next day's muscles are under 75% and another day's are 90%+, Train offers to swap.
+- Muscle recovery counts hard cardio (a 4x4 loads quads, glutes and calves like a few sets).
+- Sleep debt (7 nights under your goal): the Sleep card moves tonight's bedtime earlier to pay back about a quarter of it, and a tip shows at 3+ h.
+- Tips: weigh the recovery score by how you lift (one tap), cutting too fast for your strength (+150 kcal in one tap), one set more or fewer per muscle from progress and recovery (one tap changes the program), training burn last week, maintenance range, kcal per kg of your change from the tape (one tap), and what yesterday's food (late meal, deficit, carbs) did to your morning score.
+- Goal weight can have a date: the Weight card shows the kg a week, % of body weight and kcal a day it needs, and warns above 1% a week.
+- Food: after training, the protein still to go split over the meals left today.
+
 ## 0.42.0 (2026-12-16)
 More accurate muscle recovery on Train:
 - Each muscle has its own time: hamstrings about 3 days, quads, glutes, adductors and lower back 2½, chest and back 2, arms and front delts about 1⅔, side and rear delts, calves, forearms and abs 1½ (after about 4 sets; +8% per extra set).

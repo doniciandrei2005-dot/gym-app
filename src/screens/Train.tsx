@@ -1,9 +1,7 @@
 import { estimateMinutes, minutesPerSet, setsLeft, finishAt } from '../rules/estimate';
 import { ExerciseSheet } from './ExerciseSheet';
 import { MuscleFigure } from './stats/figure';
-import { muscleWeights, sessionE1rm } from '../rules/stats';
-import { muscleFreshness, personalScale, WINDOW_HOURS, type Outing } from '../rules/freshness';
-import { byExercise } from '../data/stats';
+import { muscleWeights } from '../rules/stats';
 import { shareData, shareCard } from '../lib/sharecard';
 import { setRestAlert } from '../lib/restpush';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -29,6 +27,8 @@ import { verdictFor, sessionAdjust, deloadAdjust, GATE_SHORT_REASON } from '../r
 import { daysOff } from '../rules/links';
 import { travelPick, onTrip, KIT_LABEL, type Kit } from '../rules/travel';
 import { LIBRARY } from '../data/library';
+import { buildModel, freshOf, type Model } from '../data/model';
+import { planForToday, STRENGTH_LABEL, type StrengthKey } from '../rules/model';
 import { localDate } from '../lib/dates';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
@@ -103,7 +103,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     const ex = d.exercises.find((e) => e.id === it.exerciseId)!;
     return { it, pick: travelPick(ex, d.exercises, LIBRARY, kit) };
   }), [base, kit, d]);
-  const preview = useMemo(() => {
+  const swapped = useMemo(() => {
     if (!picks) return base;
     const bw = base.bodyweight;
     const items = picks.filter((p) => !('none' in p.pick)).map(({ it, pick }, i) => {
@@ -117,10 +117,26 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     });
     return { ...base, items };
   }, [base, picks]);
+  // Round 3: muscle recovery (with cardio and your own speeds) and expected strength shape today's plan.
+  const [log] = useBodyLog();
+  const model = useMemo(() => buildModel(d, body ?? null, log?.ready ? log.cardio : [], s, localDate(), Date.now(),
+    swapped.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))), [d, body, log, s, swapped]);
+  const [fitOn, setFitOn] = useState(true);
+  const muscleOf = (id: string) => d.exercises.find((e) => e.id === id)?.muscle ?? null;
+  const fitted = useMemo(() => planForToday(swapped.items, muscleOf, model.fresh, model.expected?.pct ?? null), [swapped, model]);
+  const preview = useMemo(() => fitOn && (fitted.tired.length || fitted.low) ? { ...swapped, items: fitted.items } : swapped, [swapped, fitted, fitOn]);
+  /** Day types whose main muscles are clearly fresher than the suggested one (idea 35). */
+  const fresher = useMemo(() => {
+    const score = (t: string) => freshOf(model.fresh, d.slots.filter((x) => x.day_type === t && !x.backup_for && !x.abs_rotation).map((x) => d.exercises.find((e) => e.id === x.exercise_id)));
+    const mine = score(sug.dayType);
+    if (mine === null || mine >= 75) return null;
+    const best = s.training.rotation.filter((t) => t !== sug.dayType).map((t) => ({ t, v: score(t) })).filter((x) => x.v !== null && x.v >= 90).sort((a, b) => b.v! - a.v!)[0];
+    return best ? { day: best.t, mine: Math.round(mine) } : null;
+  }, [model, d, s, sug.dayType]);
   const name = (id: string) => id.startsWith('lib:') ? LIBRARY.find((l) => `lib:${l.key}` === id)?.name ?? '?' : d.exercises.find((e) => e.id === id)?.name ?? '?';
   function startSession() {
     unlockAudio();
-    if (!picks) { setActive(buildSession(d, s, day, absOn, effective)); return; }
+    if (!picks) { setActive({ ...preview, id: uuid(), startedAt: new Date().toISOString() }); return; }
     // Library picks become (inactive) exercises of yours, so their history builds up for the next trip.
     const items = preview.items.map((it, i) => {
       if (!it.exerciseId.startsWith('lib:')) return it;
@@ -168,6 +184,22 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           {picks && <p class="hint">Exercises swapped for ones this gym has{picks.some((p) => 'none' in p.pick) ? `; ${picks.filter((p) => 'none' in p.pick).length} with no match left out` : ''}. Your program stays the same.</p>}
         </section>
       ) : <button class="link center-link" onClick={() => setKitOpen(true)}>Training at a different gym?</button>}
+      {fresher && day === sug.dayType && (
+        <div class="banner info">{DAY_LABEL[sug.dayType] ?? sug.dayType} muscles are only {fresher.mine}% recovered; {DAY_LABEL[fresher.day] ?? fresher.day} muscles are fresh. <button class="link inline" onClick={() => setDay(fresher.day)}>Train {DAY_LABEL[fresher.day] ?? fresher.day} today</button></div>
+      )}
+      {(model.expected || fitted.tired.length > 0) && (
+        <section class="card expect-card">
+          {model.expected && (
+            <p class="expect-line"><strong>Expected today: {model.expected.pct > 0 ? '+' : ''}{model.expected.pct}%</strong> <span class="muted small">(± {model.expected.sd}%, from {model.expected.n} sessions)</span>
+              {model.expected.reasons.length > 0 && <span class="muted small" style="display:block">Mostly {model.expected.reasons.map((r) => `${STRENGTH_LABEL[r.key as StrengthKey]} (${r.value > 0 ? '+' : ''}${Math.round(r.value * 10) / 10}%)`).join(' and ')}.</span>}
+            </p>
+          )}
+          {(fitted.tired.length > 0 || fitted.low) && (
+            <Switch label="Plan for it: a rep fewer" checked={fitOn} onChange={setFitOn}
+              hint={[fitted.tired.length ? `${fitted.tired.map((m) => s.muscles[m] ?? m).join(', ')} under 70% recovered` : '', fitted.low ? 'expected strength low' : ''].filter(Boolean).join('; ')} />
+          )}
+        </section>
+      )}
       <div class="segmented" role="group" aria-label="Session">
         {s.training.rotation.map((t) => (
           <button class={t === day ? 'seg on' : 'seg'} aria-pressed={t === day} onClick={() => setDay(t)}>
@@ -195,7 +227,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             hint={ab.suggested ? 'Due this session' : day === 'legs' ? 'Off on leg days' : 'Not due, done last session'} />
         )}
       </section>
-      <Freshness d={d} s={s} planned={preview.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))} />
+      <Freshness d={d} s={s} model={model} planned={preview.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))} />
       <button class="primary big" onClick={startSession}>Start {DAY_LABEL[day] ?? day}</button>
       {perSet !== null && <p class="hint center-text">Time based on your pace: {perSet.toFixed(1)} min per working set.</p>}
       <button class="link center-link" onClick={() => go('program')}>Edit program and exercises</button>
@@ -1055,35 +1087,10 @@ function SessionClock({ startedAt, left, perSet }: { startedAt: string; left: nu
 }
 
 /** Before starting: how recovered each muscle is from the last few days, with today's muscles first. */
-function Freshness({ d, s, planned }: { d: TrainingData; s: Settings; planned: string[] }) {
+function Freshness({ d, s, planned, model }: { d: TrainingData; s: Settings; planned: string[]; model: Model }) {
   const [map, setMap] = useState(false);
-  const { fresh, scales } = useMemo(() => {
-    const exById = new Map(d.exercises.map((e) => [e.id, e]));
-    const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: string }) => Date.parse(x.ended_at ?? x.started_at ?? `${x.date}T18:00:00`);
-    // Lighter days: "2 short", reduced or deload sessions (their exclude reason says so).
-    const easy = (r: string | null | undefined) => !!r && /short|reduc|deload|fewer/i.test(r);
-    // Your own recovery speed per muscle, from every time an exercise came back.
-    const sessById = new Map(d.sessions.map((x) => [x.id, x]));
-    const outings: Outing[] = [];
-    for (const [exId, list] of byExercise(d)) {
-      const ex = exById.get(exId);
-      if (!ex?.muscle) continue;
-      for (const g of list) {
-        const row = sessById.get(g.id);
-        if (!row) continue;
-        outings.push({ exerciseId: exId, muscle: ex.muscle, at: endOf(row), e1rm: sessionE1rm(ex, g.sets, s.training.maxRepsForProjection, null), counted: g.counted,
-          load: d.sets.filter((z) => z.session_id === row.id && exById.get(z.exercise_id)?.muscle === ex.muscle).length });
-      }
-    }
-    const own = personalScale(outings);
-    const sc = Object.fromEntries(Object.entries(own).map(([m, v]) => [m, v.scale]));
-    const since = Date.now() - WINDOW_HOURS * 3600000;
-    const sessions = d.sessions.map((x) => ({ x, endedAt: endOf(x) }))
-      .filter((y) => y.endedAt >= since)
-      .map(({ x, endedAt }) => ({ endedAt, easy: easy(x.exclude_reason), sets: d.sets.filter((z) => z.session_id === x.id).map((z) => ({ exercise: exById.get(z.exercise_id) })) }));
-    return { fresh: muscleFreshness(sessions, Date.now(), sc), scales: own };
-  }, [d, s]);
-  const learned = Object.entries(scales).filter(([, v]) => Math.abs(v.scale - 1) >= 0.05);
+  const fresh = model.fresh;
+  const learned = model.learned;
   const todays = new Set(planned.flatMap((id) => muscleWeights(d.exercises.find((e) => e.id === id)).filter(([, w]) => w === 1).map(([m]) => m)));
   const tired = Object.entries(fresh).filter(([, v]) => v < 90).sort((a, b) => Number(todays.has(b[0])) - Number(todays.has(a[0])) || a[1] - b[1]);
   const worst = tired.filter(([m, v]) => todays.has(m) && v < 50);
@@ -1105,7 +1112,7 @@ function Freshness({ d, s, planned }: { d: TrainingData; s: Settings; planned: s
           depthOf={(v) => Math.round(40 + (100 - v) * 0.6)}
           textOf={(v) => (v === null || v === undefined ? 'fully recovered' : `${Math.round(v)}% recovered`)} />
       )}
-      <p class="hint">From your sets of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Shown at 90% or under.</p>
+      <p class="hint">From your sets and hard cardio of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Shown at 90% or under.</p>
       {learned.length > 0 && (
         <p class="hint">Learned from your lifts: {learned.map(([m, v]) => `${label(m)} ${v.scale < 1 ? 'faster' : 'slower'} (${Math.round(Math.abs(1 - v.scale) * 100)}%)`).join(', ')}.</p>
       )}

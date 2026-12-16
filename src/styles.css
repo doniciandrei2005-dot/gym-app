@@ -823,3 +823,8 @@ img.blur { filter: blur(18px); }
 .glance-cell .steps-bar { width: 100%; margin: 0.3rem 0 0; background: var(--line); }
 .glance-cell .tiny { margin: 0; font-size: 0.6875rem; }
 .glance-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }
+
+/* Expected strength today (0.43.0) */
+.expect-card .expect-line { margin: 0 0 0.4rem; }
+.expect-card .expect-line:last-child { margin-bottom: 0; }
+.banner.info { background: var(--accent-soft); color: var(--text); }
