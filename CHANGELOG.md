@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.4 (2026-12-16)
+Same reading from the Shortcut and Health Auto Export is stored once. Needs migration 0027.
+- The two apps spell the Watch's name with different spaces (and the Shortcut sends sleep with no source), so readings were saved twice. New readings are cleaned before saving; existing copies are hidden (nothing removed) and every morning is worked out again.
+
 ## 0.47.3 (2026-12-16)
 Health Auto Export reads 12-hour times. Needs migration 0026.
 - Uploads from an iPhone set to 12-hour time ("8:24 PM") were accepted but saved nothing, because the times were not recognised. Migration 0026 reads AM/PM times, one-digit hours and times without seconds.
