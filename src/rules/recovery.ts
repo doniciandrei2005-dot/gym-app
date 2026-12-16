@@ -106,6 +106,9 @@ export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules) {
   const parts: Parts = {};
   if (day.hrv_ms && b.lnHrv && !hrvArtifact(day, b)) parts.hrv = clamp((Math.log(day.hrv_ms) - b.lnHrv.m) / b.lnHrv.s, -3, 3);
   if (day.resting_hr && b.rhr) parts.restingHr = clamp(-(day.resting_hr - b.rhr.m) / b.rhr.s, -3, 3);
+  // A resting HR with nothing comparable yet (first whole nights, 0028) counts as normal, so HRV alone
+  // does not swing the score to an extreme.
+  else if (day.resting_hr && b.n >= MIN_BASELINE) parts.restingHr = 0;
   if (day.sleep_h) parts.sleep = clamp((day.sleep_h - r.sleepTargetH) / b.sleepSd, -3, 3);
   // Breathing faster or a warmer wrist than usual while asleep: higher is worse (early illness, strain).
   if (day.resp_rate && b.resp) parts.respRate = clamp(-(day.resp_rate - b.resp.m) / b.resp.s, -3, 3);
@@ -228,6 +231,11 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
     v = 'train_excluded';
     reasons.unshift(row.illness === 'cold_above_neck' ? 'Cold above the neck: train if you feel fine; today does not count against your progress.'
       : `Slept ${row.sleep_h!.toFixed(1)} h (under ${r.shortSleepH}): train; today won't count against your progress.`);
+  }
+  // A low score with no rule against training (16 Dec): say so, so the headline and the number agree.
+  if (v === 'train' && sc.value !== null && sc.value < r.restScoreBelow) {
+    const why = row.hrv_ms && b.lnHrv && (sc.parts.hrv ?? 0) < 0 ? `HRV ${Math.round(row.hrv_ms)} ms is well under your normal ${Math.round(Math.exp(b.lnHrv.m))}` : 'Recovery is well under your normal';
+    reasons.unshift(`${why}: train, but go easy.`);
   }
   if (ill.length === 2 && v !== 'rest') reasons.unshift(`Watch for illness: ${ill.join(' and ')}.`);
   return { verdict: v, reasons, score: sc.value, parts: sc.parts, illness: ill, hrvIgnored: ignored, ...base };

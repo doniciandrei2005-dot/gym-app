@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.2 (2026-12-16)
+Recovery score and headline agree.
+- While resting HR has no whole-night mornings to compare with, it counts as normal instead of being left out, so HRV alone no longer drives the score to the floor.
+- A score under 40 with no rule against training now reads "Train, but go easy", with the reason (for example, HRV well under your normal).
+
 ## 0.48.1 (2026-12-16)
 Daily-summary uploads only add the extra metrics. Needs migration 0029.
 - A day's total (active energy, distance...) keeps its larger value: an upload can carry only part of its oldest day.

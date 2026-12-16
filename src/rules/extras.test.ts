@@ -25,7 +25,7 @@ describe('resting HR from part nights and whole nights', () => {
   it('a whole-night 41 after Shortcut mornings of 52 is left out of the score, not scored as superb', () => {
     const days = [...history(10, () => ({ rhr_samples: 16 })), ...history(10, () => ({})).map((x) => ({ ...x, date: addDays(x.date, -10) })), day(T, 62, 41, { rhr_samples: 126 })];
     const v = verdictFor(days, T, ctx, RR);
-    expect(v.parts.restingHr).toBeUndefined();
+    expect(v.parts.restingHr).toBe(0);
     expect(v.normal.restingHr).toBeNull();
     expect(v.reasons.join(' ')).toMatch(/whole night/);
   });
@@ -89,5 +89,14 @@ describe('daily numbers', () => {
   it('night signs land on the morning (or the evening before)', () => {
     const [r] = withNightSigns([day(T, 60, 50)], rows);
     expect([r.resp_rate, r.wrist_temp, r.spo2]).toEqual([14.1, 34.6, null]);
+  });
+});
+
+describe('score while resting HR has no comparable mornings', () => {
+  it('low HRV alone does not push the score to the floor', () => {
+    const days = [...history(20, () => ({ rhr_samples: 16 })).map((x, i) => ({ ...x, hrv_ms: [70, 78, 90, 85, 66][i % 5] })), day(T, 47, 41, { rhr_samples: 127 })];
+    const v = verdictFor(days, T, ctx, RR);
+    expect(v.parts.hrv).toBeLessThan(-1);
+    expect(v.score!).toBeGreaterThanOrEqual(10);
   });
 });

@@ -57,7 +57,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [t] = useTraining(10 * 60_000);
   const active = useActive();
   const next = t ? suggestedDay(t, s) : null;
-  const headline = HEADLINE[v.verdict];
+  const headline = v.verdict === 'train' && v.score !== null && v.score < s.recovery.restScoreBelow ? 'Train, but go easy' : HEADLINE[v.verdict];
   const doneToday = t ? t.sessions.filter((x) => x.date === today) : [];
   const setsToday = t ? t.sets.filter((x) => doneToday.some((y) => y.id === x.session_id)).length : 0;
   const plannedSets = t && next ? t.slots.filter((x) => x.day_type === next.dayType && !x.backup_for).reduce((n, x) => n + x.sets, 0) : 0;
