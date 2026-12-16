@@ -121,7 +121,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           {preview.items.map((it) => (
             <li>
               <span class="plan-name">{name(it.exerciseId)}</span>
-              <span class="plan-detail">{it.plan.length} × {fmt(it.plan[0].weight)} kg, {it.plan[0].reps}{it.plan[0].min ? '+' : ''}</span>
+              <span class="plan-detail">{planLine(it.plan)}</span>
             </li>
           ))}
         </ol>
