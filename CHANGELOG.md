@@ -10,6 +10,12 @@ Round 4 (needs migration 0020, a redeploy of rest-push and the new coach functio
 - Today > Drinks: water against a target from your weight and today's training, caffeine taps with a cutoff 8 h before tonight's bedtime. Caffeine after the cutoff tags the next morning "Late caffeine", so its cost on your sleep and score shows on the card.
 - Progress photos: compare side by side as well as with the slider, with weeks apart and the change in weight, waist and body fat.
 - Settings > Ask a coach: a read-only connector address for Claude (docs/COACH.md).
+## 0.44.0 (2026-12-16)
+Monthly report (idea 54), Progress > Report:
+- One page per month (arrows to go back): sessions, sets, kg lifted, new bests, strength against your usual, strength per lift (start and end estimated 1-rep max), weight and waist change, Navy body fat, average calories, protein, carbs and fat with days on target, sleep, recovery score, HRV, resting HR, cardio and steps.
+- Highlights: the best week (strongest sessions against your usual) and what helped most or held you back, from your own strength model.
+- Save as PDF (the phone's print sheet, printed in light colours) and Share picture (one image with the six most trained lifts).
+- "Hide weight and waist" leaves body numbers out of the page, the PDF and the picture.
 
 ## 0.43.0 (2026-12-16)
 Round 3: the formulas feed each other (ideas 29-42):
