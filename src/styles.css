@@ -266,12 +266,11 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .rest-bar .link { padding: 0.55rem 0.6rem; }
 .rest-space { height: 4rem; }
 /* Rest timer not running: a small button in the same place, to start it yourself. */
+.bar-right { display: flex; align-items: center; gap: 0.6rem; }
 .rest-start {
-  position: fixed; right: 0.75rem; bottom: calc(env(safe-area-inset-bottom) + 3.75rem); z-index: 5;
   background: var(--card); color: var(--accent); border: 1px solid var(--line); border-radius: 999px;
-  padding: 0.6rem 1rem; font-weight: 650; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  padding: 0.4rem 0.75rem; font-weight: 650; font-size: 0.875rem;
 }
-@media (min-width: 640px) { .rest-start { right: calc(50% - 308px); } }
 .last-time { margin: 0.1rem 0 0.4rem; }
 .rest-bar .rest-fill { position: absolute; inset: 0 auto 0 0; background: rgba(255, 255, 255, 0.18); transition: width 0.25s linear; }
 .rest-bar > *:not(.rest-fill) { position: relative; }
@@ -708,6 +707,16 @@ img.blur { filter: blur(18px); }
 }
 .undo-bar.above { bottom: calc(env(safe-area-inset-bottom) + 7.9rem); }
 .undo-bar .link { color: var(--bg); font-weight: 700; padding: 0.55rem 0.7rem; }
-.superset-toggle { display: block; width: 100%; margin: 0.5rem 0 0; padding: 0.45rem; border-radius: var(--r-sm); border: 1px dashed var(--line); background: none; color: var(--muted); font-size: 0.8125rem; }
-.superset-toggle.on { border-style: solid; border-color: var(--accent); color: var(--accent); }
+.ex-menu { display: flex; flex-direction: column; margin: 0.4rem 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.ex-menu button { text-align: left; padding: 0.7rem 0.8rem; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font-size: 0.9375rem; }
+.ex-menu button:last-child { border-bottom: 0; }
+.icon-sm.more { font-size: 1.1rem; font-weight: 700; }
+.icon-sm.more.on { color: var(--accent); }
+.superset-on { color: var(--accent); margin: 0.3rem 0 0; }
 .banner.maxed { margin: 0.4rem 0; }
+/* Session summary: one line per exercise, tap for details. */
+.sum-row { border-bottom: 1px solid var(--line); }
+.sum-row:last-of-type { border-bottom: 0; }
+.sum-row .list-row { border-bottom: 0; }
+.sum-detail { padding: 0 0 0.7rem; }
+.badge.xp, .badge.best { background: var(--accent-soft); color: var(--accent); }

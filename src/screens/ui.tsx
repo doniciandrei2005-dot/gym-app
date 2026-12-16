@@ -87,3 +87,16 @@ export function Loading({ err }: { err?: string }) {
     </div>
   );
 }
+
+/** iPhone only opens the keyboard for a focus made during the tap itself. Call this in the tap
+ * handler that opens a sheet with an autoFocus field: a hidden field takes focus now and keeps the
+ * keyboard up until the sheet's field takes it over a moment later. */
+export function primeKeyboard() {
+  const el = document.createElement('input');
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = 'position:fixed;top:0;left:0;opacity:0;height:0;font-size:16px;pointer-events:none';
+  document.body.appendChild(el);
+  el.focus();
+  el.addEventListener('blur', () => el.remove());
+  setTimeout(() => el.remove(), 1500);
+}

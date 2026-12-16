@@ -430,18 +430,20 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <strong>{DAY_LABEL[a.dayType] ?? a.dayType}</strong> <span class="muted small">{doneCount} of {a.items.length} done</span>
           <div class="progress"><span style={{ width: `${(doneCount / Math.max(1, a.items.length)) * 100}%` }} /></div>
         </div>
-        <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
+        <span class="bar-right">
+          <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
+          {!a.restEndsAt && doneCount < a.items.length && (() => {
+            const r = restFor(a.items.find((i) => i.key === currentKey)?.exerciseId);
+            return (
+              <button class="rest-start" aria-label={`Start the ${r} second rest timer`}
+                onClick={() => { unlockAudio(); update({ ...a, restEndsAt: Date.now() + r * 1000, restTotal: r }); }}>
+                ⏱ Rest {Math.floor(r / 60)}:{String(r % 60).padStart(2, '0')}
+              </button>
+            );
+          })()}
+        </span>
         {live && s.game.enabled && <LiveXp x={live} />}
       </div>
-      {!a.restEndsAt && !undo && (() => {
-        const r = restFor(a.items.find((i) => i.key === currentKey)?.exerciseId);
-        return (
-          <button class="rest-start" aria-label={`Start the ${r} second rest timer`}
-            onClick={() => { unlockAudio(); update({ ...a, restEndsAt: Date.now() + r * 1000, restTotal: r }); }}>
-            ⏱ Rest {Math.floor(r / 60)}:{String(r % 60).padStart(2, '0')}
-          </button>
-        );
-      })()}
       {undo && (
         <div class={'undo-bar' + (a.restEndsAt ? ' above' : '')} role="status">
           <span>Logged {undo.label}</span>
@@ -602,6 +604,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
   const wu = n === 0 && item.plan[0] ? warmups(idx, item.plan[0].weight, ex.weight_step, s.training.warmupFirstExercises, s.training.warmupOtherExercises) : [];
   const unit = UNIT[ex.loading] ?? 'kg';
   if (!done && !current && n === 0 && !open) return (
@@ -638,19 +641,24 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
           {bestOnPlan && <span class="chip best plan-best" title="Doing today's plan as written sets a new best e1RM">New best on plan</span>}
         </div>
         <span class="ex-actions">
-          {!done && n === 0 && <button class="small-btn" onClick={onSwap}>Swap</button>}
-          {!done && <button class="icon-sm" aria-label="Move up" disabled={first} onClick={() => onMove(-1)}>↑</button>}
-          {!done && <button class="icon-sm" aria-label="Move down" disabled={lastItem} onClick={() => onMove(1)}>↓</button>}
+          {!done && <button class={'icon-sm more' + (menu ? ' on' : '')} aria-label="More: swap, move, superset" aria-expanded={menu} onClick={() => setMenu(!menu)}>⋯</button>}
           {(done || (!current && n === 0)) && <button class="small-btn" onClick={() => setOpen(false)}>{done ? 'Done' : 'Close'}</button>}
         </span>
       </div>
+      {!done && menu && (
+        <div class="ex-menu" role="menu">
+          {n === 0 && <button role="menuitem" onClick={() => { setMenu(false); onSwap(); }}>⇆ Swap for another exercise</button>}
+          {!first && <button role="menuitem" onClick={() => { setMenu(false); onMove(-1); }}>↑ Move up</button>}
+          {!lastItem && <button role="menuitem" onClick={() => { setMenu(false); onMove(1); }}>↓ Move down</button>}
+          {!lastItem && <button role="menuitem" onClick={() => { setMenu(false); onSuperset(); }}>⇄ {item.superset ? 'Stop the superset' : 'Superset with the next exercise'}</button>}
+          <button role="menuitem" onClick={() => { setMenu(false); onHistory(); }}>◷ History of this exercise</button>
+        </div>
+      )}
       {!done && last && <p class="tiny last-time">Last time {last}</p>}
       {!done && item.maxed && n === 0 && (
         <div class="banner warn maxed">At this machine's max: today adds reps. <button class="link" onClick={onSwap}>Swap to something heavier</button></div>
       )}
-      {!done && !lastItem && <button class={'superset-toggle' + (item.superset ? ' on' : '')} aria-pressed={!!item.superset} onClick={onSuperset}>
-        ⇄ {item.superset ? 'Superset with the next exercise: on' : 'Superset with the next exercise'}
-      </button>}
+      {!done && !lastItem && item.superset && <p class="tiny superset-on">⇄ Superset with the next exercise: alternate sets, no rest in between.</p>}
       {pairedAbove && !done && <p class="tiny muted">⇄ Superset with the exercise above: alternate sets, rest after this one.</p>}
       {!done && wu.length > 0 && !BODYWEIGHT_LOADINGS.includes(ex.loading) && (
         <div class="warmup">Warm-up first: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', then ')}</div>
@@ -791,20 +799,42 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
           <p class="game-sub"><span>Level {xp.to.level}</span><span>{(xp.to.need - xp.to.into).toLocaleString('en-GB')} XP to level {xp.to.level + 1}</span></p>
         </section>
       )}
-      {rows.map(({ ex, i, prev, trend }) => (
-        <section class="card">
-          <div class="row-between">
-            <strong>{ex.name}</strong>
-            {trend && <span class={'trend ' + (trend === '↑' ? 'up' : trend === '↓' ? 'down' : 'same')}>{trend === '↑' ? 'Up' : trend === '↓' ? 'Down' : 'Same'}</span>}
-          </div>
-          <p class="sets-line">{i.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>
-          {prev && <p class="tiny sets-line">Last time: {prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>}
-          {xp?.on && xp.ex.get(ex.id) && <ExerciseXp x={xp.ex.get(ex.id)!} name={ex.name} />}
-        </section>
-      ))}
+      <section class="card">
+        <h2 class="card-title">Exercises</h2>
+        {rows.map(({ ex, i, prev, trend }) => (
+          <SummaryRow name={ex.name} trend={trend} sets={i.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}
+            prev={prev ? prev.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ') : null}
+            xp={xp?.on ? xp.ex.get(ex.id) ?? null : null} />
+        ))}
+        <p class="hint">Tap an exercise for its sets and XP.</p>
+      </section>
       <SprintFinisher a={s} />
       <button class="primary big" onClick={onClose}>Done</button>
     </>
+  );
+}
+
+/** One exercise on the session summary: a line with its trend; tap for the sets, last time and XP. */
+function SummaryRow({ name, trend, sets, prev, xp }: { name: string; trend: string | null | undefined; sets: string; prev: string | null;
+  xp: Parameters<typeof ExerciseXp>[0]['x'] | null }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div class="sum-row">
+      <button class="list-row" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span><strong>{name}</strong><small class="muted block sets-line">{sets}</small></span>
+        <span class="badges">
+          {xp?.parts.some((p) => p.key === 'best') && <span class="badge best">New best</span>}
+          {xp && <span class="badge xp">+{xp.xp} XP</span>}
+          {trend && <span class={'trend ' + (trend === '↑' ? 'up' : trend === '↓' ? 'down' : 'same')}>{trend === '↑' ? 'Up' : trend === '↓' ? 'Down' : 'Same'}</span>}
+        </span>
+      </button>
+      {open && (
+        <div class="sum-detail">
+          {prev && <p class="tiny sets-line">Last time: {prev}</p>}
+          {xp && <ExerciseXp x={xp} name={name} />}
+        </div>
+      )}
+    </div>
   );
 }
 
