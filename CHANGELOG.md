@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.46.0 (2026-12-16)
+Round 5 (ideas 57-70) and charts. Needs migration 0021 for the steps nudge only; everything else works without it.
+- Charts: every chart joins its points with a line and shows a dashed trend line with the trend per week ("−0.3 kg/week", "flat" or "no clear trend"). New Trends tab first: weight, waist, body fat, strength index, sets and sessions a week, calories, protein, recovery score, sleep, HRV, resting HR, steps, cardio minutes and VO2max, each with a small line, where it is now, the change in 4 weeks and its trend (green when it goes the good way). Tap one for the full chart. Recovery also gets a Bedtime chart with how regular your bedtime and wake-up are.
+- Train > Short on time: 30, 45 or 60 min chips cut accessory sets first, then the last accessory; the 2 main lifts stay whole.
+- Back after being ill (2+ sick mornings) or a long break: about 70% of the sets in the first session back and 85% in the second, same weights (switch).
+- Missed a session: train the missed day as planned, or move on to the next one and add the missed day's 2 main lifts (2 sets each).
+- Voice logging: the mic in the session bar logs the next set from "100 for 8", "8 reps", "same" or "undo".
+- Strain from the Watch's heart rate per session (minutes in each zone, weighted) in Recent sessions; a hard session slows muscle recovery a little, an easy one speeds it.
+- Exercise page: after 3 sessions without a new best, what was different while stuck (sleep, score, calories, protein, sets for that muscle, days between) against the sessions that went up. While a lift goes up: when you'll reach the next round numbers at your pace.
+- Food: your usual meals (foods you eat together 3+ times) as one-tap chips in an empty meal; protein in 0.4 g/kg doses, meals that reached it out of 4; a shopping list for 3, 7 or 14 days from what you ate in the last 2 weeks.
+- Calorie cycling (Your numbers > Food): training days get extra calories as carbs, rest days a little less, same week. Food, Today and the morning notification use it.
+- Today > This week: the next 7 days with the day type, rest days, trips, party days and the next check-in. Tap a day to make it a rest day; missed sessions, cycling and the plan follow.
+- Settings > Notifications > Steps behind: one nudge at your time if steps are behind the day's pace (migration 0021). Needs fresh steps, so add a second Health Shortcut automation a little before that time (docs/HEALTH_SHORTCUT.md).
+
 ## 0.45.0 (2026-12-16)
 Round 4 (needs migration 0020, a redeploy of rest-push and the new coach function):
 - Notifications: a morning summary at your time once last night's data is in (score, today's session, expected strength from your own model, calories and protein, "no weigh-in yet"), and a bedtime reminder 30 min before tonight's target with your sleep debt and "creatine not ticked". Settings > Notifications: each one on or off, the morning time, quiet hours, and "Send a test".
@@ -10,6 +24,7 @@ Round 4 (needs migration 0020, a redeploy of rest-push and the new coach functio
 - Today > Drinks: water against a target from your weight and today's training, caffeine taps with a cutoff 8 h before tonight's bedtime. Caffeine after the cutoff tags the next morning "Late caffeine", so its cost on your sleep and score shows on the card.
 - Progress photos: compare side by side as well as with the slider, with weeks apart and the change in weight, waist and body fat.
 - Settings > Ask a coach: a read-only connector address for Claude (docs/COACH.md).
+
 ## 0.44.0 (2026-12-16)
 Monthly report (idea 54), Progress > Report:
 - One page per month (arrows to go back): sessions, sets, kg lifted, new bests, strength against your usual, strength per lift (start and end estimated 1-rep max), weight and waist change, Navy body fat, average calories, protein, carbs and fat with days on target, sleep, recovery score, HRV, resting HR, cardio and steps.

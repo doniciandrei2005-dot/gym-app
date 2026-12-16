@@ -14,12 +14,16 @@ export interface PushBrief {
   debt: number | null;
   /** Strength model: the part from everything but the score and sleep, and those two effects (see notify_tick). */
   model: { rest: number; bScore: number; mScore: number; bSleep: number; mSleep: number; goal: number } | null;
+  /** Daily steps goal for the steps nudge (0021): your goal, or your 4-week average. */
+  stepsGoal?: number | null;
 }
 
 export interface Settings {
   training: {
     /** Deload week: until this date (inclusive) every session has fewer sets and doesn't count against progress. */
     deloadUntil?: string | null;
+    /** Days marked as planned rest on the week outlook (yyyy-mm-dd); they never count as missed. */
+    plannedRest?: string[];
     restSeconds: number;
     /** Start the rest timer by itself when a set is logged (off: start it with the Rest button). */
     autoRestTimer: boolean;
@@ -200,6 +204,8 @@ export interface Settings {
     weighIn: boolean;
     creatine: boolean;
     quiet: { on: boolean; from: string; to: string };
+    /** Steps nudge (0021): at `time`, if steps are behind the day's goal pace. */
+    steps?: { on: boolean; time: string };
   };
   /** What the app worked out the last time it opened, for the notifications (saved by the app, not edited by hand). */
   pushBrief: PushBrief | null;
@@ -238,6 +244,8 @@ export interface Settings {
       /** Which macro absorbs a kcal change. */
       absorbInto: 'carbs';
     };
+    /** Calorie cycling: training days get +plus kcal (carbs), rest days less, same weekly total. */
+    cycling?: { on: boolean; plus: number };
   };
   health: {
     /** Name of the iPhone Shortcut that the "Sync now" button runs. */
@@ -389,6 +397,7 @@ export const DEFAULTS: Settings = {
     weighIn: true,
     creatine: true,
     quiet: { on: false, from: '23:30', to: '07:00' },
+    steps: { on: false, time: '18:00' },
   },
   pushBrief: null,
   intake: { waterMlPerKg: 35, waterMlPerHourTraining: 500, waterGlassMl: 250, caffeineMg: 80, caffeineCutoffH: 8 },
@@ -413,6 +422,7 @@ export const DEFAULTS: Settings = {
       lowerIfWaistUpCm: null,
       absorbInto: 'carbs',
     },
+    cycling: { on: false, plus: 200 },
   },
   health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch' },
   muscles: {

@@ -2,6 +2,8 @@
 import { takeQuick } from '../lib/quick';
 import { cached as cachedTraining, bodyweightToday } from '../data/training';
 import { proteinAfterTraining } from '../rules/links3';
+import { dayTarget } from '../data/cycling';
+import { usualMeals, proteinSpread, shoppingList } from '../rules/food5';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
@@ -11,7 +13,7 @@ import { ScanSheet } from './Scan';
 import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { saveBatch } from '../data/food';
 import {
-  scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
+  scale, gramsFor, defaultMeal, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
   batchLeft, copyEntries, copySources, whatFits, lastPortion, repeatPortion, amountChips, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
@@ -36,6 +38,7 @@ type Open =
   | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry; batch?: Batch; preset?: { unit: string; qty: number }; fromAdd?: boolean }
   | { kind: 'copy'; meal: string | null }
   | { kind: 'fits' }
+  | { kind: 'shop' }
   | { kind: 'editFood'; food: FoodRow }
   | { kind: 'recipes'; meal: string }
   | { kind: 'recipeEdit'; meal: string; recipe: FoodRow | null }
@@ -55,7 +58,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
     : takeQuick('scan') ? { kind: 'scan', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) } : null);
   const day = d.days.find((x) => x.date === date) ?? null;
   const t = useMemo(() => dayTotals(date, today, d.entries, day, s.nutrition), [d, date, s]);
-  const target = targetFor(date, d.targets);
+  const target = dayTarget(date, d.targets, s, cachedTraining());
   const week = useMemo(() => weekAverage(date, today, d.entries, d.days, s.nutrition), [d, date, s]);
   const entries = d.entries.filter((e) => e.date === date).sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? ''));
   // Foods added since the add sheet opened: it stays open after each add (fast logging) and lists them.
@@ -71,6 +74,13 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
     const mealsLeft = s.nutrition.meals.filter((m) => m.fromHour > hour).length + 1;
     return bw ? proteinAfterTraining(target.protein_floor - t.protein, mealsLeft, bw, s.tips.protein.perMealPerKg) : null;
   }, [date, t, target, s]);
+  // Round 5: meals you repeat (64), protein spread over the day (66).
+  const usual = useMemo(() => usualMeals(d.entries.filter((e) => e.date >= addDays(today, -60))), [d]);
+  const spread = useMemo(() => { const tr = cachedTraining(); return proteinSpread(entries, tr ? bodyweightToday(tr) : null, s.nutrition.meals); }, [d, date, s]);
+  const addUsual = (meal: string, foodIds: string[]) => {
+    const src = foodIds.map((id) => [...d.entries].filter((e) => e.food_id === id && e.meal === meal).sort((a, b) => a.date.localeCompare(b.date)).pop()).filter((e): e is Entry => !!e);
+    update(copyInto(d, copyEntries(src, date, meal, new Date().toISOString(), uuid)));
+  };
   const budget = useMemo(() => {
     if (!target || date !== today) return null;
     return weekBudget(today, target, (x) => {
@@ -145,6 +155,11 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           </div>
         ) : target && <Bars t={t} target={target} week={week} />}
         {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
+        {target?.cycled && <p class="hint">{target.cycled === 'up' ? `Training day: +${s.nutrition.cycling!.plus} kcal, as carbs.` : 'Rest day: a little less, as carbs; the week adds up the same.'}</p>}
+        {spread && entries.length > 0 && (
+          <p class="hint protein-spread">Protein in {spread.dose} g doses: <strong>{spread.hit} of {spread.of}</strong> meals{' '}
+            ({spread.per.filter((m) => m.g > 0).map((m) => `${m.label.toLowerCase()} ${m.g} g`).join(', ')}). Four doses spread out build a little more muscle than the same protein in two.</p>
+        )}
         {t.carbsAreTotal && <p class="hint">Carbs on this day are total carbs (Cronometer before 16 Nov), not net.</p>}
         <div class="row-gap" style="margin-top:0.5rem">
           <button class="primary" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }); }}>Add food</button>
@@ -155,6 +170,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             <button class={day?.status === 'partly' ? 'toggle on' : 'toggle'} aria-pressed={day?.status === 'partly'} onClick={() => setDay({ status: day?.status === 'partly' ? null : 'partly' })}>Meals missing</button>
           )}
         </div>
+        {date === today && <button class="link center-link" style="margin-top:0.4rem" onClick={() => setOpen({ kind: 'shop' })}>Shopping list for the week</button>}
       </section>
 
       {s.nutrition.meals.map((m) => {
@@ -172,6 +188,15 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
                 <span class="food-num"><strong>{fmt(e.kcal)}</strong><small class="muted block">{Math.round(e.protein)} g P</small></span>
               </button>
             ))}
+            {!es.length && usual.some((u) => u.meal === m.key) && (
+              <div class="chips usual-meals">
+                {usual.filter((u) => u.meal === m.key).map((u) => (
+                  <button class="chip" onClick={() => addUsual(m.key, u.foods.map((x) => x.foodId))} aria-label={`Add your usual: ${u.foods.map((x) => x.name).join(', ')}`}>
+                    ⟳ {u.foods.map((x) => short(x.name)).join(' + ')}
+                  </button>
+                ))}
+              </div>
+            )}
             <div class="row-between">
               <button class="link" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: m.key }); }}>+ Add food</button>
               {date !== today && es.length > 0
@@ -260,10 +285,44 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
       {open?.kind === 'quick' && (
         <QuickSheet meal={open.meal} s={s} onClose={close} onSave={(e) => { update(saveEntry(d, { ...e, date })); close(); }} />
       )}
+      {open?.kind === 'shop' && <ShopSheet d={d} onClose={close} />}
       {open?.kind === 'estimate' && (
         <EstimateSheet s={s} t={t} day={day} onClose={close} onSave={async (c) => { await setDay(c); close(); }} />
       )}
     </>
+  );
+}
+
+/** First two words of a food name, for chips. */
+const short = (n: string) => n.split(/[ ,(]+/).filter(Boolean).slice(0, 2).join(' ');
+
+/** Shopping list (idea 67): a week of what you actually eat, from the last 2 weeks. */
+function ShopSheet({ d, onClose }: { d: FoodData; onClose: () => void }) {
+  const [days, setDays] = useState(7);
+  const list = useMemo(() => shoppingList(d.entries, localDate(), 14, days), [d, days]);
+  const [got, setGot] = useState<string[]>([]);
+  const text = list.map((x) => `${x.name}: ${x.grams >= 1000 ? `${(x.grams / 1000).toFixed(1)} kg` : `${x.grams} g`}`).join('\n');
+  return (
+    <Sheet title="Shopping list" onClose={onClose}>
+      <div class="segmented small-seg" role="group" aria-label="For how many days">
+        {[3, 7, 14].map((n) => <button class={n === days ? 'seg on' : 'seg'} aria-pressed={n === days} onClick={() => setDays(n)}>{n} days</button>)}
+      </div>
+      {list.length ? (
+        <ul class="shop-list">
+          {list.map((x) => (
+            <li class={got.includes(x.name) ? 'got' : ''}>
+              <button onClick={() => setGot(got.includes(x.name) ? got.filter((g) => g !== x.name) : [...got, x.name])} aria-pressed={got.includes(x.name)}>
+                <span class="tick" aria-hidden="true">{got.includes(x.name) ? '✓' : ''}</span>
+                <span>{x.name}</span>
+                <strong>{x.grams >= 1000 ? `${(x.grams / 1000).toFixed(1)} kg` : `${x.grams} g`}</strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p class="muted">Log food on 3 or more days of the last 2 weeks and your list shows up here.</p>}
+      {list.length > 0 && <button class="secondary" onClick={() => navigator.clipboard?.writeText(text).catch(() => {})}>Copy as text</button>}
+      <p class="hint">Amounts are what you ate on average per logged day over the last 2 weeks, times {days}, as eaten (cooked weight where you log cooked). Foods eaten only once are left out.</p>
+    </Sheet>
   );
 }
 

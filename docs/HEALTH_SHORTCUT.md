@@ -103,6 +103,15 @@ Read each device on its own instead; the database keeps the larger of the two fo
 
 You can also sync any time with Settings → **Sync Health now**.
 
+## 5b. Steps nudge: a second run in the afternoon (migration 0021)
+The steps nudge (Settings > Notifications > Steps behind) only knows today's steps when the Shortcut has sent them,
+and it only fires on steps synced in the last 2 hours. Add a second automation:
+1. Shortcuts > Automation > + > Time of Day: about 15 minutes before your nudge time (nudge 18:00 -> 17:45), Daily.
+2. Run Immediately (no "Ask Before Running"), action: Run Shortcut > Gym Health Sync.
+3. Run migration `supabase/migrations/0021_steps_nudge.sql` once in the SQL Editor. Its last line should show `job: notify-steps`.
+The nudge then says how many steps you have, how many are left to your goal (or your 4-week average) and how long a walk
+makes it up, once a day, and only when you're under 85% of the pace for that time of day (07:00 to 22:00).
+
 ## Notes
 
 - Sending the same days twice is safe: samples the database already has are skipped.

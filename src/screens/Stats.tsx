@@ -16,20 +16,23 @@ import { LineChart, BarChart } from './stats/charts';
 import { goalRate } from '../rules/links3';
 import { goalDate } from '../rules/balance';
 import { tagEffects } from '../rules/tags';
+import { sleepConsistency } from '../rules/habits5';
+import { eveningMinutes, clockMinutes } from '../rules/sleep';
 import { MuscleFigure } from './stats/figure';
 import { muscleLevel } from '../rules/game';
 import { NutritionStats } from './stats/nutrition';
 import { WeekScorecard } from './stats/scorecard';
+import { Trends } from './stats/trends';
 
-type Tab = 'week' | 'strength' | 'sets' | 'weight' | 'food' | 'recovery';
-const TABS: [Tab, string][] = [['week', 'Week'], ['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['food', 'Food'], ['recovery', 'Recovery']];
+type Tab = 'trends' | 'week' | 'strength' | 'sets' | 'weight' | 'food' | 'recovery';
+const TABS: [Tab, string][] = [['trends', 'Trends'], ['week', 'Week'], ['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['food', 'Food'], ['recovery', 'Recovery']];
 const pctText = (p: number) => `${p > 0 ? '+' : ''}${(p * 100).toFixed(1)}%`;
 
 export function Stats() {
   const s = useSettings();
   const [t, err] = useTraining();
   const [b] = useBody();
-  const [tab, setTab] = useState<Tab>('week');
+  const [tab, setTab] = useState<Tab>('trends');
   if (!s || !t) return <Loading err={err} />;
   return (
     <>
@@ -37,6 +40,7 @@ export function Stats() {
       <div class="segmented small-seg stats-tabs" role="tablist">
         {TABS.map(([k, l]) => <button role="tab" aria-selected={k === tab} class={k === tab ? 'seg on' : 'seg'} onClick={() => setTab(k)}>{l}</button>)}
       </div>
+      {tab === 'trends' && <Trends s={s} t={t} b={b} />}
       {tab === 'week' && <WeekScorecard s={s} b={b} t={t} />}
       {tab === 'strength' && <Strength t={t} s={s} />}
       {tab === 'sets' && <Sets t={t} s={s} />}
@@ -275,6 +279,7 @@ function Recovery({ b, s }: { b: BodyData; s: Settings }) {
           dots={rows.filter(({ r }) => r.resting_hr !== null).map(({ r, v }) => ({ date: r.date, y: r.resting_hr!, hollow: !v.eligible }))} />
         <p class="hint">Hollow dots are mornings after alcohol or away from home, which don't count toward your normal.</p>
       </section>
+      <Bedtimes b={b} s={s} />
       <TagEffects b={b} s={s} />
     </>
   );
@@ -358,6 +363,28 @@ function TagEffects({ b, s }: { b: BodyData; s: Settings }) {
       ))}
       {!effects.length && <p class="muted small" style="margin:0">{used ? 'Each tag needs 3 mornings before it shows here.' : 'Tap tags like "Late caffeine" in the morning card on Today; after 3 mornings each, this shows what they do to your recovery and sleep.'}</p>}
       <p class="hint">Mornings after a tagged day against your other mornings, last 90 days. Small numbers can be chance.</p>
+    </section>
+  );
+}
+
+/** Bedtime and wake time per night with how regular they are (idea 68). */
+function Bedtimes({ b, s }: { b: BodyData; s: Settings }) {
+  const today = localDate();
+  const ctx = { trips: b.trips, partyDates: b.partyDates };
+  const nights = useMemo(() => b.recovery.filter((r) => r.date >= addDays(today, -59)).map((r) => ({
+    date: r.date, bed: r.sleep_start ? eveningMinutes(Date.parse(r.sleep_start)) : null, wake: r.sleep_end ? clockMinutes(Date.parse(r.sleep_end)) : null,
+    score: verdictFor(b.recovery, r.date, ctx, s.recovery).score })), [b, s]);
+  const c = sleepConsistency(nights, today);
+  const beds = nights.filter((n) => n.bed !== null && n.date >= addDays(today, -29));
+  if (beds.length < 4) return null;
+  // Minutes after 18:00 as a clock time.
+  const clock = (m: number) => { const x = Math.round(m + 18 * 60) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+  return (
+    <section class="card">
+      <h2 class="card-title">Bedtime</h2>
+      <LineChart label="Bedtime per night" unit="" fmt={clock} tickFmt={clock} flat={10} summary={false} dots={beds.map((n) => ({ date: n.date, y: n.bed! }))} />
+      {c && <p class="small" style="margin:0.4rem 0 0">Bedtime varies <strong>±{c.bedSd} min</strong>, wake-up ±{c.wakeSd} min over {c.nights} nights. Usual bedtime {clock(c.usualBed)}{c.bedSd > 45 ? ': a steadier schedule (within 30 min) usually sleeps better.' : '.'}</p>}
+      {c?.cost && <p class="muted small" style="margin:0.2rem 0 0">Nights an hour or more off your usual: score {c.cost.diff > 0 ? '+' : ''}{c.cost.diff} the next morning ({c.cost.n} nights).</p>}
     </section>
   );
 }
