@@ -16,6 +16,7 @@ import {
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { weekBudget } from '../rules/balance';
+import { eatingStyle, mealPart, closeGap, goalFrom, dayPlan, type GapItem, type GapPlan } from '../rules/gap';
 import { Sheet, Switch, Loading, primeKeyboard } from './ui';
 import type { Settings } from '../config/defaults';
 
@@ -211,7 +212,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         }} />
       )}
       {open?.kind === 'fits' && target && (
-        <FitsSheet fits={whatFits(d.foods, d.entries, macrosLeft(t, target))} left={macrosLeft(t, target)} onClose={close}
+        <FitsSheet d={d} s={s} fits={whatFits(d.foods, d.entries, macrosLeft(t, target))} left={macrosLeft(t, target)} onClose={close}
+          onAddAll={(es) => { update(copyInto(d, es)); close(); }}
           onPick={(x) => setOpen({ kind: 'amount', meal: defaultMeal(new Date().getHours(), s.nutrition.meals), food: x.food, preset: x.serving_name && x.serving_qty ? { unit: x.serving_name, qty: x.serving_qty } : { unit: 'g', qty: x.grams } })} />
       )}
       {open?.kind === 'editFood' && (
@@ -483,17 +485,82 @@ function CopySheet({ d, s, date, meal, onClose, onCopy }: { d: FoodData; s: Sett
   );
 }
 
-function FitsSheet({ fits, left, onClose, onPick }: { fits: Fit[]; left: MacrosLeft; onClose: () => void; onPick: (f: Fit) => void }) {
+function FitsSheet({ d, s, fits, left, onClose, onPick, onAddAll }: {
+  d: FoodData; s: Settings; fits: Fit[]; left: MacrosLeft; onClose: () => void; onPick: (f: Fit) => void; onAddAll: (es: Entry[]) => void;
+}) {
   const short = [
     left.proteinFloor > 0 ? `${Math.ceil(left.proteinFloor)} g protein (minimum)` : left.protein > 0 ? `${Math.ceil(left.protein)} g protein to target` : null,
     left.carbs != null && left.carbs > 0 ? `${Math.ceil(left.carbs)} g net carbs` : null,
     left.fat != null && left.fat > 0 ? `${Math.ceil(left.fat)} g fat` : null,
   ].filter(Boolean);
+  // Close the gap (idea 51): your own foods in your own amounts, for this meal or the rest of the day.
+  const hour = new Date().getHours();
+  const meal = defaultMeal(hour, s.nutrition.meals);
+  const style = useMemo(() => eatingStyle(d.entries, s.nutrition.meals), [d, s]);
+  const { part, later } = mealPart(meal, hour, s.nutrition.meals, style.mealShare);
+  const [whole, setWhole] = useState(false);
+  const goal = goalFrom(left, part);
+  const plans = useMemo(() => closeGap(d.foods, style, goal, meal), [d, style]);
+  const day = useMemo(() => (whole ? dayPlan(d.foods, style, left, meal, hour, s.nutrition.meals) : []), [d, style, whole]);
+  const [pick, setPick] = useState<Record<string, number>>({});
+  const mealLabel = s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
+  const amountOf = (x: GapItem) => (x.serving_name && x.serving_qty ? `${x.serving_qty} × ${x.serving_name}` : `${fmt(x.grams)} g`);
+  const missText = (p: GapPlan, g: { kcal: number }) => {
+    const sign = (v: number, u: string) => `${v > 0 ? '+' : '−'}${Math.abs(v)}${u}`;
+    const parts = [
+      Math.abs(p.miss.kcal) <= Math.max(40, g.kcal * 0.05) ? null : sign(p.miss.kcal, ' kcal'),
+      Math.abs(p.miss.protein) <= 5 ? null : sign(p.miss.protein, ' P'),
+      p.miss.carbs == null || Math.abs(p.miss.carbs) <= 10 ? null : sign(p.miss.carbs, ' C'),
+      p.miss.fat == null || Math.abs(p.miss.fat) <= 5 ? null : sign(p.miss.fat, ' F'),
+    ].filter(Boolean);
+    return parts.length ? `vs goal ${parts.join(', ')}` : 'on goal';
+  };
+  const add = (p: GapPlan, m: string) => {
+    const now = new Date().toISOString();
+    onAddAll(p.items.map((x) => repeatPortion(x.food, x, localDate(), m, now, uuid())).filter((e): e is Entry => !!e));
+  };
+  const plan = (p: GapPlan, g: { kcal: number }, canAdd: boolean, m: string) => (
+    <div class="gap-plan">
+      <div class="gap-items">
+        {p.items.map((x) => <div>{x.food.name} <span class="muted">{amountOf(x)}</span></div>)}
+        <small class="muted">{fmt(p.kcal)} kcal · {p.protein} P · {p.net_carbs} C · {p.fat} F · {missText(p, g)}</small>
+      </div>
+      {canAdd && <button class="small-btn" onClick={() => add(p, m)}>Add</button>}
+    </div>
+  );
+  const dayTotal = day.reduce((t, x) => { const p = x.plans[pick[x.meal] ?? 0]; return p ? { kcal: t.kcal + p.kcal, protein: t.protein + p.protein, c: t.c + p.net_carbs, f: t.f + p.fat } : t; }, { kcal: 0, protein: 0, c: 0, f: 0 });
   return (
     <Sheet full title="What fits" onClose={onClose}>
+      <p class="muted small">{fmt(left.kcal)} kcal left.{short.length ? ` Still short: ${short.join(', ')}.` : ''}</p>
+      <h3 class="list-head">Close the gap</h3>
+      {later.length > 0 && (
+        <div class="segmented" role="group" aria-label="For">
+          <button class={'seg' + (!whole ? ' on' : '')} aria-pressed={!whole} onClick={() => setWhole(false)}>{mealLabel}</button>
+          <button class={'seg' + (whole ? ' on' : '')} aria-pressed={whole} onClick={() => setWhole(true)}>Rest of the day</button>
+        </div>
+      )}
+      {!whole ? (
+        <>
+          <p class="muted small">{mealLabel} goal: {fmt(Math.round(goal.kcal))} kcal, {Math.round(goal.protein)} g protein{goal.carbs != null ? `, ${Math.round(goal.carbs)} g net carbs` : ''}{goal.fat != null ? `, ${Math.round(goal.fat)} g fat` : ''}
+            {later.length ? ` (${Math.round(part * 100)}% of what's left: your ${mealLabel.toLowerCase()} is usually ${Math.round((style.mealShare[meal] ?? 0) * 100)}% of the day)` : ''}. Foods you eat at this meal, in amounts you usually have.</p>
+          {!plans.length && <p class="muted">Not enough of your own food history yet (each food needs 2 days).</p>}
+          {plans.map((p) => plan(p, goal, true, meal))}
+        </>
+      ) : (
+        <>
+          <p class="muted small">What's left split over your meals the way you usually eat. Plan: {fmt(dayTotal.kcal)} kcal, {dayTotal.protein} g protein, {dayTotal.c} g net carbs, {dayTotal.f} g fat.</p>
+          {day.map((x) => (
+            <div class="gap-meal">
+              <p class="list-head" style="margin:0.5rem 0 0">{x.label} <span class="muted small">{fmt(Math.round(x.goal.kcal))} kcal, {Math.round(x.goal.protein)} g protein</span>
+                {x.plans.length > 1 && <button class="link inline small" style="margin-left:0.4rem" onClick={() => setPick({ ...pick, [x.meal]: ((pick[x.meal] ?? 0) + 1) % x.plans.length })}>Another</button>}</p>
+              {x.plans.length ? plan(x.plans[pick[x.meal] ?? 0], x.goal, x.meal === meal, x.meal) : <p class="muted small">No foods of yours for this meal yet.</p>}
+            </div>
+          ))}
+        </>
+      )}
+      <h3 class="list-head">Single foods</h3>
       <p class="muted small">
-        {fmt(left.kcal)} kcal left.{short.length ? ` Still short: ${short.join(', ')}.` : ''}
-        {' '}{short.length ? 'Recent foods, most useful first: the share of calories that go to what is short.' : 'All covered: recent foods, biggest that fits first.'}
+        {short.length ? 'Recent foods, most useful first: the share of calories that go to what is short.' : 'All covered: recent foods, biggest that fits first.'}
         {left.fatMax != null ? ' Foods that would push fat over its ceiling are left out.' : ''}
       </p>
       {!fits.length && <p class="muted">None of your recent foods fits in what's left.</p>}

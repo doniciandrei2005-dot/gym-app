@@ -7,7 +7,8 @@ import { byExercise } from './stats';
 import { verdictFor, hadAlcohol } from '../rules/recovery';
 import { muscleWeights, sessionE1rm } from '../rules/stats';
 import { muscleFreshness, personalScale, cardioLoad, WINDOW_HOURS, type FreshSession, type Outing } from '../rules/freshness';
-import { formBySession, ridge, expectedStrength, ownScoreWeights, sleepDebt, STRENGTH_KEYS } from '../rules/model';
+import { dropOff, effortFactor } from '../rules/rest';
+import { formBySession, ridge, expectedStrength, ownScoreWeights, sleepDebt, STRENGTH_KEYS, type Fit } from '../rules/model';
 
 const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: string }) => Date.parse(x.ended_at ?? x.started_at ?? `${x.date}T18:00:00`);
 /** Lighter days: "2 short", reduced, deload or break sessions (their exclude reason says so). */
@@ -16,8 +17,16 @@ const easyReason = (r: string | null | undefined) => !!r && /short|reduc|deload|
 /** Every lifting session and cardio row as muscle load. */
 export function freshSessions(d: TrainingData, cardio: Cardio[]): FreshSession[] {
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
-  const lift = d.sessions.map((x) => ({ endedAt: endOf(x), easy: easyReason(x.exclude_reason),
-    sets: d.sets.filter((z) => z.session_id === x.id).map((z) => ({ exercise: exById.get(z.exercise_id) })) }));
+  const bySession = new Map<string, TrainingData['sets']>();
+  for (const z of d.sets) (bySession.get(z.session_id) ?? bySession.set(z.session_id, []).get(z.session_id)!).push(z);
+  const lift = d.sessions.map((x) => {
+    const sets = bySession.get(x.id) ?? [];
+    // Effort from rep drop-off per exercise (idea 47).
+    const perEx = new Map<string, typeof sets>();
+    for (const z of sets) (perEx.get(z.exercise_id) ?? perEx.set(z.exercise_id, []).get(z.exercise_id)!).push(z);
+    const drops = [...perEx.values()].map((xs) => dropOff([...xs].sort((a, b) => a.set_number - b.set_number))).filter((v): v is number => v !== null);
+    return { endedAt: endOf(x), easy: easyReason(x.exclude_reason), effort: effortFactor(drops), sets: sets.map((z) => ({ exercise: exById.get(z.exercise_id) })) };
+  });
   const car = cardio.map((c) => ({ endedAt: c.started_at ? Date.parse(c.started_at) + (c.minutes ?? 30) * 60000 : Date.parse(`${c.date}T19:00:00`), easy: c.kind === 'easy', sets: cardioLoad(c) }))
     .filter((c) => c.sets.length);
   return [...lift, ...car];
@@ -60,6 +69,21 @@ export interface Model {
   expected: ReturnType<typeof expectedStrength>;
   weights: ReturnType<typeof ownScoreWeights>;
   debt: number | null;
+  /** The strength model and its inputs for any day, time and exercises (for the morning notification). */
+  fit: Fit | null;
+  features: (date: string, at: number, exIds: string[]) => Record<string, number | null>;
+}
+
+/**
+ * The strength model split for the server: the part from everything except the recovery score and sleep (known
+ * now), and those two effects, which notify_tick fills in with the morning's own score and sleep.
+ */
+export function briefModel(fit: Fit | null, x: Record<string, number | null>, goal: number) {
+  if (!fit || !fit.coef.score) return null;
+  let rest = 0;
+  for (const [k, c] of Object.entries(fit.coef)) if (k !== 'score' && k !== 'sleep' && x[k] !== null && x[k] !== undefined) rest += c.b * (x[k]! - c.mean);
+  const r = (v: number) => Math.round(v * 1e4) / 1e4;
+  return { rest: r(rest), bScore: r(fit.coef.score.b), mScore: r(fit.coef.score.mean), bSleep: r(fit.coef.sleep?.b ?? 0), mSleep: r(fit.coef.sleep?.mean ?? 0), goal };
 }
 
 /**
@@ -113,6 +137,7 @@ export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[]
     expected: planned.length ? expectedStrength(fit, features(today, now, planned)) : null,
     weights: ownScoreWeights(scoreRows),
     debt: b ? sleepDebt(rec, today, goal) : null,
+    fit, features,
   };
 }
 

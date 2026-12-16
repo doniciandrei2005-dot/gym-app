@@ -57,3 +57,10 @@ export async function setRestAlert(endsAt: number | null, label?: string): Promi
     user_id: uid, ends_at: endsAt ? new Date(endsAt).toISOString() : null, label: label ?? null, sent_at: null, updated_at: new Date().toISOString(),
   }, { onConflict: 'user_id' }).then(() => {}, () => {});
 }
+
+/** Puts a test notification in the outbox; the server sends it within a few seconds (needs migration 0020). */
+export async function sendTestPush(): Promise<void> {
+  if (!supabase) throw new Error('No database.');
+  const { error } = await supabase.from('push_outbox').insert({ title: 'Gym', body: 'Notifications work.', tag: 'test' });
+  if (error) throw new Error(error.message.includes('push_outbox') ? 'Run migration 0020 first.' : error.message);
+}

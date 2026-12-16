@@ -10,7 +10,7 @@ export interface Slot {
   sets: number; start_weight: number | null; backup_for: string | null; abs_rotation: boolean;
 }
 export interface SessionRow { id: string; date: string; day_type: string; started_at?: string | null; ended_at?: string | null; exclude_reason?: string | null; readiness?: string | null }
-export interface HistSet { id?: string; session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null }
+export interface HistSet { id?: string; session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null; /** When the set was logged (ms). */ at?: number }
 export interface WeighIn { date: string; weight_kg: number }
 
 export interface TrainingData {
@@ -58,11 +58,11 @@ export async function loadTraining(): Promise<TrainingData> {
         .eq('program_version_id', programVersionId).is('deleted_at', null).order('position').range(a, b))
     : [];
   const ids = new Set(sessions.map((s) => s.id));
-  const sets = (await all<HistSet & { kind: string }>((a, b) => sb.from('sets')
-      .select('id,session_id,exercise_id,set_number,weight,reps,bodyweight,kind,sessions!inner(date)')
+  const sets = (await all<HistSet & { kind: string; logged_at?: string }>((a, b) => sb.from('sets')
+      .select('id,session_id,exercise_id,set_number,weight,reps,bodyweight,kind,logged_at,sessions!inner(date)')
       .is('deleted_at', null).eq('kind', 'working').gte('sessions.date', since).order('logged_at').range(a, b)))
     .filter((s) => ids.has(s.session_id))
-    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight == null ? null : Number(bodyweight) }));
+    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight, logged_at }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight == null ? null : Number(bodyweight), at: logged_at ? Date.parse(logged_at) : undefined }));
   // Unsent changes from this phone (a session just finished, a fixed or deleted set) stay visible.
   const pendSessions = withPending('sessions', sessions, (x) => ({
     id: x.id as string, date: x.date as string, day_type: x.day_type as string, started_at: (x.started_at as string) ?? null,
@@ -72,6 +72,7 @@ export async function loadTraining(): Promise<TrainingData> {
   const pendSets = withPending('sets', sets as (HistSet & { id: string })[], (x) => (x.kind && x.kind !== 'working' ? null : {
     id: x.id as string, session_id: x.session_id as string, exercise_id: x.exercise_id as string, set_number: Number(x.set_number),
     weight: Number(x.weight), reps: Number(x.reps), bodyweight: x.bodyweight == null ? null : Number(x.bodyweight),
+    at: x.logged_at ? Date.parse(x.logged_at as string) : undefined,
   } as HistSet & { id: string })).filter((x) => sessionIds.has(x.session_id));
   const d: TrainingData = {
     loadedAt: Date.now(),

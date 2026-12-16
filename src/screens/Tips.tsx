@@ -1,5 +1,6 @@
 // Tips: the app's links between training, recovery, food, body and cardio, as ranked cards with their sources.
 // Coded rules only; a tip changes nothing unless you tap its button.
+import { LIBRARY, fromLibrary } from '../data/library';
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings, saveSettings } from '../lib/settings';
 import { useBody } from '../data/body';
@@ -46,6 +47,27 @@ export function Tips() {
       if (!slot) return;
       slot.sets = a.sets;
       save('template_slots', { ...slot, program_version_id: t.programVersionId });
+      storeCache(t);
+      return;
+    }
+    if (a?.kind === 'swap' && t) {
+      // The new exercise: one of yours, or a new one copied from the library.
+      let to = t.exercises.find((e) => e.id === a.to);
+      if (a.lib) {
+        const l = LIBRARY.find((x) => x.key === a.to);
+        if (!l) return;
+        to = fromLibrary(l, true);
+        t.exercises.push(to);
+      }
+      if (!to) return;
+      if (!to.active) to.active = true;
+      save('exercises', { ...to });
+      for (const slot of t.slots.filter((x) => x.exercise_id === a.from)) {
+        slot.exercise_id = to.id;
+        save('template_slots', { ...slot, program_version_id: t.programVersionId });
+      }
+      const old = t.exercises.find((e) => e.id === a.from);
+      if (old) { old.active = false; save('exercises', { ...old }); }
       storeCache(t);
       return;
     }
@@ -130,5 +152,6 @@ function applyLabel(a: NonNullable<Tip['apply']>): string {
     case 'kcalUp': return `+${a.kcal} kcal`;
     case 'kcalPerKg': return `Use ${a.value.toLocaleString('en-GB')}`;
     case 'sets': return a.label;
+    case 'swap': return `Swap to ${a.label}`;
   }
 }

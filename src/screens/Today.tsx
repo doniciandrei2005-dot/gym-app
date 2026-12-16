@@ -24,7 +24,10 @@ import { GameCard, CheckinReveal, setIconBadge } from './Game';
 import { currentDue } from '../rules/checkin';
 import { suggest4x4, nextWatts } from '../rules/cardio';
 import { SleepCard } from './today/SleepSteps';
+import { DrinksCard } from './today/Drinks';
 import { rhrRising } from '../rules/links';
+import { makeBrief, saveBrief } from '../data/brief';
+import { pushState } from '../lib/restpush';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -64,6 +67,12 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [log] = useBodyLog();
   const game = useGame(s, t, d, f, log);
   useEffect(() => { if (!s.game.enabled) setIconBadge(0); }, [s.game.enabled]);
+  // The morning and evening notifications' brief (0020), once everything is in and only with notifications on.
+  useEffect(() => {
+    if (!t || !f || !log || pushState() !== 'on') return;
+    const id = setTimeout(() => { try { saveBrief(s, makeBrief(s, t, d, f, log.cardio)); } catch { /* best effort */ } }, 1500);
+    return () => clearTimeout(id);
+  }, [t, d, f, log, s]);
   const effort = useMemo(() => {
     const target = effortTarget(v.verdict, v.score, s.recovery.scoreCentre);
     return target === null ? null : { target, load: dayLoad(setsToday, (log?.cardio ?? []).filter((c) => c.date === today)) };
@@ -142,6 +151,8 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       )}
 
       <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />
+      <DrinksCard d={d} s={s} weight={avg.avg} update={update}
+        trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + Math.round((log?.cardio ?? []).filter((c) => c.date === today).reduce((a, c) => a + (c.minutes ?? 0), 0))} />
       <CheckIn d={d} row={row} update={update} tagList={s.recovery.dayTags ?? []} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
       <CheckinDue s={s} log={log} />
       <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />

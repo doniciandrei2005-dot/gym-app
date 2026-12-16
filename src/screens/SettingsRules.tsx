@@ -61,6 +61,11 @@ export const GROUPS: Group[] = [
     summary: (s) => `${s.lifestyle.partyDaysPerMonth} party days a month · check every ${s.nutrition.targetCheck.everyDays} days`,
     fields: [
       { path: 'lifestyle.partyDaysPerMonth', label: 'Party days allowed per month', kind: 'int' },
+      { path: 'intake.waterMlPerKg', label: 'Water per kg of body weight', kind: 'int', unit: 'ml' },
+      { path: 'intake.waterMlPerHourTraining', label: 'Extra water per hour of training', kind: 'int', unit: 'ml' },
+      { path: 'intake.waterGlassMl', label: 'One water tap', kind: 'int', unit: 'ml' },
+      { path: 'intake.caffeineMg', label: 'One coffee tap', kind: 'int', unit: 'mg' },
+      { path: 'intake.caffeineCutoffH', label: 'No caffeine this many hours before bed', kind: 'number', unit: 'h' },
       { path: 'nutrition.targetCheck.everyDays', label: 'Target check every', kind: 'int', unit: 'days' },
       { path: 'nutrition.targetCheck.stepKcal', label: 'Calories changed per check', kind: 'int', unit: 'kcal' },
       { path: 'nutrition.targetCheck.lowerIfWaistUpCm', label: 'Lower calories when the waist rises by', kind: 'number', unit: 'cm', nullable: true, placeholder: 'off' },

@@ -3,6 +3,19 @@
 // (table user_settings, column settings) and override these key by key.
 // Formulas that use these values live in src/rules/ (from step 4 on).
 
+export interface PushBrief {
+  tz: string;
+  /** Next session's day name, e.g. "Push". */
+  next: string | null;
+  kcal: number | null;
+  protein: number | null;
+  /** Tonight's bedtime target "HH:MM". */
+  bed: string | null;
+  debt: number | null;
+  /** Strength model: the part from everything but the score and sleep, and those two effects (see notify_tick). */
+  model: { rest: number; bScore: number; mScore: number; bSleep: number; mSleep: number; goal: number } | null;
+}
+
 export interface Settings {
   training: {
     /** Deload week: until this date (inclusive) every session has fewer sets and doesn't count against progress. */
@@ -180,6 +193,26 @@ export interface Settings {
   gameStatus: { week: string; level: number; streak: number; met: boolean; quests: string } | null;
   /** Closed weeks and earned badges, saved by the app (not edited by hand). */
   gameBank: { weeks: Record<string, { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number>; sessions?: number; bests?: number }>; badges: Record<string, string> };
+  /** Morning and evening notifications (0020): what is on, when, and quiet hours. */
+  notify: {
+    morning: { on: boolean; time: string };
+    evening: { on: boolean; time: string };
+    weighIn: boolean;
+    creatine: boolean;
+    quiet: { on: boolean; from: string; to: string };
+  };
+  /** What the app worked out the last time it opened, for the notifications (saved by the app, not edited by hand). */
+  pushBrief: PushBrief | null;
+  /** Water and caffeine (0020). */
+  intake: {
+    /** Water per kg of body weight per day, plus per hour of training. */
+    waterMlPerKg: number;
+    waterMlPerHourTraining: number;
+    waterGlassMl: number;
+    /** One tap of caffeine (mg), and how many hours before bedtime caffeine counts as late. */
+    caffeineMg: number;
+    caffeineCutoffH: number;
+  };
   nutrition: {
     /** Meals in day order: key -> label, and the hour (0-24) each starts at, for the default meal. */
     meals: { key: string; label: string; fromHour: number }[];
@@ -350,6 +383,15 @@ export const DEFAULTS: Settings = {
   },
   gameStatus: null,
   gameBank: { weeks: {}, badges: {} },
+  notify: {
+    morning: { on: true, time: '09:00' },
+    evening: { on: true, time: '22:00' },
+    weighIn: true,
+    creatine: true,
+    quiet: { on: false, from: '23:30', to: '07:00' },
+  },
+  pushBrief: null,
+  intake: { waterMlPerKg: 35, waterMlPerHourTraining: 500, waterGlassMl: 250, caffeineMg: 80, caffeineCutoffH: 8 },
   nutrition: {
     meals: [
       { key: 'breakfast', label: 'Breakfast', fromHour: 0 },

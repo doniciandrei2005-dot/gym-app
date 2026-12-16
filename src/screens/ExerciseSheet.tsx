@@ -1,5 +1,8 @@
 // One page per exercise: records, the e1RM chart over all sessions and the last sessions' sets.
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
+import { save } from '../data/outbox';
+import { storeCache } from '../data/training';
+import { restPairs, bestRest, dropOff, effortLabel } from '../rules/rest';
 import type { TrainingData } from '../data/training';
 import { historyFor } from '../data/training';
 import { byExercise } from '../data/stats';
@@ -19,7 +22,14 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
   const maxReps = s.training.maxRepsForProjection;
   const rec = useMemo(() => (ex ? exerciseRecords(ex, sessions, maxReps, bw) : null), [ex, sessions, bw]);
   const pts = useMemo(() => (ex ? series(ex, sessions, maxReps, bw) : []), [ex, sessions, bw]);
+  // Your best rest (idea 46) and rep drop-off (idea 47).
+  const rest = useMemo(() => bestRest(restPairs(d.sets, exerciseId)), [d, exerciseId]);
+  const [restNow, setRestNow] = useState(ex?.rest_seconds ?? null);
+  const drops = useMemo(() => (byExercise(d).get(exerciseId) ?? []).slice(-6).map((x) => dropOff(x.sets)).filter((v): v is number => v !== null), [d, exerciseId]);
+  const drop = drops.length >= 2 ? drops.reduce((a, b) => a + b, 0) / drops.length : null;
   if (!ex || !rec) return null;
+  const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const useRest = (sec: number) => { ex.rest_seconds = sec; save('exercises', { ...ex }); storeCache(d); setRestNow(sec); };
   const cues = cuesFor(ex.name);
   const hist = historyFor(d, exerciseId).filter((x) => x.sets.length);
   const muscles = [ex.muscle, ...(ex.secondary_muscles ?? [])].filter(Boolean).map((m) => s.muscles[m!] ?? m).join(', ');
@@ -41,6 +51,23 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
           <div class="rec"><span class="muted tiny">Done</span><strong>{rec.sessions} sessions</strong><small class="muted">{rec.sets} working sets</small></div>
         </div>
       ) : <p class="muted">No history yet. Your records show up after the first session.</p>}
+      {(rest || drop !== null) && (
+        <div class="rest-box">
+          {rest && (
+            <>
+              <p style="margin:0"><strong>Your best rest: {mmss(rest.seconds)}</strong> <span class="muted small">from {rest.pairs} back-to-back sets</span></p>
+              <div class="rest-bands">
+                {rest.bands.map((b) => (
+                  <span class={b.from <= rest.seconds && rest.seconds < b.to + 1 ? 'on' : ''}>{mmss(b.from)}{b.to === 480 ? '+' : `–${mmss(b.to)}`}<strong>{Math.round(b.kept * 100)}%</strong><small class="muted">n {b.n}</small></span>
+                ))}
+              </div>
+              <p class="hint" style="margin:0.2rem 0 0">Reps kept on the next set at the same weight. Resting longer than {mmss(rest.seconds)} hasn't given you more.</p>
+              {restNow !== rest.seconds && <button class="small-btn" style="margin-top:0.3rem" onClick={() => useRest(rest.seconds)}>Use {mmss(rest.seconds)} for this exercise{restNow ? ` (now ${mmss(restNow)})` : ''}</button>}
+            </>
+          )}
+          {drop !== null && <p style="margin:0.4rem 0 0" class="small">Rep drop-off, last {drops.length} sessions: <strong>{Math.round(drop * 100)}%</strong> <span class="muted">({effortLabel(drop)})</span></p>}
+        </div>
+      )}
       {pts.length > 1 && (
         <>
           <h3 class="sheet-sub">Estimated 1-rep max</h3>
@@ -51,7 +78,7 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
       {hist.length > 0 && <h3 class="sheet-sub">Last sessions</h3>}
       {[...hist].reverse().slice(0, 10).map((x) => (
         <div class="past-ex">
-          <div class="past-name">{fmtDay(x.date)} <span class="muted small">{DAY_LABEL[x.day_type] ?? x.day_type}</span></div>
+          <div class="past-name">{fmtDay(x.date)} <span class="muted small">{DAY_LABEL[x.day_type] ?? x.day_type}{(() => { const v = dropOff(x.sets); return v === null ? '' : ` · drop-off ${Math.round(v * 100)}%`; })()}</span></div>
           <div class="past-sets">{x.sets.map((st) => <span>{fmt(st.weight)} kg × {st.reps}</span>)}</div>
         </div>
       ))}

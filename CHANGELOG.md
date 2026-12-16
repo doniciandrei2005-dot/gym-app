@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.45.0 (2026-12-16)
+Round 4 (needs migration 0020, a redeploy of rest-push and the new coach function):
+- Notifications: a morning summary at your time once last night's data is in (score, today's session, expected strength from your own model, calories and protein, "no weigh-in yet"), and a bedtime reminder 30 min before tonight's target with your sleep debt and "creatine not ticked". Settings > Notifications: each one on or off, the morning time, quiet hours, and "Send a test".
+- Food > What fits: Close the gap. Combinations of 1 to 3 of your own foods, in amounts inside the range you usually eat, that fill calories, protein, net carbs and fat for this meal (your usual share of what's left) or the rest of the day meal by meal. Foods you eat at that meal and foods you eat together rank first. One tap adds a plan.
+- Your best rest per exercise from your own sets: reps kept on the next set per rest band, the shortest rest that keeps almost all of them, and one tap to use it.
+- Rep drop-off per session and exercise (easy, solid, hard), and hard sessions count a bit more for muscle recovery (easy ones a bit less).
+- Tips: a lift with no progress in 3 sessions (and no fatigue signal) offers a swap to the same movement, one tap changes the program. The deload tip still needs a stalled lift together with a falling HRV.
+- Today > Drinks: water against a target from your weight and today's training, caffeine taps with a cutoff 8 h before tonight's bedtime. Caffeine after the cutoff tags the next morning "Late caffeine", so its cost on your sleep and score shows on the card.
+- Progress photos: compare side by side as well as with the slider, with weeks apart and the change in weight, waist and body fat.
+- Settings > Ask a coach: a read-only connector address for Claude (docs/COACH.md).
+
 ## 0.43.0 (2026-12-16)
 Round 3: the formulas feed each other (ideas 29-42):
 - Train: "Expected today: −3% (± 4%)" from your own sessions: recovery score, sleep, sleep debt, muscle recovery, alcohol and days off, each weighted by how much it moved your strength before (shrunk towards zero until the data show it). The two biggest reasons are named.
