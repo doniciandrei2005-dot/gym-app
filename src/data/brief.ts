@@ -1,6 +1,6 @@
 // What the morning and evening notifications need, worked out when the app opens and saved in the user's settings
 // (pushBrief). The server (notify_tick, migration 0020) adds this morning's score and sleep itself.
-import { dayTarget } from './cycling';
+import { dayTarget, isTrainingDay } from './cycling';
 import { stepsSummary } from '../rules/cardio';
 import type { Settings, PushBrief } from '../config/defaults';
 import type { TrainingData } from './training';
@@ -29,10 +29,13 @@ export function makeBrief(s: Settings, t: TrainingData, b: BodyData, f: FoodData
     model = briefModel(m.fit, m.features(date, Date.parse(`${date}T17:00:00`), exIds), s.recovery.sleepTargetH);
   } catch { model = null; }
   const target = f ? dayTarget(date, f.targets, s, t) : null;
+  const rest = !isTrainingDay(date, t, s);
+  if (rest) model = null;
   const night = tonight(b.recovery, today, s.recovery.sleepTargetH);
   return {
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    next: DAY[next.dayType] ?? next.dayType ?? null,
+    // A planned rest day, or a rest due after sessions in a row, reads "Rest day" in the morning notification.
+    next: rest ? 'Rest' : DAY[next.dayType] ?? next.dayType ?? null,
     kcal: target?.kcal ?? null,
     protein: target?.protein ?? null,
     bed: night.bed ? hhmm(night.bed.bed) : null,

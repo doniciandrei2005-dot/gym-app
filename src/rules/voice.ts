@@ -13,6 +13,12 @@ export function parseSpoken(text: string): Heard {
   const nums = [...t.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
   if (!nums.length) return null;
   const repsWord = /\d+\s*(reps?|times)\b/.exec(t);
+  // "8 reps at 100": the number said with "reps" is the reps, the other one the weight.
+  if (nums.length >= 2 && repsWord) {
+    const r = Number(/\d+(?:\.\d+)?/.exec(repsWord[0])![0]);
+    const k = nums.indexOf(r);
+    if (k > 0 || (k === 0 && nums.length === 2)) return { weight: nums[k === 0 ? 1 : 0], reps: Math.round(r) };
+  }
   if (nums.length >= 2) return { weight: nums[0], reps: Math.round(nums[1]) };
   if (repsWord) return { weight: null, reps: Math.round(nums[0]) };
   if (/\b(kg|kilos?|kilograms?)\b/.test(t)) return { weight: nums[0], reps: null };

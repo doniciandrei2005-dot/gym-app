@@ -33,7 +33,9 @@ export function Outlook({ s, t, b, log }: { s: Settings; t: TrainingData | null;
   const toggle = (date: string) => {
     const next = rest.includes(date) ? rest.filter((d) => d !== date) : [...rest, date].sort();
     setRest(next); setErr('');
-    saveSettings({ training: { plannedRest: next } }).catch(() => setErr('Not saved: no connection.'));
+    // Past planned rest days stay saved (last 2 weeks): Train uses them so a planned rest never counts as missed.
+    const past = (s.training.plannedRest ?? []).filter((d) => d < today && d >= addDays(today, -14));
+    saveSettings({ training: { plannedRest: [...past, ...next] } }).catch(() => setErr('Not saved: no connection.'));
   };
   const trainDays = days.filter((d) => d.kind === 'train').length;
   return (

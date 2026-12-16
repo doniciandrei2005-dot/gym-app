@@ -9,6 +9,7 @@ import { byExercise } from '../../data/stats';
 import { saveSettings } from '../../lib/settings';
 import { addDays, localDate, fmtDay, uuid } from '../../lib/dates';
 import { dayTotals, targetFor, onTarget, type Target } from '../../rules/nutrition';
+import { cycledTargetOn } from '../../rules/food5';
 import { adherence, checkSchedule, nextCheckFrom, targetCheck, partyEffect, type DayRow, type CheckResult } from '../../rules/target';
 import { flagWeighIns, trend } from '../../rules/weight';
 import { energyBalance } from '../../rules/balance';
@@ -42,7 +43,10 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
     return out;
   }, [d, s]);
   const shown = rows.slice(-range);
-  const adh = adherence(shown, (x) => targetFor(x, d.targets));
+  // Days judged against their own target, with calorie cycling applied when it is on.
+  const sessionDates = useMemo(() => t.sessions.map((q) => q.date), [t]);
+  const dayTarget = (x: string) => cycledTargetOn(x, d.targets, s.nutrition.cycling, sessionDates);
+  const adh = adherence(shown, dayTarget);
 
   // The first check date is saved once, counted every 14 days from the current target's start.
   useEffect(() => {
@@ -90,7 +94,7 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
   const partyDates = b?.partyDates ?? d.parties.map((p) => p.date);
 
   const cls = (r: DayRow) => {
-    const o = onTarget(r.t, targetFor(r.date, d.targets));
+    const o = onTarget(r.t, dayTarget(r.date));
     // Adherence-neutral: on target is green, every other day is plain grey (no red or orange days).
     return o === true ? 'good' : 'off';
   };

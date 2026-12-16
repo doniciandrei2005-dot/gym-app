@@ -13,7 +13,7 @@ import { ScanSheet } from './Scan';
 import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { saveBatch } from '../data/food';
 import {
-  scale, gramsFor, defaultMeal, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
+  scale, gramsFor, targetFor, defaultMeal, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
   batchLeft, copyEntries, copySources, whatFits, lastPortion, repeatPortion, amountChips, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
@@ -82,8 +82,10 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
     update(copyInto(d, copyEntries(src, date, meal, new Date().toISOString(), uuid)));
   };
   const budget = useMemo(() => {
-    if (!target || date !== today) return null;
-    return weekBudget(today, target, (x) => {
+    // The week's total uses the plain target: calorie cycling moves calories between days, not in or out of the week.
+    const base = targetFor(today, d.targets);
+    if (!target || !base || date !== today) return null;
+    return weekBudget(today, base, (x) => {
       const tt = dayTotals(x, today, d.entries, d.days.find((y) => y.date === x) ?? null, s.nutrition);
       return tt.status === 'empty' ? null : { kcal: tt.kcal, protein: tt.protein };
     });
@@ -151,7 +153,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             <div class="row-between"><span>Calories left this week</span><strong>{fmt(budget.kcalLeft)} kcal</strong></div>
             <div class="row-between"><span>Protein left this week</span><strong>{fmt(Math.max(0, budget.proteinLeft))} g</strong></div>
             <div class="row-between"><span>Each day from today ({budget.daysLeft} days)</span><strong>{fmt(budget.perDay)} kcal</strong></div>
-            <p class="hint">Week from Monday at {fmt(target!.kcal)} kcal a day. A day you didn't log counts at the target, so it doesn't free up calories.</p>
+            <p class="hint">Week from Monday at {fmt(budget.weekKcal / 7)} kcal a day. A day you didn't log counts at the target, so it doesn't free up calories.</p>
           </div>
         ) : target && <Bars t={t} target={target} week={week} />}
         {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}

@@ -9,6 +9,7 @@ import { stallStatus } from '../rules/stats';
 import { byExercise } from './stats';
 import { cachedFood, type FoodData } from './food';
 import { dayTotals, targetFor, onTarget } from '../rules/nutrition';
+import { cycledTargetOn } from '../rules/food5';
 import { adherence } from '../rules/target';
 import { cachedBodyLog, type BodyLog } from './bodylog';
 import { weekStart } from '../rules/stats';
@@ -77,13 +78,13 @@ export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today
     for (let d = from; d <= today; d = addDays(d, 1)) rows.push({ date: d, t: dayTotals(d, today, food.entries, byDate.get(d) ?? null, s.nutrition) });
     for (const r of rows) {
       if (r.t.status === 'empty') { L.push(`- ${fmtDay(r.date, false)}: nothing logged`); continue; }
-      const o = onTarget(r.t, targetFor(r.date, food.targets));
+      const o = onTarget(r.t, cycledTargetOn(r.date, food.targets, s.nutrition.cycling, t.sessions.map((q) => q.date)));
       const st = r.t.status === 'estimated' ? 'estimated' : r.t.status === 'partly' ? 'meals missing' : r.t.status === 'open' ? 'so far' : o ? 'on target' : 'off target';
       const macros = r.t.basis === 'estimate' ? `${Math.round(r.t.kcal)} kcal, ${Math.round(r.t.protein)} g P` : `${Math.round(r.t.kcal)} kcal, ${Math.round(r.t.protein)} P, ${Math.round(r.t.carbs)} C, ${Math.round(r.t.fat)} F`;
       L.push(`- ${fmtDay(r.date, false)}: ${macros}${r.t.alcohol_g ? `, ${Math.round(r.t.alcohol_g)} g alcohol` : ''} (${st})`);
     }
     const tg = targetFor(today, food.targets);
-    const a = adherence(rows, (x) => targetFor(x, food.targets));
+    const a = adherence(rows, (x) => cycledTargetOn(x, food.targets, s.nutrition.cycling, t.sessions.map((q) => q.date)));
     if (tg) L.push(`- Target ${tg.kcal} kcal (${tg.kcal_low}-${tg.kcal_high}), protein floor ${tg.protein_floor} g`);
     if (a.pct !== null) {
       L.push(`- Adherence: ${a.on} of ${a.n} days on target (${Math.round(a.pct * 100)}%)`);

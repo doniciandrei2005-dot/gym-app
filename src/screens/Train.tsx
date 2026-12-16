@@ -184,7 +184,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const name = (id: string) => id.startsWith('lib:') ? LIBRARY.find((l) => `lib:${l.key}` === id)?.name ?? '?' : d.exercises.find((e) => e.id === id)?.name ?? '?';
   function startSession() {
     unlockAudio();
-    if (!picks) { setActive({ ...preview, id: uuid(), startedAt: new Date().toISOString() }); return; }
+    if (!picks) { setActive({ ...preview, id: uuid(), date: localDate(), startedAt: new Date().toISOString() }); return; }
     // Library picks become (inactive) exercises of yours, so their history builds up for the next trip.
     const items = preview.items.map((it, i) => {
       if (!it.exerciseId.startsWith('lib:')) return it;
@@ -195,7 +195,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
       ni.slotId = it.slotId;
       return ni;
     });
-    setActive({ ...preview, startedAt: new Date().toISOString(), items });
+    setActive({ ...preview, id: uuid(), date: localDate(), startedAt: new Date().toISOString(), items });
   }
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
   const fullSets = preview0.items.reduce((n, it) => n + it.plan.length, 0);

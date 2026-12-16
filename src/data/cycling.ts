@@ -2,7 +2,7 @@
 import type { Settings } from '../config/defaults';
 import type { TrainingData } from './training';
 import { targetFor, type Target } from '../rules/nutrition';
-import { cycledTarget } from '../rules/food5';
+import { cycledTarget, cycledTargetOn } from '../rules/food5';
 import { daysInARow } from '../rules/rotation';
 import { addDays, localDate } from '../lib/dates';
 
@@ -28,6 +28,8 @@ export function dayTarget(date: string, targets: Target[], s: Settings, tr: Trai
   const t = targetFor(date, targets);
   const c = s.nutrition.cycling;
   if (!t || !c?.on || !c.plus) return t;
+  // Past days: judged from what was logged, the same way as the game and stats.
+  if (date < localDate()) { const dates = (tr?.sessions ?? []).map((x) => x.date); return { ...cycledTargetOn(date, targets, c, dates)!, cycled: dates.includes(date) ? 'up' : 'down' }; }
   const training = isTrainingDay(date, tr, s);
   return { ...cycledTarget(t, training, c.plus, sessionsPerWeek(tr)), cycled: training ? 'up' : 'down' };
 }
