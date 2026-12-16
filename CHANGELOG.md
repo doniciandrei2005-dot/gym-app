@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.38.1 (2026-12-16)
+- Bar charts: the first and last bars no longer overlap their neighbours; every bar has its own slot.
+
 ## 0.38.0 (2026-12-16)
 - Food: "Add food" opens with the keyboard up and the cursor in the search, so you can type straight away.
 - Exercise card: Swap, move up/down, superset and history are in a ⋯ menu, so each card is shorter. A superset shows as one blue line on the card.
@@ -7,7 +10,6 @@
 - Session summary: one card with a line per exercise (sets, XP, Up/Down, New best). Tap a line for last time and the level bar.
 - Basic foods list: 434 branded products (drinks, cereals, sweets) taken out, so no brand names show. Packaged foods still come from a barcode scan.
 - Tips: a card whose text only repeated its title now shows just the full sentence as the title.
-- Bar charts: the first and last bars no longer overlap their neighbours; every bar has its own slot.
 
 ## 0.37.1 (2026-12-16)
 - Fix: chips on rows (weigh-ins "Counts" / "Far from week", cardio "clean" / "Same day as legs", check-in body fat) were squeezed into a 2-column grid by the Level screen's badge style, so they wrapped or ran off the card. The Level screen's badges now use their own style.
