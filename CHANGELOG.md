@@ -11,6 +11,9 @@
 - Health Shortcut guide: the workout Heart Rate block keeps the 150 highest readings instead of 400, so the sync runs faster.
 - Needs migration 0017_exercise_max_rest.sql (adds two columns, deletes nothing).
 
+## 0.36.1 (2026-12-15)
+- Plan: a set you dropped lighter last time is planned at that lighter weight with reps + 1 (it used to be planned at set 1's weight, which could be too heavy). The session preview shows each set's weight when they differ.
+
 ## 0.36.0 (2026-12-15)
 - Game numbers in Settings › Your numbers › Game: every XP value, the daily cap, food days for a week on plan, pause days, shield weeks, quests per week, % per muscle level. Changing them works out your history again.
 - Off switch (same panel): hides the level card, session XP bars, live XP, quests, "New best on plan" and muscle level chips; XP keeps counting.

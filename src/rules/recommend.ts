@@ -93,10 +93,14 @@ export function recommend(inp: RecommendInput): Recommendation {
   const sets: SetPlan[] = [];
   for (let i = 0; i < n; i++) {
     const prev = last.sets[Math.min(i, last.sets.length - 1)];
-    sets.push({ weight: lastW, reps: prev.reps + 1, min: false });
+    // Each set starts from the weight it was actually done at last time (a set dropped lighter stays lighter).
+    sets.push({ weight: prev.weight, reps: prev.reps + 1, min: false });
   }
   if (atMax) return { sets, baseE1rm: E, maxed: true, reason: `At the ${heavier(ex) > 0 ? "machine's max" : 'least help'} (${lastW} kg): reps + 1. Consider a swap.` };
-  return { sets, baseE1rm: E, reason: `Same weight, last session's reps + 1 (${last.date}).` };
+  const dropped = last.sets.some((x) => x.weight !== lastW);
+  return { sets, baseE1rm: E, reason: dropped
+    ? `Each set at last session's weight, reps + 1 (${last.date}).`
+    : `Same weight, last session's reps + 1 (${last.date}).` };
 }
 
 /** During the session: after a set under `below` reps, the next set is one step lighter. */

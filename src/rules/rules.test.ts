@@ -56,6 +56,11 @@ describe('recommend (real cases from Dec 2026)', () => {
       { date: '2026-12-10', day_type: 'push', sets: [{ set_number: 1, weight: 55, reps: 10 }, { set_number: 2, weight: 55, reps: 8 }] }] });
     expect(r.sets.map((s) => s.reps)).toEqual([11, 9, 9]);
   });
+  it('set dropped lighter last time: planned at its own weight, reps + 1', () => {
+    const r = recommend({ ...base, exercise: ex({}), history: [
+      { date: '2026-12-10', day_type: 'push', sets: [{ set_number: 1, weight: 60, reps: 9 }, { set_number: 2, weight: 60, reps: 7 }, { set_number: 3, weight: 57.5, reps: 8 }] }] });
+    expect(r.sets).toEqual([{ weight: 60, reps: 10, min: false }, { weight: 60, reps: 8, min: false }, { weight: 57.5, reps: 9, min: false }]);
+  });
   it('only 11+ rep sets: best counted as 10 reps', () => {
     const E = baseE1rm(ex({}), [{ date: '2026-12-01', day_type: 'push', sets: [{ set_number: 1, weight: 50, reps: 14 }] }], null, 10, '2026-09-01');
     expect(E).toBeCloseTo(e1rm(50, 10), 6);
