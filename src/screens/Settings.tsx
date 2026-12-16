@@ -8,6 +8,7 @@ import { loadSettings } from '../lib/settings';
 import type { Settings as S } from '../config/defaults';
 import { RulesSettings } from './SettingsRules';
 import { useEffect } from 'preact/hooks';
+import { pushState, enableRestPush, disableRestPush } from '../lib/restpush';
 
 export function Settings({ email }: { email: string }) {
   const [busy, setBusy] = useState('');
@@ -32,6 +33,7 @@ export function Settings({ email }: { email: string }) {
   return (
     <>
       {rules && <RulesSettings s={rules} onSaved={reloadRules} />}
+      <RestPushCard />
       <HealthLink />
       <section class="card">
         <h2 class="card-title">Backup</h2>
@@ -72,3 +74,32 @@ export function Settings({ email }: { email: string }) {
   );
 }
 
+
+/** Switch for the rest-over notification on the lock screen (web push; needs the app on the Home Screen). */
+function RestPushCard() {
+  const [state, setState] = useState(pushState());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function toggle() {
+    setBusy(true); setErr('');
+    try { if (state === 'on') await disableRestPush(); else await enableRestPush(); }
+    catch (e) { setErr((e as Error).message); }
+    setState(pushState()); setBusy(false);
+  }
+  return (
+    <section class="card">
+      <h2 class="card-title">Rest alert on the lock screen</h2>
+      <p class="muted small">A notification when rest is over, even with the phone locked or in another app.</p>
+      {state === 'install' && <p class="hint">Works in the app added to the Home Screen (Share › Add to Home Screen), not in Safari.</p>}
+      {state === 'unsupported' && <p class="hint">This phone can't get web notifications (needs iOS 16.4 or later).</p>}
+      {state === 'denied' && <p class="hint">Notifications are blocked: allow them in iPhone Settings › Notifications › Gym.</p>}
+      {(state === 'on' || state === 'off') && (
+        <button class={state === 'on' ? 'secondary' : 'primary'} disabled={busy} onClick={toggle} style="margin-top:0.5rem">
+          {busy ? 'One moment…' : state === 'on' ? 'Turn off' : 'Turn on'}
+        </button>
+      )}
+      {state === 'on' && <p class="ok-text small" style="margin:0.4rem 0 0">On for this phone.</p>}
+      {err && <p class="bad-text small" style="margin:0.4rem 0 0">{err}</p>}
+    </section>
+  );
+}

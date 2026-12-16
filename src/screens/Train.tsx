@@ -3,6 +3,7 @@ import { ExerciseSheet } from './ExerciseSheet';
 import { MuscleFigure } from './stats/figure';
 import { muscleFreshness, muscleWeights } from '../rules/stats';
 import { shareData, shareCard } from '../lib/sharecard';
+import { setRestAlert } from '../lib/restpush';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
@@ -406,6 +407,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       }
     }
     setActive(null);
+    setRestAlert(null);
     if (anyLogged) onFinish(done);
   }
 
@@ -422,6 +424,12 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     const h = [...historyFor(d, exerciseId)].reverse().find((x) => x.date < a.date && x.sets.length);
     return h ? `${fmtDay(h.date)}: ${h.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('  ')}` : null;
   };
+  // Lock-screen alert when rest ends (if switched on in Settings): the server gets the end time, or null on Skip.
+  useEffect(() => {
+    const cur = a.items.find((i) => i.key === currentKey);
+    const ex = cur ? exOf(cur.exerciseId) : undefined;
+    setRestAlert(a.restEndsAt, ex && cur ? `${ex.name}, set ${cur.logged.length + 1}` : undefined);
+  }, [a.restEndsAt]);
   const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
   const currentKey = currentItemKey(a.items);
   // Open at the top of the session; when an exercise is finished, bring the next one into view.

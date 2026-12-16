@@ -31,6 +31,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Never cache API calls: data always comes live from Supabase (offline queue comes in step 4).
         navigateFallbackDenylist: [/^\/api/],
+        // Rest-over notifications (push) are handled by this small extra file.
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
