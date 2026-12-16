@@ -94,7 +94,7 @@ export function Loading({ err }: { err?: string }) {
 export function primeKeyboard() {
   const el = document.createElement('input');
   el.setAttribute('aria-hidden', 'true');
-  el.style.cssText = 'position:fixed;top:0;left:0;opacity:0;height:0;font-size:16px;pointer-events:none';
+  el.style.cssText = 'position:fixed;top:40%;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px';
   document.body.appendChild(el);
   el.focus();
   el.addEventListener('blur', () => el.remove());

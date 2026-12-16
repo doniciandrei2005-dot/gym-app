@@ -1,5 +1,5 @@
 // Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
 import { useUsda } from '../data/usda';
@@ -294,7 +294,8 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
 }) {
   const [q, setQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { searchRef.current?.focus(); }, []);
+  // Layout effect: runs in the same task as the tap that opened the sheet, which iPhone needs to show the keyboard.
+  useLayoutEffect(() => { searchRef.current?.focus(); }, []);
   const usda = useUsda();
   const recents = useMemo(() => recentFoods(d.foods, d.entries, meal), [d, meal]);
   const results = q.trim() ? searchFoods(d.foods, q) : recents;
