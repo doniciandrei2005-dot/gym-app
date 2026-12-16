@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.1 (2026-12-16)
+- Fix: chips on rows (weigh-ins "Counts" / "Far from week", cardio "clean" / "Same day as legs", check-in body fat) were squeezed into a 2-column grid by the Level screen's badge style, so they wrapped or ran off the card. The Level screen's badges now use their own style.
+- Fix: two settings saves at the same moment (for example the game's weekly save while you edit a number) could lose one of the changes. Saves now run one after another.
+- No rest timer after the last set of the session.
+- Session summary reads "Stronger than your last Push session on 5 of 6 exercises."
+- Cardio tip about a 4×4 next to legs reads as a sentence ("One 4×4 in the last 4 weeks was on or the day before legs").
+- Program screen: removed the extra "‹ Train" link (the back arrow at the top does the same).
+- Week actions: shorter placeholder so it is not cut off.
+
 ## 0.37.0 (2026-12-15)
 - Machine max: set the heaviest a machine goes (exercise form). At it, the plan keeps the weight and adds reps, and the card offers "Swap to something heavier". On an assisted machine, no help left counts as the limit.
 - Rest per exercise: optional rest time in the exercise form (e.g. 180 s squats, 90 s raises). The timer and the Rest button use it; otherwise the general rest time.

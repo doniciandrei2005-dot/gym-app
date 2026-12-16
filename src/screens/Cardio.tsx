@@ -65,7 +65,7 @@ function CardioView({ s, log, err, update, t, verdict, onCfg }: {
   if (st.avg7 !== null && st.prev7 !== null && st.avg7 < st.prev7 * 0.85) recs.push(`Steps down ${Math.round((1 - st.avg7 / st.prev7) * 100)}% on the week before (${st.avg7.toLocaleString('en-GB')} a day): add a walk after meals.`);
   else if (st.avg7 !== null && st.goal !== null && s.cardio.steps.dailyGoal !== null && st.avg7 < st.goal) recs.push(`Steps average ${st.avg7.toLocaleString('en-GB')}, under your ${st.goal.toLocaleString('en-GB')} goal.`);
   const clashes = log.cardio.filter((c) => c.date >= addDays(today, -28) && clash(c, sessions, fb));
-  if (clashes.length) recs.push(`${clashes.length} 4x4 in the last 4 weeks ${clashes.length > 1 ? 'were' : 'was'} on or before legs: move it to keep legs fresh.`);
+  if (clashes.length) recs.push(clashes.length > 1 ? `${clashes.length} of your 4×4s in the last 4 weeks were on or the day before legs: move them to keep legs fresh.` : 'One 4×4 in the last 4 weeks was on or the day before legs: move it to keep legs fresh.');
 
   return (
     <>

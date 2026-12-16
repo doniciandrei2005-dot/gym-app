@@ -139,7 +139,7 @@ function ThisWeek({ log, update, s, card, protein }: { log: BodyLog; update: (d:
       {list.map((a) => <div class="action-line"><p>{a.text}{a.origin === 'rule' && <small class="muted"> · from the rules</small>}</p></div>)}
       {typed.length < s.scorecard.maxTypedActions && (
         <form class="action-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input type="text" placeholder="Add your own (e.g. from a chat)" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} maxLength={160} />
+          <input type="text" placeholder="Add your own" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} maxLength={160} />
           <button class="primary pill" type="submit" disabled={!text.trim()}>Add</button>
         </form>
       )}

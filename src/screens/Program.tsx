@@ -4,7 +4,6 @@ import { useSettings } from '../lib/settings';
 import { cached, loadTraining, storeCache, type Slot, type TrainingData } from '../data/training';
 import { save, softDelete } from '../data/outbox';
 import { uuid } from '../lib/dates';
-import { go } from '../lib/route';
 import { Switch } from './ui';
 import { libraryFor, searchLibrary, fromLibrary, movementOf, MOVEMENTS } from '../data/library';
 import { BAR_LOADINGS, type Exercise, type Loading } from '../rules/types';
@@ -109,7 +108,6 @@ export function Program() {
 
   return (
     <>
-      <button class="link back" onClick={() => go('train')}>‹ Train</button>
       <div class="segmented" role="group" aria-label="Day">
         {DAYS.map(([k, l]) => <button class={k === day ? 'seg on' : 'seg'} aria-pressed={k === day} onClick={() => setDay(k)}>{l.replace(' (rotation)', '')}</button>)}
         <button class={day === 'all' ? 'seg on' : 'seg'} aria-pressed={day === 'all'} onClick={() => setDay('all')}>All</button>

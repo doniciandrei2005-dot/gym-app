@@ -296,6 +296,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         next = { ...next, goHome: true };
       }
     }
+    // Last set of the whole session: no rest timer, it's time to finish.
+    if (next.items.every((i) => i.logged.length >= i.plan.length || i.stoppedForPain)) next = { ...next, restEndsAt: null };
     if (!anyLogged || next.readiness !== a.readiness || next.goHome !== a.goHome) saveSessionRow(next);
     saveSetRow(next, item, set);
     update(next);
@@ -780,7 +782,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
       <section class="card summary-hero">
         <div class="big" aria-hidden="true">{s.stopped ? '■' : '✓'}</div>
         <h2 class="hero-title" style="margin-top:0.5rem">{s.stopped ? 'Session saved as stopped' : 'Session saved'}</h2>
-        <p class="muted">{ups ? `Stronger on ${ups} of ${rows.length} exercises` : 'Compared with your last'} {DAY_LABEL[s.dayType] ?? s.dayType} session.</p>
+        <p class="muted">{ups ? `Stronger than your last ${DAY_LABEL[s.dayType] ?? s.dayType} session on ${ups} of ${rows.length} exercises.` : `Compared with your last ${DAY_LABEL[s.dayType] ?? s.dayType} session.`}</p>
       </section>
       {xp && xp.on && (
         <section class="card">
