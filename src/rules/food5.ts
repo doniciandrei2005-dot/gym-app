@@ -1,5 +1,6 @@
 // Round 5 food rules: saved meals from habits (64), calorie cycling (65), protein spread (66), shopping list (67).
-import type { Entry, Target } from './nutrition';
+import { targetFor, type Entry, type Target } from './nutrition';
+import { addDays } from '../lib/dates';
 
 export interface UsualMeal { meal: string; foods: { foodId: string; name: string; grams: number; serving_name: string | null; serving_qty: number | null }[]; times: number }
 
@@ -91,4 +92,18 @@ export function shoppingList(entries: Entry[], today: string, days = 14, forDays
   return [...by.values()].filter((r) => r.days.size >= 2)
     .map((r) => { const g = (r.grams / logged) * forDays; return { name: r.name, grams: Math.max(step(g), Math.round(g / step(g)) * step(g)), days: r.days.size }; })
     .sort((a, b) => b.grams - a.grams);
+}
+
+/**
+ * A past (or any) day's target with calorie cycling applied, from the sessions you logged: a day with a session is a
+ * training day. Sessions a week come from the 4 weeks before that day. Without cycling it is the plain target.
+ * Used wherever a day is judged on target (game, stats, weekly summary, report), so a training day eaten at its
+ * higher target isn't "over" and a rest day at its lower one isn't "under".
+ */
+export function cycledTargetOn(date: string, targets: Target[], cycling: { on: boolean; plus: number } | undefined, sessionDates: string[]): Target | null {
+  const t = targetFor(date, targets);
+  if (!t || !cycling?.on || !cycling.plus) return t;
+  const since = addDays(date, -28);
+  const n = new Set(sessionDates.filter((d) => d >= since && d < date)).size;
+  return cycledTarget(t, sessionDates.includes(date), cycling.plus, n ? Math.round(n / 4) : 3);
 }

@@ -6,7 +6,7 @@ import type { BodyData, RecoveryRow } from '../../data/body';
 import { dayId } from '../../data/body';
 import { save } from '../../data/outbox';
 import { useIntake, addIntake, undoIntake } from '../../data/intake';
-import { waterTarget, caffeineCutoff, lateCaffeine, sumOf } from '../../rules/intake';
+import { waterTarget, caffeineCutoff, lateCaffeine, sumOf, bedOfDay } from '../../rules/intake';
 import { tonight, hhmm } from '../../rules/bedtime';
 import { tagEffects } from '../../rules/tags';
 import { verdictFor } from '../../rules/recovery';
@@ -70,7 +70,7 @@ export function DrinksCard({ d, s, weight, trainingMin, update }: { d: BodyData;
         {lastCaf && <button class="link inline small" onClick={() => undoIntake(lastCaf.id)}>Undo</button>}
       </div>
       {cut !== null && (
-        <p class={'small ' + (nowMin >= cut && nowMin < (bed ?? 1440) ? 'warn-text' : 'muted')} style="margin:0.2rem 0 0">
+        <p class={'small ' + (nowMin >= cut && nowMin < bedOfDay(bed ?? 1440) ? 'warn-text' : 'muted')} style="margin:0.2rem 0 0">
           {nowMin >= cut ? `Past your caffeine cutoff (${hhmm(cut)}, ${it.caffeineCutoffH} h before bed at ${hhmm(bed!)})` : `Last caffeine by ${hhmm(cut)}: ${it.caffeineCutoffH} h before bed at ${hhmm(bed!)}`}.
         </p>
       )}

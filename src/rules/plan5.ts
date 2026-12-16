@@ -52,7 +52,9 @@ export function rampBack(sessionDates: string[], illDates: string[], today: stri
   if (dates.length >= 2) {
     const a = dates[dates.length - 2], b = dates[dates.length - 1];
     const gap = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) - 1;
-    if (gap >= breakDays) return { frac: 0.85, reason: `Second session after ${gap} days off: about 85% of the sets.` };
+    // A new break since then: this is a first session back again, which the recovery rules already shorten.
+    const now = Math.round((Date.parse(today) - Date.parse(b)) / 864e5) - 1;
+    if (gap >= breakDays && now < breakDays) return { frac: 0.85, reason: `Second session after ${gap} days off: about 85% of the sets.` };
   }
   return null;
 }

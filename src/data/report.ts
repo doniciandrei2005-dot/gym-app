@@ -13,6 +13,7 @@ import { series } from '../rules/stats';
 import { flagWeighIns, cleanAverage, trend } from '../rules/weight';
 import { verdictFor } from '../rules/recovery';
 import { dayTotals, targetFor } from '../rules/nutrition';
+import { cycledTargetOn } from '../rules/food5';
 import { adherence } from '../rules/target';
 import { monthRange, liftChange, bestWeek, drivers, avg, type MonthRange, type LiftChange, type BestWeek, type Driver } from '../rules/report';
 
@@ -106,7 +107,8 @@ export function monthReport(month: string, today: string, t: TrainingData, b: Bo
     const done = rows.filter((r) => r.t.status === 'logged' || r.t.status === 'estimated');
     const full = done.filter((r) => r.t.status === 'logged' && r.t.basis !== 'estimate');
     if (done.length) {
-      const a = adherence(rows, (d) => targetFor(d, f.targets));
+      const dates = t.sessions.map((q) => q.date);
+      const a = adherence(rows, (d) => cycledTargetOn(d, f.targets, s.nutrition.cycling, dates));
       const tg = targetFor(to, f.targets);
       food = {
         days: done.length, kcal: Math.round(avg(done.map((r) => r.t.kcal))!), protein: Math.round(avg(done.map((r) => r.t.protein))!),

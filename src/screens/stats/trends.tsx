@@ -2,7 +2,7 @@
 // 4 weeks and its trend per week. Tap one for the full chart (zoom to 7, 30, 90 days or all).
 import { useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../../config/defaults';
-import type { TrainingData } from '../../data/training';
+import { bodyweightToday, type TrainingData } from '../../data/training';
 import type { BodyData } from '../../data/body';
 import { useBodyLog, siteValues } from '../../data/bodylog';
 import { useFood } from '../../data/food';
@@ -52,8 +52,9 @@ export function Trends({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData 
     const per = byExercise(t);
     const lifts = t.exercises.filter((e) => e.active && (per.get(e.id)?.length ?? 0) >= 6);
     const byWeek = new Map<string, number[]>();
+    const bw = bodyweightToday(t);
     for (const ex of lifts) {
-      const ps = series(ex, per.get(ex.id) ?? [], s.training.maxRepsForProjection).filter((p) => p.counted);
+      const ps = series(ex, per.get(ex.id) ?? [], s.training.maxRepsForProjection, bw).filter((p) => p.counted);
       if (ps.length < 4) continue;
       const base = avg(ps.slice(0, 3).map((p) => p.value));
       for (const p of ps) { const w = weekStart(p.date); byWeek.set(w, [...(byWeek.get(w) ?? []), (p.value / base) * 100]); }

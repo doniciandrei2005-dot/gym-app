@@ -12,9 +12,12 @@ export function waterTarget(weightKg: number | null, trainingMin: number, perKg:
   return Math.round((weightKg * perKg + (trainingMin / 60) * perHour) / 50) * 50;
 }
 
-/** The time caffeine should stop today: `hours` before bedtime (minutes after midnight, may be past 24 h). */
+/** Bedtime on today's clock: a bedtime after midnight (before noon) belongs to tonight, so it is 24 h later. */
+export const bedOfDay = (bedMin: number) => (bedMin < 720 ? bedMin + 1440 : bedMin);
+
+/** The time caffeine should stop today: `hours` before bedtime (minutes after midnight). */
 export function caffeineCutoff(bedMin: number, hours: number): number {
-  return bedMin - hours * 60;
+  return bedOfDay(bedMin) - hours * 60;
 }
 
 /** Was caffeine taken after the cutoff on that day (bed is minutes after midnight on that day, e.g. 23:00 = 1380)? */

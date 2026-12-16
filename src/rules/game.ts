@@ -11,7 +11,8 @@ import { addDays } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import type { Exercise } from './types';
 import { verdictFor, type RecoveryDay, type Verdict } from './recovery';
-import { onTarget, targetFor, type DayTotals, type Target } from './nutrition';
+import { onTarget, type DayTotals, type Target } from './nutrition';
+import { cycledTargetOn } from './food5';
 import { dueDates, dueState, type CheckinRow } from './checkin';
 import { sessionE1rm, weekStart, type StatSet } from './stats';
 import { effectiveLoad } from './recommend';
@@ -119,6 +120,9 @@ export function muscleLevel(pct: number | null | undefined, stepPct: number): { 
 const isRestVerdict = (v: Verdict) => v === 'rest';
 
 export function computeGame(x: GameInput): GameState {
+  // Each day's target with calorie cycling applied (training days a bit more, rest days a bit less).
+  const sessionDates = x.sessions.map((q) => q.date);
+  const targetOf = (d: string) => cycledTargetOn(d, x.targets, x.s.nutrition.cycling, sessionDates);
   const { s, today } = x;
   const g = s.game;
   const sortedSessions = [...x.sessions].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -201,7 +205,7 @@ export function computeGame(x: GameInput): GameState {
     }
     const t = foodByDate.get(d);
     if (t) {
-      const target = targetFor(d, x.targets);
+      const target = targetOf(d);
       const on = onTarget(t, target);
       if (on && losingTooFast(d)) items.push({ key: 'food', label: 'Losing too fast: eat to target', xp: 0 });
       else if (on) items.push({ key: 'food', label: 'Food on target', xp: g.xp.foodOnTarget });
@@ -284,7 +288,7 @@ export function computeGame(x: GameInput): GameState {
     }
     const full = w >= start;
     const paused = wd.filter(pausedDay).length >= g.streak.pauseDays;
-    const foodLogged = wd.filter((d) => foodByDate.get(d) && onTarget(foodByDate.get(d)!, targetFor(d, x.targets)) !== null).length;
+    const foodLogged = wd.filter((d) => foodByDate.get(d) && onTarget(foodByDate.get(d)!, targetOf(d)) !== null).length;
     const met = metric.sessions.length >= planned && (foodLogged === 0 || metric.food.length >= g.streak.foodDays);
     const onPlan = !full ? null : met ? true : current || paused ? null : false;
     const xp = days.filter((d) => d.date >= w && d.date <= end).reduce((a, d) => a + d.xp, 0);

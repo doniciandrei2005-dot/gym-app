@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.46.1 (2026-12-16)
+Fixes from the second bug review (no migration):
+- This week: marking a new rest day no longer forgets the rest days already past, so a planned rest stops showing up as "Missed a session" on Train.
+- Drinks: with a bedtime after midnight (e.g. 00:15) the caffeine cutoff was the evening before, so the whole day read "Past your cutoff" and every coffee tagged the next morning "Late caffeine". The cutoff is now 8 h before tonight's bed (16:15).
+- Calorie cycling: the game (food on target XP and the weekly plan), Stats > Food, the weekly summary and the monthly report now judge each day against that day's cycled target, so a training day eaten at its higher target isn't counted as over. Food > This week counts the week at the plain target (cycling moves calories between days, it doesn't add any).
+- Morning notification: a planned rest day, or a rest due after sessions in a row, reads "Rest day" instead of the next session.
+- Charts > Trends: the strength index counts body weight for pull-ups and dips like every other chart.
+- Ease back in: the 85% step is no longer applied to the first session after a second long break (that session is already shortened).
+- Voice logging: "8 reps at 100" logs 100 kg for 8, not 8 kg for 100.
+- Train: a session started with the "different gym" picks gets its own id and today's date (it reused the preview's).
+
 ## 0.46.0 (2026-12-16)
 Round 5 (ideas 57-70) and charts. Needs migration 0021 for the steps nudge only; everything else works without it.
 - Charts: every chart joins its points with a line and shows a dashed trend line with the trend per week ("−0.3 kg/week", "flat" or "no clear trend"). New Trends tab first: weight, waist, body fat, strength index, sets and sessions a week, calories, protein, recovery score, sleep, HRV, resting HR, steps, cardio minutes and VO2max, each with a small line, where it is now, the change in 4 weeks and its trend (green when it goes the good way). Tap one for the full chart. Recovery also gets a Bedtime chart with how regular your bedtime and wake-up are.
