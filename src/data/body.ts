@@ -70,11 +70,14 @@ export function runHealthSync(h: { shortcutName: string; via?: 'shortcut' | 'aut
 /** Health Auto Export's URL scheme (opens the app). */
 export const HAE_OPEN = 'com.HealthExport://';
 /** One-tap setup: Health Auto Export's link that fills in a REST API automation (url, headers, JSON,
- *  readings not summarized, every 15 min, on). Metrics are still picked in the app. */
-export function haeSetupLink(endpoint: string, apikey: string, token: string): string {
+ *  every 15 min, on). Metrics are still picked in the app. Two automations keep uploads small (0.47.2):
+ *  'summary' = minute summaries (HRV, resting HR, heart rate, steps, VO2max, weight); 'sleep' = raw sleep stages. */
+export function haeSetupLink(endpoint: string, apikey: string, token: string, kind: 'summary' | 'sleep' = 'summary'): string {
   const q = new URLSearchParams({
-    url: endpoint, name: 'Gym app', headers: `apikey,${apikey},x-health-token,${token}`,
-    format: 'json', datatype: 'healthmetrics', aggregatedata: 'false', syncinterval: 'minutes', syncquantity: '15', enabled: 'true',
+    url: endpoint, name: kind === 'sleep' ? 'Gym sleep' : 'Gym app', headers: `apikey,${apikey},x-health-token,${token}`,
+    format: 'json', datatype: 'healthmetrics',
+    ...(kind === 'sleep' ? { aggregatedata: 'false' } : { aggregatedata: 'true', interval: 'minutes' }),
+    syncinterval: 'minutes', syncquantity: '15', enabled: 'true',
   });
   return 'com.HealthExport://automation?' + q.toString().replace(/\+/g, '%20');
 }
