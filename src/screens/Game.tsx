@@ -181,7 +181,7 @@ function GameView({ g, s, t, b, log }: { g: GameState; s: Settings; t: TrainingD
       <section class="card">
         <h2 class="card-title">How XP works</h2>
         <p class="note">You earn XP for doing what the plan says, never for doing more. Extra sets, a second session in a day, training on a Rest day or past {s.training.maxSessionsInARow} days in a row, eating under your calorie range, or losing weight faster than the target check allows earn nothing. A reduced session, or a rest day the app asked for, counts in full. XP is never taken away.</p>
-        <p class="note">Session {s.game.xp.session}, rest as advised {s.game.xp.restAsTold}, food on target {s.game.xp.foodOnTarget}, protein floor {s.game.xp.protein}, sleep {s.recovery.shortSleepH} h+ {s.game.xp.sleep}, weigh-in {s.game.xp.weighIn}, creatine {s.game.xp.creatine}, 4x4 {s.game.xp.fourByFour} (once a week), sprint finisher {s.game.xp.sprint}, check-in {s.game.xp.checkin}. Up to {s.game.dailyCap} a day.</p>
+        <p class="note">Session {s.game.xp.session}, rest as advised {s.game.xp.restAsTold}, food on target {s.game.xp.foodOnTarget}, protein minimum {s.game.xp.protein}, sleep {s.recovery.shortSleepH} h+ {s.game.xp.sleep}, weigh-in {s.game.xp.weighIn}, creatine {s.game.xp.creatine}, 4x4 {s.game.xp.fourByFour} (once a week), sprint finisher {s.game.xp.sprint}, check-in {s.game.xp.checkin}. Up to {s.game.dailyCap} a day.</p>
       </section>
     </>
   );

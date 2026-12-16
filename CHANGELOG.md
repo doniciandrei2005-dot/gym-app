@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.41.0 (2026-12-16)
+Easier to use (needs migration 0019):
+- Five places: Today · Train (Weights | Cardio) · + · Food · Progress (Body | Charts | Tips). Each area has its own colour on the tab, the title and its cards.
+- The + in the middle logs anything: food (opens search for the current meal), barcode, weight (keyboard ready), workout, cardio, morning check-in.
+- Today is shorter: the Level card stays on top, then the recovery card with "today's load: 4 of 7" (a 0-10 target from this morning: sets and cardio minutes count), the next session, and one card with three numbers (kcal left, steps, 7-day weight) plus creatine. The morning check-in folds to one line once answered.
+- Plain words everywhere: "Train normally", "won't count against your progress", "protein minimum", "stuck lifts".
+- Food colours: green on target, grey otherwise; only clearly over is yellow (no red for food).
+Training:
+- A note per exercise (seat height, grip, pin) shown on the exercise card; add it from the ⋯ menu or the exercise form.
+- How-to cues ("How" and "Watch for") for all 131 library exercises on the exercise page, in our own words.
+- Deload week: "Start deload week" on the deload tip (or a date in Your numbers): 7 days of fewer sets at the same weights, not counted against progress, then back to normal on its own. "End the deload week now" on Train.
+- Different gym: on a trip (or via "Training at a different gym?") pick Dumbbells and a bench or Body weight only, and each exercise is swapped for one that gym has (yours first, then the library). The program stays the same.
+Food and body:
+- Energy balance card (Stats › Food): 30-day average intake against your estimated maintenance, and what it means per week.
+- Food: Today | This week switch: calories and protein left for the week, per remaining day.
+- Goal weight (Your numbers › Body) with a goal date and range on the Weight chart.
+- Target check: "Do the check now" up to 2 days early, or "Move it a day later".
+- Day tags on the morning check-in (late caffeine, late meal, screens in bed, stress, sauna, stretching; edit the list in settings), and Stats › Recovery shows each tag's effect on the next morning's score and sleep.
+- Every chart has a full-screen view with 7 / 30 / 90 days / All.
+
+## 0.40.0 (2026-12-16)
+- Rest-over alert on the lock screen (web push) when the rest timer ends, even with the app closed. Turn it on in Settings. Needs migration 0018 and the rest-push function (docs/REST_PUSH.md).
+
 ## 0.39.0 (2026-12-16)
 Ideas from similar apps (training, food, recovery):
 - Train: "Muscle recovery" card before Start: how recovered each muscle is from the last 4 days' sets (about 2 days after a few sets, longer after more), today's muscles first, with the body map on tap.

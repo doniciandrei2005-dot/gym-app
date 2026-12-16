@@ -245,6 +245,9 @@ export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title, take
             onInput={(x) => { const v = Math.round(num((x.target as HTMLInputElement).value)); set('rest_seconds', v >= 15 && v <= 900 ? v : null); }} />
         </label>
       </div>
+      <label>Note <span class="muted">(optional: seat height, grip, pin)</span>
+        <input type="text" maxLength={500} placeholder="e.g. Seat 4, back pad 2" value={e.note ?? ''} onInput={(x) => set('note', (x.target as HTMLInputElement).value || null)} />
+      </label>
       {!extra && <Switch label="In my program" hint="Turn off to keep the history but hide it from swaps" checked={e.active} onChange={(v) => set('active', v)} />}
       {extra}
       <div style="height:0.75rem" />

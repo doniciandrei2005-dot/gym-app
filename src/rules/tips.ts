@@ -33,7 +33,7 @@ export interface Tip {
   link: string;
   route?: Route;
   /** A one-tap change the user can apply (new protein floor). */
-  apply?: { kind: 'proteinFloor'; grams: number };
+  apply?: { kind: 'proteinFloor'; grams: number } | { kind: 'deload' };
 }
 
 export interface TipsInput {
@@ -77,7 +77,7 @@ export function buildTips(x: TipsInput): Tip[] {
   const v = x.verdict;
   if (v && v.verdict !== 'unknown') {
     const head: Record<string, [string, Tone]> = {
-      train: ['Good to train', 'good'], train_excluded: ['Train, not counted for stalls', 'info'], reduce: ['Go lighter today', 'warn'], rest: ['Rest today', 'bad'],
+      train: ['Good to train', 'good'], train_excluded: ['Train normally', 'info'], reduce: ['Go lighter today', 'warn'], rest: ['Rest today', 'bad'],
     };
     const [title, tone] = head[v.verdict];
     add({ id: 'verdict', group: 'now', tone, rank: 100, title, body: v.reasons[0] ?? `Recovery score ${v.score ?? '–'}.`,
@@ -214,7 +214,7 @@ export function buildTips(x: TipsInput): Tip[] {
   if (hrv?.low && stalled.length) {
     add({ id: 'deload', group: 'week', tone: 'bad', rank: 85, title: 'Time for a deload week',
       body: `A stalled lift together with a falling HRV trend points to fatigue, not too little effort. Train one week at the same weights with half the sets, then go back to the plan.`,
-      numbers: [`7-day HRV ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`, `Stalled: ${stalled.join(', ')}`], sources: ['hrv'], link: 'Training ← Recovery', route: 'train' });
+      numbers: [`7-day HRV ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`, `Stalled: ${stalled.join(', ')}`], sources: ['hrv'], link: 'Training ← Recovery', route: 'train', apply: { kind: 'deload' } });
   } else if (hrv?.low) {
     add({ id: 'hrv-low', group: 'watch', tone: 'warn', rank: 50, title: 'HRV trend below normal',
       body: 'Your 7-day HRV is lower than usual. Nothing has stalled yet; protect sleep and keep the plan.',

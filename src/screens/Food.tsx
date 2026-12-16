@@ -1,4 +1,5 @@
 // Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
+import { takeQuick } from '../lib/quick';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
@@ -12,6 +13,7 @@ import {
   batchLeft, copyEntries, copySources, whatFits, lastPortion, repeatPortion, amountChips, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
+import { weekBudget } from '../rules/balance';
 import { Sheet, Switch, Loading, primeKeyboard } from './ui';
 import type { Settings } from '../config/defaults';
 
@@ -46,7 +48,8 @@ type Open =
 function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string; update: (d: FoodData) => void }) {
   const today = localDate();
   const [date, setDate] = useState(today);
-  const [open, setOpen] = useState<Open>(null);
+  const [open, setOpen] = useState<Open>(() => takeQuick('food') ? { kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }
+    : takeQuick('scan') ? { kind: 'scan', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) } : null);
   const day = d.days.find((x) => x.date === date) ?? null;
   const t = useMemo(() => dayTotals(date, today, d.entries, day, s.nutrition), [d, date, s]);
   const target = targetFor(date, d.targets);
@@ -55,6 +58,14 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   // Foods added since the add sheet opened: it stays open after each add (fast logging) and lists them.
   const [added, setAdded] = useState<string[]>([]);
   const close = () => { setOpen(null); setAdded([]); };
+  const [weekView, setWeekView] = useState(false);
+  const budget = useMemo(() => {
+    if (!target || date !== today) return null;
+    return weekBudget(today, target, (x) => {
+      const tt = dayTotals(x, today, d.entries, d.days.find((y) => y.date === x) ?? null, s.nutrition);
+      return tt.status === 'empty' ? null : { kcal: tt.kcal, protein: tt.protein };
+    });
+  }, [d, date, target, s]);
 
   /** A pot of a recipe, as a food with that pot's per-100 g values. */
   const potFood = (b: Batch, r: FoodRow): FoodRow => ({ ...r, ...b.per100, name: r.name });
@@ -106,7 +117,20 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           </div>
           <StatusBadge t={t} />
         </div>
-        {target && <Bars t={t} target={target} week={week} />}
+        {budget && (
+          <div class="segmented small-seg" role="group" aria-label="View" style="margin-top:0.6rem">
+            <button class={!weekView ? 'seg on' : 'seg'} aria-pressed={!weekView} onClick={() => setWeekView(false)}>Today</button>
+            <button class={weekView ? 'seg on' : 'seg'} aria-pressed={weekView} onClick={() => setWeekView(true)}>This week</button>
+          </div>
+        )}
+        {budget && weekView ? (
+          <div class="week-budget">
+            <div class="row-between"><span>Calories left this week</span><strong>{fmt(budget.kcalLeft)} kcal</strong></div>
+            <div class="row-between"><span>Protein left this week</span><strong>{fmt(Math.max(0, budget.proteinLeft))} g</strong></div>
+            <div class="row-between"><span>Each day from today ({budget.daysLeft} days)</span><strong>{fmt(budget.perDay)} kcal</strong></div>
+            <p class="hint">Week from Monday at {fmt(target!.kcal)} kcal a day. A day you didn't log counts at the target, so it doesn't free up calories.</p>
+          </div>
+        ) : target && <Bars t={t} target={target} week={week} />}
         {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
         {t.carbsAreTotal && <p class="hint">Carbs on this day are total carbs (Cronometer before 16 Nov), not net.</p>}
         <div class="row-gap" style="margin-top:0.5rem">
@@ -233,7 +257,7 @@ function leftText(t: DayTotals, target: Target): string {
   const kcal = target.kcal - t.kcal;
   const p = target.protein_floor - t.protein;
   const kcalPart = kcal >= 0 ? `${fmt(kcal)} kcal left` : `${fmt(-kcal)} kcal over target`;
-  const pPart = p > 0 ? `${Math.ceil(p)} g protein to the floor` : 'protein floor reached';
+  const pPart = p > 0 ? `${Math.ceil(p)} g protein to your minimum` : 'protein minimum reached';
   return `${kcalPart}, ${pPart}`;
 }
 
@@ -279,7 +303,7 @@ function Bars({ t, target, week, add }: { t: DayTotals; target: Target; week: We
         return (
           <div class={week ? 'macro with-week' : 'macro'}>
             <div>
-              <div class="row-between small"><span>{r.label}</span><span class={g === true ? 'ok-text' : g === false ? 'bad' : 'muted'}>{add && <span class="macro-plus">+{fmt(r.plus)} → </span>}<strong>{fmt(after)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
+              <div class="row-between small"><span>{r.label}</span><span class={g === true ? 'ok-text' : g === false ? 'warn-text' : 'muted'}>{add && <span class="macro-plus">+{fmt(r.plus)} → </span>}<strong>{fmt(after)}</strong> / {fmt(r.goal)} {r.unit}</span></div>
               <div class="macro-track">
                 {r.low != null && <div class="macro-band" style={{ left: pct(r.low), width: span(r.low, r.high) }} />}
                 {add && r.plus > 0 && <div class={'macro-add' + cls(g)} style={{ left: pct(r.v), width: `calc(${pct(after)} - ${pct(r.v)})` }} />}
@@ -449,7 +473,7 @@ function CopySheet({ d, s, date, meal, onClose, onCopy }: { d: FoodData; s: Sett
 
 function FitsSheet({ fits, left, onClose, onPick }: { fits: Fit[]; left: MacrosLeft; onClose: () => void; onPick: (f: Fit) => void }) {
   const short = [
-    left.proteinFloor > 0 ? `${Math.ceil(left.proteinFloor)} g protein (floor)` : left.protein > 0 ? `${Math.ceil(left.protein)} g protein to target` : null,
+    left.proteinFloor > 0 ? `${Math.ceil(left.proteinFloor)} g protein (minimum)` : left.protein > 0 ? `${Math.ceil(left.protein)} g protein to target` : null,
     left.carbs != null && left.carbs > 0 ? `${Math.ceil(left.carbs)} g net carbs` : null,
     left.fat != null && left.fat > 0 ? `${Math.ceil(left.fat)} g fat` : null,
   ].filter(Boolean);

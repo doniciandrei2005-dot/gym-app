@@ -1,6 +1,7 @@
 // Small SVG charts with a tap/drag readout. One y-axis each; thin marks; recessive grid.
 import { useState } from 'preact/hooks';
-import { fmtDay } from '../../lib/dates';
+import { fmtDay, addDays, localDate } from '../../lib/dates';
+import { Sheet } from '../ui';
 
 const W = 340, PAD_L = 34, PAD_R = 8, PAD_T = 10, PAD_B = 20;
 const t = (d: string) => Date.parse(d + 'T12:00:00Z');
@@ -78,7 +79,34 @@ export function barSummary(bars: { y: number | null }[], unit: string, f: (v: nu
 /** Dots (raw readings) plus an optional line (e.g. an average or e1RM trend). */
 type LineProps = { dots: Pt[]; line?: Pt[]; unit: string; height?: number; fmt?: (v: number) => string; label: string; summary?: string | false };
 export function LineChart(p: LineProps) {
-  return p.dots.length + (p.line?.length ?? 0) < 2 ? <p class="muted small">Not enough data for a chart yet.</p> : <Line {...p} />;
+  if (p.dots.length + (p.line?.length ?? 0) < 2) return <p class="muted small">Not enough data for a chart yet.</p>;
+  return <Zoomable label={p.label} render={(from, h) => {
+    const f = <T extends { date: string }>(xs: T[]) => (from ? xs.filter((x) => x.date >= from) : xs);
+    const q = { ...p, dots: f(p.dots), line: p.line ? f(p.line) : undefined };
+    return q.dots.length + (q.line?.length ?? 0) < 2 ? <p class="muted small">Not enough data in this range.</p> : <Line {...q} height={h ?? p.height} />;
+  }} />;
+}
+
+const RANGES: [string, number | null][] = [['7 days', 7], ['30 days', 30], ['90 days', 90], ['All', null]];
+/** A chart with a ⤢ button that opens it full screen, with 7, 30, 90 days or everything. */
+function Zoomable({ label, render }: { label: string; render: (from: string | null, height?: number) => preact.ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const [days, setDays] = useState<number | null>(null);
+  const from = days ? addDays(localDate(), -(days - 1)) : null;
+  return (
+    <div class="zoomable">
+      <button class="zoom-btn" aria-label={`${label}: full screen`} onClick={() => setOpen(true)}>⤢</button>
+      {render(null)}
+      {open && (
+        <Sheet full title={label} onClose={() => setOpen(false)}>
+          <div class="segmented small-seg" role="group" aria-label="Range">
+            {RANGES.map(([l, n]) => <button class={n === days ? 'seg on' : 'seg'} aria-pressed={n === days} onClick={() => setDays(n)}>{l}</button>)}
+          </div>
+          {render(from, 300)}
+        </Sheet>
+      )}
+    </div>
+  );
 }
 function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label, summary }: LineProps) {
   const sum = summary === false ? null : summary ?? lineSummary(line && line.length > 1 ? line : dots, unit, fmt);
@@ -121,7 +149,11 @@ type BarProps = {
   yMax?: number; label: string; fmt?: (v: number) => string; summary?: string | false;
 };
 export function BarChart(p: BarProps) {
-  return p.bars.filter((b) => b.y !== null).length < 2 ? <p class="muted small">Not enough data for a chart yet.</p> : <Bars {...p} />;
+  if (p.bars.filter((b) => b.y !== null).length < 2) return <p class="muted small">Not enough data for a chart yet.</p>;
+  return <Zoomable label={p.label} render={(from, h) => {
+    const bars = from ? p.bars.filter((b) => b.date >= from) : p.bars;
+    return bars.filter((b) => b.y !== null).length < 2 ? <p class="muted small">Not enough data in this range.</p> : <Bars {...p} bars={bars} height={h ?? p.height} />;
+  }} />;
 }
 function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)), summary }: BarProps) {
   const sum = summary === false ? null : summary ?? barSummary(bars, unit, fmt);

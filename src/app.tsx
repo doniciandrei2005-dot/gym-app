@@ -13,21 +13,36 @@ import { Cardio } from './screens/Cardio';
 import { Game } from './screens/Game';
 import { Tips } from './screens/Tips';
 import { NetBar, usePullToRefresh } from './screens/shell';
+import { LogSheet } from './screens/LogSheet';
+import { useState } from 'preact/hooks';
 
-const TABS: { id: Route; label: string; icon: string }[] = [
-  { id: 'today', label: 'Today', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
-  { id: 'train', label: 'Train', icon: 'M2 10h3v4H2zM19 10h3v4h-3zM5 7h3v10H5zM16 7h3v10h-3zM8 11h8v2H8z' },
-  { id: 'cardio', label: 'Cardio', icon: 'M12 21l-1.5-1.3C5.4 15.1 2 12.1 2 8.4 2 5.4 4.4 3 7.4 3c1.7 0 3.4.8 4.6 2.1C13.2 3.8 14.9 3 16.6 3 19.6 3 22 5.4 22 8.4c0 3.7-3.4 6.7-8.5 11.3z' },
-  { id: 'food', label: 'Food', icon: 'M7 2v8a2 2 0 01-2 2v10H3V12a2 2 0 01-2-2V2h1.5v6h1V2h1v6h1V2zM16 2c2.5 0 4 2.5 4 6 0 2.2-1 3.6-2.5 4V22h-2.5V2z' },
-  { id: 'body', label: 'Body', icon: 'M12 3a3 3 0 110 6 3 3 0 010-6zM7 10h10l-1.5 6H14l-.5 5h-3l-.5-5H8.5z' },
-  { id: 'stats', label: 'Stats', icon: 'M4 20V10h3v10zM10.5 20V4h3v16zM17 20v-7h3v7z' },
-  { id: 'tips', label: 'Tips', icon: 'M9 21h6v-1.5H9zM12 2a7 7 0 00-4 12.7V18h8v-3.3A7 7 0 0012 2z' },
+/** Five places (idea 1): Train holds cardio, Progress holds body, charts and tips. Each area has its own colour (idea 5). */
+type Area = 'today' | 'train' | 'food' | 'progress';
+const AREA_OF: Partial<Record<Route, Area>> = { today: 'today', game: 'today', train: 'train', program: 'train', cardio: 'train', food: 'food', body: 'progress', stats: 'progress', tips: 'progress' };
+const TABS: { id: Route; area: Area; label: string; icon: string }[] = [
+  { id: 'today', area: 'today', label: 'Today', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
+  { id: 'train', area: 'train', label: 'Train', icon: 'M2 10h3v4H2zM19 10h3v4h-3zM5 7h3v10H5zM16 7h3v10h-3zM8 11h8v2H8z' },
+  { id: 'food', area: 'food', label: 'Food', icon: 'M7 2v8a2 2 0 01-2 2v10H3V12a2 2 0 01-2-2V2h1.5v6h1V2h1v6h1V2zM16 2c2.5 0 4 2.5 4 6 0 2.2-1 3.6-2.5 4V22h-2.5V2z' },
+  { id: 'stats', area: 'progress', label: 'Progress', icon: 'M4 20V10h3v10zM10.5 20V4h3v16zM17 20v-7h3v7z' },
 ];
+/** Sub-pages inside an area, shown as a switch under the title. */
+const SUBS: Partial<Record<Area, { id: Route; label: string }[]>> = {
+  train: [{ id: 'train', label: 'Weights' }, { id: 'cardio', label: 'Cardio' }],
+  progress: [{ id: 'body', label: 'Body' }, { id: 'stats', label: 'Charts' }, { id: 'tips', label: 'Tips' }],
+};
+const TITLE: Partial<Record<Route, string>> = { today: 'Today', train: 'Train', cardio: 'Train', food: 'Food', body: 'Progress', stats: 'Progress', tips: 'Progress', settings: 'Settings', program: 'Program', game: 'Level' };
+/** Last sub-page opened in an area, so the tab returns there. */
+const lastSub: Partial<Record<Area, Route>> = {};
 
 export function App() {
   const session = useSession();
   const route = useRoute();
   const { key, pull } = usePullToRefresh();
+  const [logOpen, setLogOpen] = useState(false);
+  const [nonce, setNonce] = useState(0);
+  const area = AREA_OF[route] ?? null;
+  if (area && SUBS[area]?.some((x) => x.id === route)) lastSub[area] = route;
+  const subs = area ? SUBS[area] : undefined;
 
   if (!supabaseConfigured) {
     return (
@@ -44,7 +59,7 @@ export function App() {
   if (session === null) return <Login />;
 
   return (
-    <div class="shell">
+    <div class={'shell' + (area ? ` area-${area}` : '')}>
       <header class="top">
         {(route === 'settings' || route === 'program' || route === 'game') && (
           <button class="icon-btn back-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go(route === 'program' ? 'train' : 'today'))}>
@@ -53,7 +68,7 @@ export function App() {
         )}
         <span class="title">
           {route === 'today' && <span class="subtitle">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
-          {route === 'settings' ? 'Settings' : route === 'program' ? 'Program' : route === 'game' ? 'Level' : TABS.find((t) => t.id === route)?.label}
+          {TITLE[route]}
         </span>
         {route !== 'settings' && (
           <button class="icon-btn" aria-label="Settings" onClick={() => go('settings')}>
@@ -66,7 +81,12 @@ export function App() {
       </header>
       <NetBar />
       {pull > 0 && <div class="ptr" style={{ height: `${Math.min(pull, 90)}px` }} aria-hidden="true"><span class={pull >= 70 ? 'ptr-dot ready' : 'ptr-dot'}>{pull >= 70 ? 'Release to refresh' : 'Pull to refresh'}</span></div>}
-      <main class="content" key={key}>
+      {subs && (
+        <div class="segmented subnav" role="tablist" aria-label={TITLE[route]}>
+          {subs.map((x) => <button role="tab" class={x.id === route ? 'seg on' : 'seg'} aria-selected={x.id === route} onClick={() => go(x.id)}>{x.label}</button>)}
+        </div>
+      )}
+      <main class="content" key={`${key}-${nonce}`}>
         {route === 'today' && <Today />}
         {route === 'train' && <Train />}
         {route === 'food' && <Food />}
@@ -79,15 +99,24 @@ export function App() {
         {route === 'tips' && <Tips />}
       </main>
       <nav class="tabs">
-        {TABS.map((t) => (
-          <button class={route === t.id || (t.id === 'train' && route === 'program') ? 'tab active' : 'tab'} onClick={() => go(t.id)}>
+        {TABS.map((t, i) => [
+          i === 2 && (
+            <button class="tab log-tab" aria-label="Log something" onClick={() => setLogOpen(true)}>
+              <span class="log-plus" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" fill="currentColor" /></svg>
+              </span>
+            </button>
+          ),
+          <button class={area === t.area ? `tab active tab-${t.area}` : `tab tab-${t.area}`} aria-current={area === t.area ? 'page' : undefined}
+            onClick={() => go(area === t.area ? t.id : lastSub[t.area] ?? t.id)}>
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
               <path d={t.icon} fill="currentColor" />
             </svg>
             <span>{t.label}</span>
-          </button>
-        ))}
+          </button>,
+        ])}
       </nav>
+      {logOpen && <LogSheet onClose={() => setLogOpen(false)} onPick={(r) => { go(r); setNonce((n) => n + 1); }} />}
     </div>
   );
 }

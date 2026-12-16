@@ -6,6 +6,7 @@ import { byExercise } from '../data/stats';
 import { exerciseRecords, series } from '../rules/stats';
 import { fmtDay } from '../lib/dates';
 import { Sheet } from './ui';
+import { cuesFor } from '../data/cues';
 import { LineChart } from './stats/charts';
 import type { Settings } from '../config/defaults';
 
@@ -19,11 +20,19 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
   const rec = useMemo(() => (ex ? exerciseRecords(ex, sessions, maxReps, bw) : null), [ex, sessions, bw]);
   const pts = useMemo(() => (ex ? series(ex, sessions, maxReps, bw) : []), [ex, sessions, bw]);
   if (!ex || !rec) return null;
+  const cues = cuesFor(ex.name);
   const hist = historyFor(d, exerciseId).filter((x) => x.sets.length);
   const muscles = [ex.muscle, ...(ex.secondary_muscles ?? [])].filter(Boolean).map((m) => s.muscles[m!] ?? m).join(', ');
   return (
     <Sheet full title={ex.name} onClose={onClose}>
       <p class="muted small" style="margin-top:0">{[muscles, `${ex.rep_min} to ${ex.rep_max} reps`, rec.first ? `since ${fmtDay(rec.first, false)}` : null].filter(Boolean).join(' · ')}</p>
+      {ex.note && <p class="ex-note">📝 {ex.note}</p>}
+      {cues && (
+        <div class="cues">
+          <p><strong>How</strong> {cues.how}</p>
+          <p><strong>Watch for</strong> {cues.avoid}</p>
+        </div>
+      )}
       {rec.best ? (
         <div class="records-grid">
           <div class="rec"><span class="muted tiny">Best set (e1RM)</span><strong>{fmt(rec.best.weight)} × {rec.best.reps}</strong><small class="muted">{Math.round(rec.best.e1rm)} kg · {fmtDay(rec.best.date, false)}</small></div>

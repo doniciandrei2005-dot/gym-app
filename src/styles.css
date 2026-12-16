@@ -758,3 +758,68 @@ img.blur { filter: blur(18px); }
 .chip.fresh.mid { background: var(--yellow-soft); border-color: transparent; }
 .chip.fresh.low { background: var(--red-soft); border-color: transparent; }
 .chip.fresh.today { font-weight: 650; }
+/* Adherence-neutral food colours: off-target days are grey, never red; over the band is amber, not red. */
+.chart .bar.off { fill: var(--muted); opacity: 0.45; }
+.macro-fill.over { background: var(--yellow); }
+.macro-add.over { background: var(--yellow); }
+.goal-line { margin-top: 0.6rem; padding: 0.55rem 0.7rem; border-radius: var(--r-sm); background: var(--sunk); display: flex; flex-direction: column; gap: 0.1rem; }
+.week-budget { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.45rem; font-variant-numeric: tabular-nums; }
+.zoomable { position: relative; }
+.zoom-btn { position: absolute; top: -0.2rem; right: 0; z-index: 1; width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--sunk); color: var(--muted); font-size: 1rem; line-height: 1; }
+.zoomable .chart-summary { padding-right: 2.4rem; }
+.morning-line { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; width: 100%; text-align: left; border: 0; color: var(--text); font-size: 0.9375rem; }
+.day-tags { margin: 0.6rem 0 0.2rem; }
+.tag-row { padding: 0.45rem 0; border-bottom: 1px solid var(--line); } .tag-row:last-of-type { border-bottom: 0; }
+.ex-note { margin: 0.15rem 0 0; padding: 0.3rem 0.55rem; border-radius: 8px; background: var(--yellow-soft); }
+.note-edit { margin: 0.3rem 0; }
+
+/* Daily effort target on the recovery card */
+.effort-line { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; margin: 10px 0 4px; }
+.effort-line .effort-text { grid-column: 1 / -1; }
+.effort-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line, #2a2a2a); }
+.effort-bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent, #4ea1ff); }
+.effort-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text, #fff); transform: translateX(-1px); }
+
+/* How-to cues on the exercise page */
+.cues { background: var(--sunk); border-radius: var(--r-sm); padding: 10px 12px; margin: 8px 0 12px; }
+.cues p { margin: 0 0 6px; font-size: 14px; line-height: 1.4; }
+.cues p:last-child { margin-bottom: 0; }
+.cues strong { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+
+/* ---------- Areas (idea 5): one colour per part of the app ---------- */
+:root { --c-today: #2f5bea; --c-train: #e0612a; --c-food: #23935a; --c-progress: #7b4fd6; }
+@media (prefers-color-scheme: dark) { :root { --c-today: #6e8eff; --c-train: #ff8a4c; --c-food: #3fbf7f; --c-progress: #a98bff; } }
+.area-today { --area: var(--c-today); }
+.area-train { --area: var(--c-train); }
+.area-food { --area: var(--c-food); }
+.area-progress { --area: var(--c-progress); }
+.tab.active.tab-today { color: var(--c-today); }
+.tab.active.tab-train { color: var(--c-train); }
+.tab.active.tab-food { color: var(--c-food); }
+.tab.active.tab-progress { color: var(--c-progress); }
+.shell[class*='area-'] .top .title::after { content: ''; display: inline-block; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--area); margin-left: 0.4rem; vertical-align: 0.35em; }
+.subnav { margin: 0 1rem 0.25rem; max-width: 608px; }
+@media (min-width: 640px) { .subnav { margin-left: auto; margin-right: auto; width: calc(100% - 2rem); } }
+.subnav .seg { min-height: 2.2rem; font-size: 0.875rem; }
+.subnav .seg.on { color: var(--area); }
+
+/* Log anything: the + in the middle of the tab bar (idea 2) */
+.tab.log-tab { justify-content: center; }
+.log-plus { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-top: -0.9rem; border-radius: 50%;
+  background: var(--text); color: var(--bg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+.log-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.log-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; text-align: left; padding: 0.8rem;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--text); }
+.log-item small { font-size: 0.75rem; line-height: 1.25; }
+.log-icon { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 10px; margin-bottom: 0.2rem;
+  color: var(--area); background: color-mix(in srgb, var(--area) 14%, transparent); }
+
+/* Today at a glance: three headline numbers (idea 3) */
+.glance-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.glance-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-align: left; padding: 0.55rem 0.6rem;
+  border: 0; border-radius: var(--r-sm); background: var(--sunk); color: var(--text); border-top: 3px solid var(--area); min-width: 0; }
+.glance-cell strong { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+.glance-cell small { font-size: 0.6875rem; line-height: 1.2; }
+.glance-cell .steps-bar { width: 100%; margin: 0.3rem 0 0; background: var(--line); }
+.glance-cell .tiny { margin: 0; font-size: 0.6875rem; }
+.glance-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }

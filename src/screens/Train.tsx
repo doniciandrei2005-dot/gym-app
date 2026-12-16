@@ -5,7 +5,7 @@ import { muscleFreshness, muscleWeights } from '../rules/stats';
 import { shareData, shareCard } from '../lib/sharecard';
 import { setRestAlert } from '../lib/restpush';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useSettings } from '../lib/settings';
+import { useSettings, saveSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
 import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData, type HistSet } from '../data/training';
 import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
@@ -23,8 +23,10 @@ import { libraryFor, searchLibrary, fromLibrary, swapOptions, MOVEMENTS, type Li
 import { uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading } from './ui';
 import { useBody } from '../data/body';
-import { verdictFor, sessionAdjust, GATE_SHORT_REASON } from '../rules/recovery';
+import { verdictFor, sessionAdjust, deloadAdjust, GATE_SHORT_REASON } from '../rules/recovery';
 import { daysOff } from '../rules/links';
+import { travelPick, onTrip, KIT_LABEL, type Kit } from '../rules/travel';
+import { LIBRARY } from '../data/library';
 import { localDate } from '../lib/dates';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
@@ -81,15 +83,54 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
   const [body] = useBody();
   const adj = useMemo(() => {
+    const deload = deloadAdjust(localDate(), s.training.deloadUntil);
+    if (deload) return deload;
     if (!body) return null;
     const today = localDate();
     const v = verdictFor(body.recovery, today, { trips: body.trips, partyDates: body.partyDates }, s.recovery);
     return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery, daysOff(d.sessions.map((x) => x.date), today), s.tips.breakDays);
   }, [body, s, d]);
   const [adjOn, setAdjOn] = useState(true);
+  const away = !!body && onTrip(localDate(), body.trips);
+  const [kit, setKit] = useState<Kit>('gym');
+  const [kitOpen, setKitOpen] = useState(false);
   const effective = !adj ? undefined : adjOn ? adj : { mode: 'normal' as const, exclude: adj.exclude };
-  const preview = useMemo(() => buildSession(d, s, day, absOn, effective), [d, s, day, absOn, adj, adjOn]);
-  const name = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';
+  const base = useMemo(() => buildSession(d, s, day, absOn, effective), [d, s, day, absOn, adj, adjOn]);
+  /** With a travel kit: each item swapped (or left out) for one the gym has. Library picks become your exercises on Start. */
+  const picks = useMemo(() => kit === 'gym' ? null : base.items.map((it) => {
+    const ex = d.exercises.find((e) => e.id === it.exerciseId)!;
+    return { it, pick: travelPick(ex, d.exercises, LIBRARY, kit) };
+  }), [base, kit, d]);
+  const preview = useMemo(() => {
+    if (!picks) return base;
+    const bw = base.bodyweight;
+    const items = picks.filter((p) => !('none' in p.pick)).map(({ it, pick }, i) => {
+      if ('keep' in pick) return { ...it, position: i };
+      if ('none' in pick) return it;
+      const id = 'mine' in pick ? pick.mine.id : `lib:${pick.lib.key}`;
+      if ('lib' in pick) return { ...it, exerciseId: id, position: i };
+      const ni = planItem(d, s, day, id, { id: it.slotId ?? '', sets: it.plan.length, position: i, start_weight: null }, bw, i, it.isAbs);
+      ni.slotId = it.slotId;
+      return ni;
+    });
+    return { ...base, items };
+  }, [base, picks]);
+  const name = (id: string) => id.startsWith('lib:') ? LIBRARY.find((l) => `lib:${l.key}` === id)?.name ?? '?' : d.exercises.find((e) => e.id === id)?.name ?? '?';
+  function startSession() {
+    unlockAudio();
+    if (!picks) { setActive(buildSession(d, s, day, absOn, effective)); return; }
+    // Library picks become (inactive) exercises of yours, so their history builds up for the next trip.
+    const items = preview.items.map((it, i) => {
+      if (!it.exerciseId.startsWith('lib:')) return it;
+      const l = LIBRARY.find((x) => `lib:${x.key}` === it.exerciseId)!;
+      const ex = fromLibrary(l, false);
+      save('exercises', { ...ex }); d.exercises.push(ex); storeCache(d);
+      const ni = planItem(d, s, day, ex.id, { id: it.slotId ?? '', sets: it.plan.length, position: i, start_weight: null }, preview.bodyweight, i, it.isAbs);
+      ni.slotId = it.slotId;
+      return ni;
+    });
+    setActive({ ...preview, startedAt: new Date().toISOString(), items });
+  }
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
   const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
   const minutes = perSet !== null ? Math.round(perSet * plannedSets) : estimateMinutes(preview.items.map((it, i) => ({
@@ -109,8 +150,22 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           <p>{adj.reason}</p>
           <Switch label={adj.mode === 'reduced' ? `Fewer sets (${s.training.reducedSessionSets} per exercise)` : 'Stop 2 reps short'}
             hint={adjOn ? 'On. The plan below already includes it' : 'Off. Full session as planned'} checked={adjOn} onChange={setAdjOn} />
+          {s.training.deloadUntil && localDate() <= s.training.deloadUntil && (
+            <button class="link" onClick={() => saveSettings({ training: { deloadUntil: null } }).catch(() => {})}>End the deload week now</button>
+          )}
         </section>
       )}
+      {(away || kitOpen) ? (
+        <section class="card travel">
+          <h2 class="card-title">{away ? 'Away: what does this gym have?' : 'Different gym today?'}</h2>
+          <div class="chips">
+            {(Object.keys(KIT_LABEL) as Kit[]).map((k) => (
+              <button class={'chip' + (k === kit ? ' on' : '')} aria-pressed={k === kit} onClick={() => setKit(k)}>{KIT_LABEL[k]}</button>
+            ))}
+          </div>
+          {picks && <p class="hint">Exercises swapped for ones this gym has{picks.some((p) => 'none' in p.pick) ? `; ${picks.filter((p) => 'none' in p.pick).length} with no match left out` : ''}. Your program stays the same.</p>}
+        </section>
+      ) : <button class="link center-link" onClick={() => setKitOpen(true)}>Training at a different gym?</button>}
       <div class="segmented" role="group" aria-label="Session">
         {s.training.rotation.map((t) => (
           <button class={t === day ? 'seg on' : 'seg'} aria-pressed={t === day} onClick={() => setDay(t)}>
@@ -126,9 +181,9 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
         <ol class="plan-list">
           {preview.items.map((it) => (
             <li>
-              <button class="plan-row" onClick={() => setPage(it.exerciseId)} aria-label={`${name(it.exerciseId)}: records and history`}>
+              <button class="plan-row" onClick={() => !it.exerciseId.startsWith('lib:') && setPage(it.exerciseId)} aria-label={`${name(it.exerciseId)}: records and history`}>
                 <span class="plan-name">{name(it.exerciseId)}</span>
-                <span class="plan-detail">{planLine(it.plan)}</span>
+                <span class="plan-detail">{it.exerciseId.startsWith('lib:') || it.plan.every((p) => !p.weight) && kit !== 'gym' ? `${it.plan.length} sets · new, pick a weight` : planLine(it.plan)}</span>
               </button>
             </li>
           ))}
@@ -138,8 +193,8 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             hint={ab.suggested ? 'Due this session' : day === 'legs' ? 'Off on leg days' : 'Not due, done last session'} />
         )}
       </section>
-      <Freshness d={d} s={s} planned={preview.items.map((it) => it.exerciseId)} />
-      <button class="primary big" onClick={() => { unlockAudio(); setActive(buildSession(d, s, day, absOn, effective)); }}>Start {DAY_LABEL[day] ?? day}</button>
+      <Freshness d={d} s={s} planned={preview.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))} />
+      <button class="primary big" onClick={startSession}>Start {DAY_LABEL[day] ?? day}</button>
       {perSet !== null && <p class="hint center-text">Time based on your pace: {perSet.toFixed(1)} min per working set.</p>}
       <button class="link center-link" onClick={() => go('program')}>Edit program and exercises</button>
       <section class="card">
@@ -225,7 +280,7 @@ function SessionSets({ d, sessionId, onChange }: { d: TrainingData; sessionId: s
   const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
   return (
     <div class="past">
-      <p class="muted small">{total} working sets{mins && mins > 0 && mins < 400 ? `, ${mins} min` : ''}{sess?.exclude_reason ? `. Not counted for stalls (${sess.exclude_reason.toLowerCase()})` : ''}</p>
+      <p class="muted small">{total} working sets{mins && mins > 0 && mins < 400 ? `, ${mins} min` : ''}{sess?.exclude_reason ? `. Doesn't count against progress (${sess.exclude_reason.toLowerCase()})` : ''}</p>
       {[...groups.entries()].map(([exId, sets]) => (
         <div class="past-ex">
           <div class="past-name">{d.exercises.find((e) => e.id === exId)?.name ?? 'Exercise'}</div>
@@ -491,7 +546,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={s.game.enabled && bestOnPlan.has(it.key)} last={lastTime(it.exerciseId)}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })}
           onHistory={() => setHistoryOf(it.exerciseId)} onMove={(dir) => move(it, dir)} first={idx === 0} lastItem={idx === a.items.length - 1}
-          pairedAbove={!!a.items[idx - 1]?.superset} onSuperset={() => toggleSuperset(it)} />
+          pairedAbove={!!a.items[idx - 1]?.superset} onSuperset={() => toggleSuperset(it)}
+          onNote={(note) => { const ex = exOf(it.exerciseId); ex.note = note; save('exercises', { ...ex }); storeCache(d); update({ ...a }); }} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
       <button id="finish-session" class="primary big" onClick={() => finish()}>{anyLogged ? (currentKey ? 'Finish session' : 'All done: finish session') : 'Cancel session'}</button>
@@ -511,7 +567,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       {sheet === 'stop' && (
         <Sheet title="Stop now?" onClose={() => setSheet(null)} closeLabel="Keep training">
           <p>If you feel lightheaded or dizzy, or have chest pain, palpitations or blurred vision: stop, sit down, drink and eat something.</p>
-          <p class="muted">The session is saved as stopped and left out of the stall rule.</p>
+          <p class="muted">The session is saved as stopped and won't count against your progress.</p>
           <button class="primary danger" onClick={() => { setSheet(null); finish(true); }}>Stop session</button>
         </Sheet>
       )}
@@ -594,15 +650,17 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset }: {
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote }: {
   item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean; last?: string | null;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
   onHistory: () => void; onMove: (dir: -1 | 1) => void; first: boolean; lastItem: boolean; pairedAbove: boolean; onSuperset: () => void;
+  onNote: (note: string | null) => void;
 }) {
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const wu = n === 0 && item.plan[0] ? warmups(idx, item.plan[0].weight, ex.weight_step, s.training.warmupFirstExercises, s.training.warmupOtherExercises) : [];
   const unit = UNIT[ex.loading] ?? 'kg';
   if (!done && !current && n === 0 && !open) return (
@@ -649,9 +707,17 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
           {!first && <button role="menuitem" onClick={() => { setMenu(false); onMove(-1); }}>↑ Move up</button>}
           {!lastItem && <button role="menuitem" onClick={() => { setMenu(false); onMove(1); }}>↓ Move down</button>}
           {!lastItem && <button role="menuitem" onClick={() => { setMenu(false); onSuperset(); }}>⇄ {item.superset ? 'Stop the superset' : 'Superset with the next exercise'}</button>}
-          <button role="menuitem" onClick={() => { setMenu(false); onHistory(); }}>◷ History of this exercise</button>
+          <button role="menuitem" onClick={() => { setMenu(false); onHistory(); }}>◷ Records and history</button>
+          <button role="menuitem" onClick={() => { setMenu(false); setNoteDraft(ex.note ?? ''); }}>📝 {ex.note ? 'Edit note' : 'Add a note'}</button>
         </div>
       )}
+      {noteDraft !== null ? (
+        <div class="add-row note-edit">
+          <input type="text" maxLength={500} autoFocus placeholder="Seat 4, grip, pin…" aria-label="Note for this exercise" value={noteDraft}
+            onInput={(e) => setNoteDraft((e.target as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Enter') { onNote(noteDraft.trim() || null); setNoteDraft(null); } }} />
+          <button class="primary" onClick={() => { onNote(noteDraft.trim() || null); setNoteDraft(null); }}>Save</button>
+        </div>
+      ) : !done && ex.note && <p class="tiny ex-note">📝 {ex.note}</p>}
       {!done && last && <p class="tiny last-time">Last time {last}</p>}
       {!done && item.maxed && n === 0 && (
         <div class="banner warn maxed">At this machine's max: today adds reps. <button class="link" onClick={onSwap}>Swap to something heavier</button></div>

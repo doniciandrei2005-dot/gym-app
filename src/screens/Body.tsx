@@ -1,3 +1,4 @@
+import { takeQuick } from '../lib/quick';
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, type BodyData } from '../data/body';
@@ -94,6 +95,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
 function AddWeighIn({ onAdd }: { onAdd: (row: { id: string; date: string; measured_at: string; weight_kg: number; not_fasted: boolean; source: string }) => void }) {
   const [v, setV] = useState('');
   const [nf, setNf] = useState(false);
+  const [focus] = useState(() => takeQuick('weight'));
   const n = Number(v.replace(',', '.'));
   const ok = n >= 20 && n <= 400;
   const add = () => {
@@ -102,7 +104,7 @@ function AddWeighIn({ onAdd }: { onAdd: (row: { id: string; date: string; measur
   };
   return (
     <div class="add-row">
-      <input type="text" inputMode="decimal" enterKeyHint="done" placeholder="Weight, kg" aria-label="Today's weight in kg" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)}
+      <input type="text" inputMode="decimal" enterKeyHint="done" placeholder="Weight, kg" autoFocus={focus} aria-label="Today's weight in kg" value={v} onInput={(e) => setV((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && ok) add(); }} />
       <button class={nf ? 'toggle on' : 'toggle'} aria-pressed={nf} onClick={() => setNf(!nf)}>Not fasted</button>
       <button class="primary" disabled={!ok} onClick={add}>Add</button>

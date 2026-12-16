@@ -10,7 +10,8 @@ import { saveSettings } from '../../lib/settings';
 import { addDays, localDate, fmtDay, uuid } from '../../lib/dates';
 import { dayTotals, targetFor, onTarget, type Target } from '../../rules/nutrition';
 import { adherence, checkSchedule, nextCheckFrom, targetCheck, partyEffect, type DayRow, type CheckResult } from '../../rules/target';
-import { flagWeighIns } from '../../rules/weight';
+import { flagWeighIns, trend } from '../../rules/weight';
+import { energyBalance } from '../../rules/balance';
 import { stallStatus, type StatSession } from '../../rules/stats';
 import { BarChart } from './charts';
 import { useBodyLog, waistPair } from '../../data/bodylog';
@@ -70,6 +71,12 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
     return targetCheck(date, fl, rows, current, stalled, c, waistPair(log, date));
   }, [sched?.open, d, b, t, s, log]);
 
+  /** Moves the check (and every later one) to start from `date`. */
+  function moveCheck(date: string) {
+    setStartDate(date);
+    saveSettings({ nutrition: { targetCheck: { startDate: date } } }).catch(() => {});
+  }
+
   function answer(r: CheckResult, accept: boolean) {
     if (!current || !sched?.open) return;
     const base = accept && r.proposed ? r.proposed : { ...current, maintenance: r.maintenance };
@@ -84,7 +91,8 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
 
   const cls = (r: DayRow) => {
     const o = onTarget(r.t, targetFor(r.date, d.targets));
-    return o === true ? 'good' : r.t.status === 'estimated' ? 'warn' : o === false ? (r.t.kcal > (targetFor(r.date, d.targets)?.kcal_high ?? Infinity) ? 'bad' : 'warn') : 'neutral';
+    // Adherence-neutral: on target is green, every other day is plain grey (no red or orange days).
+    return o === true ? 'good' : 'off';
   };
 
   return (
@@ -108,25 +116,32 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
         <div class="row-between" style="margin-top:0.5rem">
           <div>
             <div class="big-stat">{adh.pct === null ? '–' : `${Math.round(adh.pct * 100)}%`}<small> on target</small></div>
-            <p class="stat-sub">{adh.on} of {adh.n} days inside the calorie band and over the protein floor</p>
+            <p class="stat-sub">{adh.on} of {adh.n} days inside the calorie band and over the protein minimum</p>
           </div>
         </div>
         <h3 class="sub-title">Calories</h3>
         <BarChart label="Calories per day" unit="kcal" ref={current?.kcal} refLabel={current ? `${fmt(current.kcal)} target` : undefined} fmt={fmt}
           bars={shown.map((r) => ({ date: r.date, y: r.t.status === 'empty' ? null : r.t.kcal, cls: cls(r), note: r.t.status === 'estimated' ? 'estimated' : r.t.status === 'partly' ? 'meals missing' : undefined }))} />
         <h3 class="sub-title">Protein</h3>
-        <BarChart label="Protein per day" unit="g" ref={current?.protein_floor} refLabel={current ? `${current.protein_floor} g floor` : undefined}
-          bars={shown.map((r) => ({ date: r.date, y: r.t.status === 'empty' ? null : r.t.protein, cls: r.t.protein >= (targetFor(r.date, d.targets)?.protein_floor ?? 0) ? 'good' : 'warn' }))} />
-        <p class="hint">Green on target, yellow under the band or floor (and every estimated day), red over the band.</p>
+        <BarChart label="Protein per day" unit="g" ref={current?.protein_floor} refLabel={current ? `${current.protein_floor} g minimum` : undefined}
+          bars={shown.map((r) => ({ date: r.date, y: r.t.status === 'empty' ? null : r.t.protein, cls: r.t.protein >= (targetFor(r.date, d.targets)?.protein_floor ?? 0) ? 'good' : 'off' }))} />
+        <p class="hint">Green on target, grey otherwise. Tap a bar for its numbers.</p>
       </section>
 
+      <EnergyBalance rows={rows.slice(-30)} maintenance={current?.maintenance ?? null} perWeek={b ? trend(fl, today, 28)?.perWeek ?? null : null} kcalPerKg={c.kcalPerKg} />
       <section class="card">
         <h2 class="card-title">Target</h2>
         {current ? (
-          <p class="small">{fmt(current.kcal)} kcal ({fmt(current.kcal_low)} to {fmt(current.kcal_high)}), protein {current.protein} g (floor {current.protein_floor}), net carbs {current.net_carbs ?? '–'} g, fat {current.fat ?? '–'} g. Since {fmtDay(current.start_date, false)}.</p>
+          <p class="small">{fmt(current.kcal)} kcal ({fmt(current.kcal_low)} to {fmt(current.kcal_high)}), protein {current.protein} g (minimum {current.protein_floor}), net carbs {current.net_carbs ?? '–'} g, fat {current.fat ?? '–'} g. Since {fmtDay(current.start_date, false)}.</p>
         ) : <p class="muted">No target yet.</p>}
         {current?.maintenance && <p class="small">Estimated maintenance: <strong>~{fmt(current.maintenance)} kcal</strong> (recomputed at every check).</p>}
         {sched && <p class="muted small">{sched.open ? 'A check is waiting above.' : `Next check ${fmtDay(sched.next, false)}, then every ${c.everyDays} days.`}</p>}
+        {sched && !sched.open && (
+          <div class="row-gap" style="margin-top:0.3rem">
+            {sched.next <= addDays(today, 2) && <button class="secondary" onClick={() => moveCheck(today)}>Do the check now</button>}
+            <button class="secondary" onClick={() => moveCheck(addDays(sched.next, 1))}>Move it a day later</button>
+          </div>
+        )}
         <h3 class="sub-title">History</h3>
         {[...d.targets].sort((a, x) => x.start_date.localeCompare(a.start_date)).map((x) => (
           <div class="history-row">
@@ -167,5 +182,21 @@ function CheckView({ r, current }: { r: CheckResult; current: Target }) {
         {r.proposed && r.action !== 'keep' && <li>New target: {fmt(r.proposed.kcal)} kcal ({fmt(r.proposed.kcal_low)} to {fmt(r.proposed.kcal_high)}), net carbs {r.proposed.net_carbs} g (was {current.net_carbs}); protein and fat stay.</li>}
       </ul>
     </>
+  );
+}
+
+/** Last 30 days: intake against the estimated maintenance, the weight change that predicts, and what the scale did. */
+function EnergyBalance({ rows, maintenance, perWeek, kcalPerKg }: { rows: DayRow[]; maintenance: number | null; perWeek: number | null; kcalPerKg: number }) {
+  const e = energyBalance(rows, maintenance, perWeek, kcalPerKg);
+  if (!e) return null;
+  const word = e.balance < -50 ? 'under' : e.balance > 50 ? 'over' : 'about at';
+  return (
+    <section class="card">
+      <h2 class="card-title">Energy balance, last 30 days</h2>
+      <div class="big-stat">{e.balance > 0 ? '+' : e.balance < 0 ? '−' : ''}{fmt(Math.abs(e.balance))}<small> kcal a day</small></div>
+      <p class="stat-sub">{fmt(e.intake)} kcal a day over {e.days} logged days, {word} your maintenance of about {fmt(e.maintenance)}.</p>
+      <p class="small">That predicts <strong>{sgn(e.expectedPerWeek, 2)} kg/week</strong>{e.actualPerWeek !== null ? <>; the scale trend is <strong>{sgn(e.actualPerWeek, 2)} kg/week</strong>.</> : '.'}</p>
+      <p class="hint">A gap between the two is usually water, glycogen or days not fully logged; muscle gain in a recomp also hides fat loss on the scale.</p>
+    </section>
   );
 }
