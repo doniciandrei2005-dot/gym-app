@@ -64,10 +64,10 @@ export function defaultMeal(hour: number, meals: Settings['nutrition']['meals'])
   return pick;
 }
 
-/** The target in force on a date: the latest version starting on or before it. */
+/** The target in force on a date: the latest version starting on or before it (two on the same day: the later one in the list, which is the newer). */
 export function targetFor(date: string, targets: Target[]): Target | null {
   let best: Target | null = null;
-  for (const t of targets) if (t.start_date <= date && (!best || t.start_date > best.start_date)) best = t;
+  for (const t of targets) if (t.start_date <= date && (!best || t.start_date >= best.start_date)) best = t;
   return best;
 }
 

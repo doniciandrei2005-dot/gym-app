@@ -44,3 +44,12 @@ describe('calorie cycling when judging past days', () => {
   });
   it('without cycling it is the plain target', () => expect(cycledTargetOn('2026-12-15', [tg], { on: false, plus: 200 }, sessions)!.kcal).toBe(2400));
 });
+
+import { targetFor } from './nutrition';
+describe('two targets starting the same day', () => {
+  it('the newer one (later in the list) is in force', () => {
+    const a = { id: 'a', start_date: '2026-12-16', kcal: 2400 } as Target, b = { id: 'b', start_date: '2026-12-16', kcal: 2550 } as Target;
+    expect(targetFor('2026-12-16', [a, b])!.id).toBe('b');
+    expect(targetFor('2026-12-20', [{ ...a, start_date: '2026-12-01' }, b])!.id).toBe('b');
+  });
+});

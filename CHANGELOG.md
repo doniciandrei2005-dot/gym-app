@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.2 (2026-12-16)
+More fixes from the bug review (no migration):
+- Train: undoing the only set of a session and then cancelling left an empty session behind, which counted as a session (the rotation moved on, days in a row, the week). Cancelling now removes it.
+- Food targets: two changes on the same day (for example a protein tip and then +150 kcal) kept showing the first one. The newer one now wins, in the app and after a reload.
+- Tips: "+150 kcal" for cutting too fast now adds the calories as carbs too, so the carb target matches the calories.
+
 ## 0.46.1 (2026-12-16)
 Fixes from the second bug review (no migration):
 - This week: marking a new rest day no longer forgets the rest days already past, so a planned rest stops showing up as "Missed a session" on Train.

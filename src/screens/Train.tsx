@@ -571,6 +571,9 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         storeCache(c);
       }
     }
+    // Nothing logged (e.g. the only set was undone): the session row saved with the first set must not stay behind,
+    // or it would count as a session for the rotation, the days in a row and the week.
+    else deleteSession(d, a.id);
     setActive(null);
     setRestAlert(null);
     if (anyLogged) onFinish(done);

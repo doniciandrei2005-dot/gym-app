@@ -75,7 +75,9 @@ export function Tips() {
       const cur = targetFor(today, f.targets);
       if (!cur) return;
       const { id: _i, start_date: _s, reason: _r, ...vals } = cur;
-      updateFood(saveTarget(f, { ...vals, kcal: cur.kcal + a.kcal, kcal_low: cur.kcal_low + a.kcal, kcal_high: cur.kcal_high + a.kcal, id: uuid(), start_date: today,
+      updateFood(saveTarget(f, { ...vals, kcal: cur.kcal + a.kcal, kcal_low: cur.kcal_low + a.kcal, kcal_high: cur.kcal_high + a.kcal,
+        // The extra calories go to carbs, like the target check's raise.
+        net_carbs: cur.net_carbs == null ? null : cur.net_carbs + Math.round(a.kcal / 4), id: uuid(), start_date: today,
         reason: `Tips: cutting too fast for strength, +${a.kcal} kcal (${tip.numbers.join(', ')})` }));
       return;
     }
