@@ -4,7 +4,9 @@ import { dayLoad, effortTarget, effortText } from '../rules/effort';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
-import { useTraining } from '../data/training';
+import { useTraining, cached as cachedTraining } from '../data/training';
+import { dayTarget } from '../data/cycling';
+import { Outlook } from './today/Outlook';
 import { useActive } from '../data/session';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
@@ -17,7 +19,7 @@ import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
 import { Loading } from './ui';
 import { useFood, saveDay, type FoodData } from '../data/food';
-import { dayTotals, targetFor, creatineStreak } from '../rules/nutrition';
+import { dayTotals, creatineStreak } from '../rules/nutrition';
 import { useBodyLog, type BodyLog } from '../data/bodylog';
 import { useGame } from '../data/game';
 import { GameCard, CheckinReveal, setIconBadge } from './Game';
@@ -70,7 +72,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   // The morning and evening notifications' brief (0020), once everything is in and only with notifications on.
   useEffect(() => {
     if (!t || !f || !log || pushState() !== 'on') return;
-    const id = setTimeout(() => { try { saveBrief(s, makeBrief(s, t, d, f, log.cardio)); } catch { /* best effort */ } }, 1500);
+    const id = setTimeout(() => { try { saveBrief(s, makeBrief(s, t, d, f, log.cardio, Date.now(), log.steps ?? [])); } catch { /* best effort */ } }, 1500);
     return () => clearTimeout(id);
   }, [t, d, f, log, s]);
   const effort = useMemo(() => {
@@ -151,6 +153,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       )}
 
       <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />
+      <Outlook s={s} t={t} b={d} log={log} />
       <DrinksCard d={d} s={s} weight={avg.avg} update={update}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + Math.round((log?.cardio ?? []).filter((c) => c.date === today).reduce((a, c) => a + (c.minutes ?? 0), 0))} />
       <CheckIn d={d} row={row} update={update} tagList={s.recovery.dayTags ?? []} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
@@ -232,7 +235,7 @@ function Glance({ s, f, update, log, weight, weightLow, weighedToday, parties, a
   const today = localDate();
   const day = f?.days.find((x) => x.date === today) ?? null;
   const t = f ? dayTotals(today, today, f.entries, day, s.nutrition) : null;
-  const target = f ? targetFor(today, f.targets) : null;
+  const target = f ? dayTarget(today, f.targets, s, cachedTraining()) : null;
   const streak = f ? creatineStreak(today, f.days) : 0;
   const took = !!day?.creatine;
   const kcalLeft = t && target ? target.kcal - t.kcal : null;

@@ -2,6 +2,7 @@
 import { useState } from 'preact/hooks';
 import { fmtDay, addDays, localDate } from '../../lib/dates';
 import { Sheet } from '../ui';
+import { linFit, trendText } from '../../rules/trendline';
 
 const W = 340, PAD_L = 34, PAD_R = 8, PAD_T = 10, PAD_B = 20;
 const t = (d: string) => Date.parse(d + 'T12:00:00Z');
@@ -49,6 +50,8 @@ function usePick(dates: string[], sx: (d: string) => number) {
 }
 
 const DAY = 86400000;
+/** The middle value's size, so 'flat' means under 3% of the usual level. */
+const spanOf = (pts: { y: number }[]) => { const v = pts.map((p) => Math.abs(p.y)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
 const signed = (v: number, f: (x: number) => string) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${f(Math.abs(v))}`;
 
 /** One line over a line chart: the change from about `days` ago to the latest reading. */
@@ -77,7 +80,8 @@ export function barSummary(bars: { y: number | null }[], unit: string, f: (v: nu
 }
 
 /** Dots (raw readings) plus an optional line (e.g. an average or e1RM trend). */
-type LineProps = { dots: Pt[]; line?: Pt[]; unit: string; height?: number; fmt?: (v: number) => string; label: string; summary?: string | false };
+type LineProps = { dots: Pt[]; line?: Pt[]; unit: string; height?: number; fmt?: (v: number) => string; label: string; summary?: string | false; tickFmt?: (v: number) => string;
+  /** Trend line and its rate per week (on by default); `flat` is the change over the span that still reads as flat. */ trend?: boolean; flat?: number };
 export function LineChart(p: LineProps) {
   if (p.dots.length + (p.line?.length ?? 0) < 2) return <p class="muted small">Not enough data for a chart yet.</p>;
   return <Zoomable label={p.label} render={(from, h) => {
@@ -108,8 +112,12 @@ function Zoomable({ label, render }: { label: string; render: (from: string | nu
     </div>
   );
 }
-function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label, summary }: LineProps) {
-  const sum = summary === false ? null : summary ?? lineSummary(line && line.length > 1 ? line : dots, unit, fmt);
+function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label, summary, trend = true, flat, tickFmt }: LineProps) {
+  const base = line && line.length > 1 ? line : dots.filter((p) => !p.hollow);
+  const fit = trend ? linFit(base) : null;
+  const tt = trendText(fit, unit, fmt, flat ?? spanOf(base) * 0.03);
+  const sum0 = summary === false ? null : summary ?? lineSummary(base, unit, fmt);
+  const sum = [sum0, tt ? (tt === 'no clear trend' ? tt : `trend ${tt}`) : null].filter(Boolean).join(' · ') || null;
   const all = [...dots, ...(line ?? [])];
   const f = frame(all.map((p) => p.date), all.map((p) => p.y), height);
   const dates = [...new Set(all.map((p) => p.date))].sort();
@@ -117,6 +125,9 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
   const show = pick ?? dates[dates.length - 1];
   const dotAt = dots.find((p) => p.date === show), lineAt = line?.find((p) => p.date === show);
   const path = line && line.length > 1 ? 'M' + line.map((p) => `${f.sx(p.date).toFixed(1)},${f.sy(p.y).toFixed(1)}`).join('L') : null;
+  // Without a line of its own, the readings are joined in date order (left-out ones are skipped).
+  const joined = !path ? [...dots].filter((p) => !p.hollow).sort((a, b) => a.date.localeCompare(b.date)) : [];
+  const joinPath = joined.length > 1 ? 'M' + joined.map((p) => `${f.sx(p.date).toFixed(1)},${f.sy(p.y).toFixed(1)}`).join('L') : null;
   return (
     <figure class="chart">
       {sum && <p class="chart-summary">{sum}</p>}
@@ -124,14 +135,16 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
         {f.ticks.map((v) => (
           <g>
             <line class="grid" x1={PAD_L} x2={W - PAD_R} y1={f.sy(v)} y2={f.sy(v)} />
-            <text class="axis" x={PAD_L - 5} y={f.sy(v) + 3.5} text-anchor="end">{v}</text>
+            <text class="axis" x={PAD_L - 5} y={f.sy(v) + 3.5} text-anchor="end">{tickFmt ? tickFmt(v) : v}</text>
           </g>
         ))}
         <text class="axis" x={PAD_L} y={height - 4}>{fmtDay(dates[0], false)}</text>
         <text class="axis" x={W - PAD_R} y={height - 4} text-anchor="end">{fmtDay(dates[dates.length - 1], false)}</text>
         <line class="cursor" x1={f.sx(show)} x2={f.sx(show)} y1={PAD_T} y2={height - PAD_B} />
+        {joinPath && <path class="line joined" d={joinPath} />}
         {dots.map((p) => <circle class={p.hollow ? 'dot hollow' : 'dot'} cx={f.sx(p.date)} cy={f.sy(p.y)} r={p.date === show ? 4.5 : 3} />)}
         {path && <path class="line" d={path} />}
+        {fit && <line class="trend" x1={f.sx(base[0].date)} x2={f.sx(base[base.length - 1].date)} y1={f.sy(fit.at(base[0].date))} y2={f.sy(fit.at(base[base.length - 1].date))} />}
         {lineAt && <circle class="line-dot" cx={f.sx(lineAt.date)} cy={f.sy(lineAt.y)} r={4.5} />}
       </svg>
       <figcaption class="readout">
@@ -146,7 +159,7 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
 /** Daily bars from a baseline, each with its own colour class; optional reference line. */
 type BarProps = {
   bars: { date: string; y: number | null; cls: string; note?: string }[]; unit: string; height?: number; ref?: number; refLabel?: string;
-  yMax?: number; label: string; fmt?: (v: number) => string; summary?: string | false;
+  yMax?: number; label: string; fmt?: (v: number) => string; summary?: string | false; trend?: boolean; flat?: number;
 };
 export function BarChart(p: BarProps) {
   if (p.bars.filter((b) => b.y !== null).length < 2) return <p class="muted small">Not enough data for a chart yet.</p>;
@@ -155,9 +168,13 @@ export function BarChart(p: BarProps) {
     return bars.filter((b) => b.y !== null).length < 2 ? <p class="muted small">Not enough data in this range.</p> : <Bars {...p} bars={bars} height={h ?? p.height} />;
   }} />;
 }
-function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)), summary }: BarProps) {
-  const sum = summary === false ? null : summary ?? barSummary(bars, unit, fmt);
+function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)), summary, trend = true, flat }: BarProps) {
   const vals = bars.filter((b) => b.y !== null);
+  const pts = vals.map((b) => ({ date: b.date, y: b.y! }));
+  const fit = trend ? linFit(pts) : null;
+  const tt = trendText(fit, unit, fmt, flat ?? spanOf(pts) * 0.03);
+  const sum0 = summary === false ? null : summary ?? barSummary(bars, unit, fmt);
+  const sum = [sum0, tt ? (tt === 'no clear trend' ? tt : `trend ${tt}`) : null].filter(Boolean).join(' · ') || null;
   const f = frame(bars.map((b) => b.date), [...vals.map((b) => b.y!), yMax ?? 0, ref ?? 0], height, 0, yMax);
   const n = bars.length;
   // Each bar gets its own slot: the first and last sit half a slot in from the edges, so none overlap.
@@ -182,6 +199,7 @@ function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: 
           <rect class={'bar ' + b.cls + (b.date === show ? ' on' : '')} x={sx(b.date) - bw / 2} width={bw}
             y={f.sy(b.y)} height={Math.max(1, f.sy(0) - f.sy(b.y))} rx={Math.min(3, bw / 2)} />
         ))}
+        {fit && pts.length > 1 && <line class="trend" x1={sx(pts[0].date)} x2={sx(pts[pts.length - 1].date)} y1={f.sy(Math.max(0, fit.at(pts[0].date)))} y2={f.sy(Math.max(0, fit.at(pts[pts.length - 1].date)))} />}
         {ref !== undefined && <line class="ref" x1={PAD_L} x2={W - PAD_R} y1={f.sy(ref)} y2={f.sy(ref)} />}
         {ref !== undefined && refLabel && <text class="axis ref-label" x={W - PAD_R} y={f.sy(ref) - 4} text-anchor="end">{refLabel}</text>}
         <text class="axis" x={PAD_L} y={height - 4}>{fmtDay(dates[0], false)}</text>

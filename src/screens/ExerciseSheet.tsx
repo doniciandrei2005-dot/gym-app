@@ -11,6 +11,7 @@ import { fmtDay } from '../lib/dates';
 import { Sheet } from './ui';
 import { cuesFor } from '../data/cues';
 import { LineChart } from './stats/charts';
+import { StallBox } from './stall';
 import type { Settings } from '../config/defaults';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
@@ -68,6 +69,7 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
           {drop !== null && <p style="margin:0.4rem 0 0" class="small">Rep drop-off, last {drops.length} sessions: <strong>{Math.round(drop * 100)}%</strong> <span class="muted">({effortLabel(drop)})</span></p>}
         </div>
       )}
+      <StallBox d={d} s={s} exerciseId={exerciseId} pts={pts} />
       {pts.length > 1 && (
         <>
           <h3 class="sheet-sub">Estimated 1-rep max</h3>

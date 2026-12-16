@@ -28,8 +28,11 @@ import { daysOff } from '../rules/links';
 import { travelPick, onTrip, KIT_LABEL, type Kit } from '../rules/travel';
 import { LIBRARY } from '../data/library';
 import { buildModel, freshOf, type Model } from '../data/model';
+import { useStrains } from '../data/strain';
 import { planForToday, STRENGTH_LABEL, type StrengthKey } from '../rules/model';
-import { localDate } from '../lib/dates';
+import { localDate, addDays } from '../lib/dates';
+import { parseSpoken } from '../rules/voice';
+import { trimToTime, rampBack, scaleSets, missedDays, tripDates } from '../rules/plan5';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
 import { useBodyLog, type Cardio as CardioRow } from '../data/bodylog';
@@ -69,6 +72,20 @@ function deleteSession(d: TrainingData, sessionId: string, extraSetIds: string[]
   ids.forEach((id) => softDelete('sets', id));
   softDelete('sessions', sessionId);
   return dropSessionFromCache(sessionId);
+}
+
+/** Minutes per working set at your pace (or from the settings before there is enough history). */
+function perSetOf(d: TrainingData, s: Settings): number {
+  return minutesPerSet(d.sessions, d.sets) ?? (s.training.setSeconds + s.training.restSeconds) / 60;
+}
+
+/** "a set off Rows, Curls left out" from trimToTime's cut list. */
+function cutText(cut: string[], name: (id: string) => string): string {
+  const sets = new Map<string, number>(), drop: string[] = [];
+  for (const c of cut) { const [k, id] = c.split(':'); if (k === 'drop') drop.push(id); else sets.set(id, (sets.get(id) ?? 0) + 1); }
+  const parts = [...sets].filter(([id]) => !drop.includes(id)).map(([id, n]) => `${n === 1 ? 'a set' : `${n} sets`} off ${name(id)}`);
+  if (drop.length) parts.push(`${drop.map(name).join(', ')} left out`);
+  return parts.join(', ');
 }
 
 function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: string; onChange: (d: TrainingData) => void }) {
@@ -119,12 +136,43 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   }, [base, picks]);
   // Round 3: muscle recovery (with cardio and your own speeds) and expected strength shape today's plan.
   const [log] = useBodyLog();
+  const strains = useStrains(d, s.profile.birthYear);
   const model = useMemo(() => buildModel(d, body ?? null, log?.ready ? log.cardio : [], s, localDate(), Date.now(),
-    swapped.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))), [d, body, log, s, swapped]);
+    swapped.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:')), strains), [d, body, log, s, swapped, strains]);
   const [fitOn, setFitOn] = useState(true);
   const muscleOf = (id: string) => d.exercises.find((e) => e.id === id)?.muscle ?? null;
   const fitted = useMemo(() => planForToday(swapped.items, muscleOf, model.fresh, model.expected?.pct ?? null), [swapped, model]);
-  const preview = useMemo(() => fitOn && (fitted.tired.length || fitted.low) ? { ...swapped, items: fitted.items } : swapped, [swapped, fitted, fitOn]);
+  const preview0 = useMemo(() => fitOn && (fitted.tired.length || fitted.low) ? { ...swapped, items: fitted.items } : swapped, [swapped, fitted, fitOn]);
+  // Round 5: back after illness or a break (61), a missed day (62), short on time (57).
+  const today = localDate();
+  const ill = useMemo(() => (body?.recovery ?? []).filter((r) => r.illness && r.illness !== 'none').map((r) => r.date), [body]);
+  const ramp = useMemo(() => (adj && adj.mode !== 'normal') ? null : rampBack(d.sessions.map((x) => x.date), ill, today, s.tips.breakDays), [d, ill, adj, s]);
+  const [rampOn, setRampOn] = useState(true);
+  const excused = useMemo(() => [...ill, ...(body ? tripDates(body.trips, addDays(today, -14), today) : []), ...(s.training.plannedRest ?? [])], [ill, body, s]);
+  const missed = useMemo(() => missedDays(d.sessions.map((x) => x.date), today, excused, s.training.maxSessionsInARow), [d, excused, s]);
+  const [missedPick, setMissedPick] = useState<'plan' | 'skip' | null>(null);
+  const nextType = s.training.rotation[(s.training.rotation.indexOf(sug.dayType) + 1) % s.training.rotation.length];
+  const perSetMin = perSetOf(d, s);
+  const [timeCap, setTimeCap] = useState<number | null>(null);
+  const shaped = useMemo(() => {
+    let items = preview0.items;
+    if (ramp && rampOn) items = scaleSets(items, ramp.frac);
+    // Skipped day: its first 2 main lifts join today's session, 2 sets each, unless already in it.
+    if (missedPick === 'skip' && day === nextType) {
+      const extra = buildSession(d, s, sug.dayType, false, effective).items.filter((it) => !it.isAbs && !items.some((x) => x.exerciseId === it.exerciseId)).slice(0, 2)
+        .map((it) => ({ ...it, plan: it.plan.slice(0, 2) }));
+      const k = items.findIndex((it) => it.isAbs);
+      items = k < 0 ? [...items, ...extra] : [...items.slice(0, k), ...extra, ...items.slice(k)];
+    }
+    let cut: string[] = [];
+    if (timeCap) {
+      const ex = new Map(items.map((it) => [it.key, it.exerciseId]));
+      const t = trimToTime(items, timeCap, perSetMin); items = t.items;
+      cut = t.cut.map((c) => { const [k, key] = c.split(':'); return `${k}:${ex.get(key) ?? key}`; });
+    }
+    return { items: items.map((it, i) => ({ ...it, position: i })), cut };
+  }, [preview0, ramp, rampOn, missedPick, day, nextType, timeCap, perSetMin, d, s, effective, sug.dayType]);
+  const preview = useMemo(() => ({ ...preview0, items: shaped.items }), [preview0, shaped]);
   /** Day types whose main muscles are clearly fresher than the suggested one (idea 35). */
   const fresher = useMemo(() => {
     const score = (t: string) => freshOf(model.fresh, d.slots.filter((x) => x.day_type === t && !x.backup_for && !x.abs_rotation).map((x) => d.exercises.find((e) => e.id === x.exercise_id)));
@@ -150,6 +198,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     setActive({ ...preview, startedAt: new Date().toISOString(), items });
   }
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
+  const fullSets = preview0.items.reduce((n, it) => n + it.plan.length, 0);
   const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
   const minutes = perSet !== null ? Math.round(perSet * plannedSets) : estimateMinutes(preview.items.map((it, i) => ({
     sets: it.plan.length,
@@ -171,6 +220,26 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           {s.training.deloadUntil && localDate() <= s.training.deloadUntil && (
             <button class="link" onClick={() => saveSettings({ training: { deloadUntil: null } }).catch(() => {})}>End the deload week now</button>
           )}
+        </section>
+      )}
+      {ramp && (
+        <section class="card adjust">
+          <p>{ramp.reason} Same weights; the sets come back next time.</p>
+          <Switch label="Ease back in" hint={rampOn ? 'On. The plan below already has fewer sets' : 'Off. Full session as planned'} checked={rampOn} onChange={setRampOn} />
+        </section>
+      )}
+      {missed > 0 && day === (missedPick === 'skip' ? nextType : sug.dayType) && missedPick !== 'plan' && (
+        <section class="card missed-card">
+          <p><strong>{missed === 1 ? 'Missed a session' : `${missed} sessions missed`}</strong> <span class="muted small">since your last workout</span></p>
+          {missedPick === 'skip'
+            ? <p class="small">Skipped {DAY_LABEL[sug.dayType] ?? sug.dayType}: its 2 main lifts are added to {DAY_LABEL[nextType] ?? nextType} (2 sets each). <button class="link inline" onClick={() => { setMissedPick(null); setDay(sug.dayType); }}>Undo</button></p>
+            : <>
+              <p class="small muted">Nothing is lost: the rotation waits for you. Pick one:</p>
+              <div class="chips">
+                <button class="chip" onClick={() => setMissedPick('plan')}>Train {DAY_LABEL[sug.dayType] ?? sug.dayType} as planned</button>
+                <button class="chip" onClick={() => { setMissedPick('skip'); setDay(nextType); }}>Move on to {DAY_LABEL[nextType] ?? nextType}, keep the main lifts</button>
+              </div>
+            </>}
         </section>
       )}
       {(away || kitOpen) ? (
@@ -212,6 +281,13 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           <h2 class="card-title">{preview.items.length} exercises</h2>
           <span class="muted small">About {minutes} min</span>
         </div>
+        <div class="chips time-chips" role="group" aria-label="Time you have">
+          <span class="muted small">Short on time?</span>
+          {[30, 45, 60].filter((m) => m < Math.round(perSetMin * fullSets) || timeCap === m).map((m) => (
+            <button class={'chip' + (timeCap === m ? ' on' : '')} aria-pressed={timeCap === m} onClick={() => setTimeCap(timeCap === m ? null : m)}>{m} min</button>
+          ))}
+        </div>
+        {timeCap && <p class="hint">{shaped.cut.length ? `Fits ${timeCap} min: ${cutText(shaped.cut, name)}.` : `Fits ${timeCap} min as it is.`}</p>}
         <ol class="plan-list">
           {preview.items.map((it) => (
             <li>
@@ -236,12 +312,12 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
         {recent.map((x) => (
           <button class="list-row" onClick={() => setConfirm(x.id)}>
             <span><strong>{DAY_LABEL[x.day_type] ?? x.day_type}</strong> <span class="muted">{fmtDay(x.date)}</span></span>
-            <span class="muted">{countSets(x.id)} sets <span class="chev">›</span></span>
+            <span class="muted">{strains.get(x.id) && <span class={'strain-pill' + (strains.get(x.id)!.factor >= 1.08 ? ' hi' : strains.get(x.id)!.factor <= 0.94 ? ' lo' : '')} title="Heart-rate strain">♥ {strains.get(x.id)!.strain}</span>} {countSets(x.id)} sets <span class="chev">›</span></span>
           </button>
         ))}
         {!recent.length && <p class="muted">Your sessions show up here.</p>}
         {d.sessions.length > 6 && <button class="link center-link" onClick={() => setMore(!more)}>{more ? 'Show fewer' : 'Show older sessions'}</button>}
-        {recent.length > 0 && <p class="hint">Tap a session to see its sets.</p>}
+        {recent.length > 0 && <p class="hint">Tap a session to see its sets.{strains.size > 0 ? ' ♥ is heart-rate strain from your Watch (minutes in each zone, weighted); a hard one slows muscle recovery a little.' : ''}</p>}
       </section>
       {page && <ExerciseSheet d={d} s={s} exerciseId={page} bw={null} onClose={() => setPage(null)} />}
       {sel && (
@@ -539,6 +615,17 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <div class="progress"><span style={{ width: `${(doneCount / Math.max(1, a.items.length)) * 100}%` }} /></div>
         </div>
         <span class="bar-right">
+          {currentKey && <VoiceLog onHeard={(h) => {
+            const item = a.items.find((i) => i.key === currentKey);
+            if (!h) return 'Didn\'t catch a weight or reps. Try "100 for 8".';
+            if (h.undo) { if (!undo) return 'Nothing to undo.'; undoLast(); return 'Undone.'; }
+            if (!item) return 'All done.';
+            const p = item.plan[item.logged.length] ?? item.plan[item.plan.length - 1];
+            const w = h.weight ?? p?.weight ?? 0, r = h.reps ?? p?.reps ?? 0;
+            if (!r) return 'Say the reps too, e.g. "8 reps".';
+            log(item, w, r);
+            return null;
+          }} />}
           <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
           {!a.restEndsAt && doneCount < a.items.length && (() => {
             const r = restFor(a.items.find((i) => i.key === currentKey)?.exerciseId);
@@ -1118,4 +1205,39 @@ function Freshness({ d, s, planned, model }: { d: TrainingData; s: Settings; pla
       )}
     </section>
   );
+}
+
+/** Voice logging (idea 63): tap, say "100 for 8", "8 reps", "same" or "undo"; logs the current exercise's next set. */
+function VoiceLog({ onHeard }: { onHeard: (h: ReturnType<typeof parseSpoken>) => string | null }) {
+  const W = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
+  const Rec = W.SpeechRecognition ?? W.webkitSpeechRecognition;
+  const [on, setOn] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 3500); return () => clearTimeout(t); }, [msg]);
+  if (!Rec) return null;
+  function listen() {
+    const r = new Rec!();
+    r.lang = navigator.language || 'en-GB'; r.interimResults = false; r.maxAlternatives = 3;
+    r.onresult = (e) => {
+      const alts = [...Array(e.results[0].length).keys()].map((i) => e.results[0][i].transcript);
+      const h = alts.map(parseSpoken).find(Boolean) ?? null;
+      setMsg(onHeard(h) ?? `Heard "${alts[0]}"`);
+    };
+    r.onerror = (e) => setMsg(e.error === 'not-allowed' ? 'Microphone not allowed. Turn it on for this app in Settings.' : 'Didn\'t hear anything.');
+    r.onend = () => setOn(false);
+    setOn(true); r.start();
+  }
+  return (
+    <>
+      <button class={'mic-btn' + (on ? ' on' : '')} aria-label={on ? 'Listening' : 'Log a set by voice'} onClick={listen} disabled={on}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>
+      </button>
+      {msg && <span class="voice-msg" role="status">{msg}</span>}
+    </>
+  );
+}
+interface SpeechRec {
+  lang: string; interimResults: boolean; maxAlternatives: number; start: () => void;
+  onresult: (e: { results: { length: number; [i: number]: { transcript: string } }[] & { 0: { length: number; [i: number]: { transcript: string } } } }) => void;
+  onerror: (e: { error: string }) => void; onend: () => void;
 }

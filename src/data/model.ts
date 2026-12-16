@@ -15,7 +15,7 @@ const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: 
 const easyReason = (r: string | null | undefined) => !!r && /short|reduc|deload|fewer|break/i.test(r);
 
 /** Every lifting session and cardio row as muscle load. */
-export function freshSessions(d: TrainingData, cardio: Cardio[]): FreshSession[] {
+export function freshSessions(d: TrainingData, cardio: Cardio[], strain?: Map<string, { factor: number }>): FreshSession[] {
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const bySession = new Map<string, TrainingData['sets']>();
   for (const z of d.sets) (bySession.get(z.session_id) ?? bySession.set(z.session_id, []).get(z.session_id)!).push(z);
@@ -25,7 +25,7 @@ export function freshSessions(d: TrainingData, cardio: Cardio[]): FreshSession[]
     const perEx = new Map<string, typeof sets>();
     for (const z of sets) (perEx.get(z.exercise_id) ?? perEx.set(z.exercise_id, []).get(z.exercise_id)!).push(z);
     const drops = [...perEx.values()].map((xs) => dropOff([...xs].sort((a, b) => a.set_number - b.set_number))).filter((v): v is number => v !== null);
-    return { endedAt: endOf(x), easy: easyReason(x.exclude_reason), effort: effortFactor(drops), sets: sets.map((z) => ({ exercise: exById.get(z.exercise_id) })) };
+    return { endedAt: endOf(x), easy: easyReason(x.exclude_reason), effort: Math.round(effortFactor(drops) * (strain?.get(x.id)?.factor ?? 1) * 100) / 100, sets: sets.map((z) => ({ exercise: exById.get(z.exercise_id) })) };
   });
   const car = cardio.map((c) => ({ endedAt: c.started_at ? Date.parse(c.started_at) + (c.minutes ?? 30) * 60000 : Date.parse(`${c.date}T19:00:00`), easy: c.kind === 'easy', sets: cardioLoad(c) }))
     .filter((c) => c.sets.length);
@@ -92,10 +92,10 @@ export function briefModel(fit: Fit | null, x: Record<string, number | null>, go
  * The round 3 models from everything loaded: muscle recovery now (with cardio and your own speeds), expected
  * strength for a session now on `plannedExercises`, your own score weights, and tonight's sleep debt.
  */
-export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[], s: Settings, today: string, now: number, planned: string[]): Model {
+export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[], s: Settings, today: string, now: number, planned: string[], strain?: Map<string, { factor: number }>): Model {
   const own = ownScales(d, s.training.maxRepsForProjection);
   const scales = Object.fromEntries(Object.entries(own).map(([m, v]) => [m, v.scale]));
-  const all = freshSessions(d, cardio);
+  const all = freshSessions(d, cardio, strain);
   const fresh = freshAt(all, now, scales);
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const goal = s.recovery.sleepTargetH;

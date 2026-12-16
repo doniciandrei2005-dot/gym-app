@@ -66,6 +66,8 @@ export const GROUPS: Group[] = [
       { path: 'intake.waterGlassMl', label: 'One water tap', kind: 'int', unit: 'ml' },
       { path: 'intake.caffeineMg', label: 'One coffee tap', kind: 'int', unit: 'mg' },
       { path: 'intake.caffeineCutoffH', label: 'No caffeine this many hours before bed', kind: 'number', unit: 'h' },
+      { path: 'nutrition.cycling.on', label: 'Calorie cycling: more on training days, less on rest days', kind: 'bool', hint: 'Same weekly total; the difference is carbs. Protein stays the same every day.' },
+      { path: 'nutrition.cycling.plus', label: 'Extra on a training day', kind: 'int', unit: 'kcal' },
       { path: 'nutrition.targetCheck.everyDays', label: 'Target check every', kind: 'int', unit: 'days' },
       { path: 'nutrition.targetCheck.stepKcal', label: 'Calories changed per check', kind: 'int', unit: 'kcal' },
       { path: 'nutrition.targetCheck.lowerIfWaistUpCm', label: 'Lower calories when the waist rises by', kind: 'number', unit: 'cm', nullable: true, placeholder: 'off' },
