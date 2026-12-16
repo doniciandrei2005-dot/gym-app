@@ -74,7 +74,12 @@ export async function drawShareCard(d: ShareData): Promise<Blob | null> {
 export async function shareCard(d: ShareData): Promise<'shared' | 'saved' | 'failed'> {
   const blob = await drawShareCard(d);
   if (!blob) return 'failed';
-  const file = new File([blob], `session-${d.date.replace(/\W+/g, '-')}.png`, { type: 'image/png' });
+  return shareImage(blob, `session-${d.date.replace(/\W+/g, '-')}.png`);
+}
+
+/** Share sheet for any PNG; downloads it where sharing files isn't possible. */
+export async function shareImage(blob: Blob, name: string): Promise<'shared' | 'saved' | 'failed'> {
+  const file = new File([blob], name, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (x: { files: File[] }) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {
     try { await nav.share({ files: [file] }); return 'shared'; } catch { return 'failed'; }

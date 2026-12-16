@@ -60,6 +60,9 @@ export interface Model {
   expected: ReturnType<typeof expectedStrength>;
   weights: ReturnType<typeof ownScoreWeights>;
   debt: number | null;
+  /** The strength model itself and the sessions it learned from (for the monthly report). */
+  fit: ReturnType<typeof ridge>;
+  rows: { id: string; date: string; x: Record<string, number | null>; formPct: number }[];
 }
 
 /**
@@ -96,14 +99,14 @@ export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[]
   };
 
   const form = formBySession(byExercise(d), d.exercises, s.training.maxRepsForProjection, null);
-  const rows: { x: Record<string, number | null>; y: number }[] = [];
+  const rows: { id: string; date: string; x: Record<string, number | null>; y: number }[] = [];
   const scoreRows: { hrv?: number; restingHr?: number; sleep?: number; form: number }[] = [];
   for (const x of d.sessions) {
     const f = form.get(x.id);
     if (f === undefined || x.exclude_reason) continue; // adjusted days are planned lighter: not a fair read
     const at = Date.parse(x.started_at ?? `${x.date}T17:00:00`);
     const exIds = [...new Set(d.sets.filter((z) => z.session_id === x.id).map((z) => z.exercise_id))];
-    rows.push({ x: features(x.date, at, exIds), y: (f - 1) * 100 });
+    rows.push({ id: x.id, date: x.date, x: features(x.date, at, exIds), y: (f - 1) * 100 });
     if (b) { const p = v(x.date).parts; scoreRows.push({ ...p, form: f }); }
   }
   const fit = ridge(rows, [...STRENGTH_KEYS]);
@@ -113,6 +116,7 @@ export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[]
     expected: planned.length ? expectedStrength(fit, features(today, now, planned)) : null,
     weights: ownScoreWeights(scoreRows),
     debt: b ? sleepDebt(rec, today, goal) : null,
+    fit, rows: rows.map((r) => ({ id: r.id, date: r.date, x: r.x, formPct: r.y })),
   };
 }
 
