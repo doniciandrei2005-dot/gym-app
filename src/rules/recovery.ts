@@ -59,12 +59,12 @@ interface Baseline {
 
 /** A night with at least this many sleeping heart-rate readings counts as a whole night. */
 export const FULL_NIGHT_READINGS = 40;
-/** Resting HR of a whole night is about 10 bpm lower than one from readings before midnight only, so a
- *  morning is compared only with mornings of the same kind (unknown counts as either). */
+/** Resting HR of a whole night is about 10 bpm lower than one from readings before midnight only or from the
+ *  Watch's own Resting Heart Rate (rows before 0028 have no count), so a whole-night morning is compared only
+ *  with whole-night mornings, and the others only with each other. */
 export function sameRhrKind(a: RecoveryDay | null | undefined, b: RecoveryDay): boolean {
-  const ka = a?.rhr_samples == null ? null : a.rhr_samples >= FULL_NIGHT_READINGS;
-  const kb = b.rhr_samples == null ? null : b.rhr_samples >= FULL_NIGHT_READINGS;
-  return ka === null || kb === null || ka === kb;
+  const whole = (x: RecoveryDay | null | undefined) => (x?.rhr_samples ?? 0) >= FULL_NIGHT_READINGS;
+  return whole(a) === whole(b);
 }
 const stat = (xs: number[], floor: number): Stat | null => (xs.length >= MIN_BASELINE ? { m: mean(xs), s: Math.max(sd(xs), floor) } : null);
 

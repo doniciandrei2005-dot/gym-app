@@ -19,9 +19,11 @@ describe('resting HR from part nights and whole nights', () => {
     expect(sameRhrKind({ ...day('a', 1, 1), rhr_samples: 120 }, { ...day('b', 1, 1), rhr_samples: 16 })).toBe(false);
     expect(sameRhrKind({ ...day('a', 1, 1), rhr_samples: 120 }, { ...day('b', 1, 1), rhr_samples: 90 })).toBe(true);
     expect(sameRhrKind({ ...day('a', 1, 1), rhr_samples: null }, { ...day('b', 1, 1), rhr_samples: 16 })).toBe(true);
+    // Rows from before 0028 (no count, the Watch's own resting HR) are not whole nights.
+    expect(sameRhrKind({ ...day('a', 1, 1), rhr_samples: 127 }, { ...day('b', 1, 1), rhr_samples: null })).toBe(false);
   });
   it('a whole-night 41 after Shortcut mornings of 52 is left out of the score, not scored as superb', () => {
-    const days = [...history(20, () => ({ rhr_samples: 16 })), day(T, 62, 41, { rhr_samples: 126 })];
+    const days = [...history(10, () => ({ rhr_samples: 16 })), ...history(10, () => ({})).map((x) => ({ ...x, date: addDays(x.date, -10) })), day(T, 62, 41, { rhr_samples: 126 })];
     const v = verdictFor(days, T, ctx, RR);
     expect(v.parts.restingHr).toBeUndefined();
     expect(v.normal.restingHr).toBeNull();
