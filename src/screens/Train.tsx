@@ -5,7 +5,7 @@ import type { Settings } from '../config/defaults';
 import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData, type HistSet } from '../data/training';
 import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
 import { go } from '../lib/route';
-import { useActive, setActive, saveSessionRow, saveSetRow, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
+import { useActive, setActive, saveSessionRow, saveSetRow, currentItemKey, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
 import { usePending, softDelete, save } from '../data/outbox';
 import { e1rm } from '../rules/brzycki';
 import { adjustAfterSet, effectiveLoad } from '../rules/recommend';
@@ -243,6 +243,10 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   const [addKeep, setAddKeep] = useState(false);
   const [addQuery, setAddQuery] = useState('');
   const [draft, setDraft] = useState<Exercise | null>(null);
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ prev: ActiveSession; setId: string; label: string } | null>(null);
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 5000); return () => clearTimeout(t); }, [undo]);
+  const restFor = (exerciseId: string | undefined) => (exerciseId && exOf(exerciseId)?.rest_seconds) || s.training.restSeconds;
   const exOf = (id: string) => d.exercises.find((e) => e.id === id)!;
   const needsBw = a.items.some((i) => ['bodyweight_plus_load', 'assisted'].includes(exOf(i.exerciseId).loading)) && a.bodyweight === null;
   const anyLogged = a.items.some((i) => i.logged.length);
@@ -265,7 +269,12 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     const plan = [...item.plan];
     if (plan[n + 1]) plan[n + 1] = adjustAfterSet(ex, { weight, reps }, plan[n + 1], item.E, a.bodyweight, s.training.dropStepBelowReps);
     // Rest timer: starts by itself unless switched off in Settings (then the Rest button starts it).
-    let next: ActiveSession = { ...a, restEndsAt: s.training.autoRestTimer ? Date.now() + s.training.restSeconds * 1000 : a.restEndsAt,
+    // Superset: no rest between the first exercise and its partner; rest after the partner's set.
+    const idx = a.items.findIndex((i) => i.key === item.key);
+    const partner = a.items[idx + 1];
+    const skipRest = !!item.superset && !!partner && partner.logged.length < partner.plan.length && !partner.stoppedForPain;
+    const rest = restFor(ex.id);
+    let next: ActiveSession = { ...a, restEndsAt: skipRest ? null : s.training.autoRestTimer ? Date.now() + rest * 1000 : a.restEndsAt, restTotal: skipRest ? a.restTotal : rest,
       items: a.items.map((i) => (i.key === item.key ? { ...i, plan, logged: [...i.logged, set] } : i)) };
     // Readiness gate and go-home check on set 1.
     const rule = s.training.gates[a.dayType];
@@ -290,6 +299,29 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     if (!anyLogged || next.readiness !== a.readiness || next.goHome !== a.goHome) saveSessionRow(next);
     saveSetRow(next, item, set);
     update(next);
+    setUndo({ prev: a, setId: set.id, label: `${fmt(weight)} kg × ${reps}` });
+  }
+
+  /** Takes back the last logged set (a mistap): the set is removed and the session goes back to how it was. */
+  function undoLast() {
+    if (!undo) return;
+    softDelete('sets', undo.setId);
+    const back = { ...undo.prev, restEndsAt: null };
+    if (back.readiness !== a.readiness || back.goHome !== a.goHome) saveSessionRow(back);
+    update(back);
+    setUndo(null);
+  }
+
+  /** Moves an exercise one place up or down in today's session (not the program). */
+  function move(item: SessionItem, dir: -1 | 1) {
+    const i = a.items.findIndex((x) => x.key === item.key); const j = i + dir;
+    if (j < 0 || j >= a.items.length) return;
+    const items = [...a.items]; [items[i], items[j]] = [items[j], items[i]];
+    update({ ...a, items: items.map((x, k) => ({ ...x, position: k, superset: k < items.length - 1 ? x.superset : false })) });
+  }
+
+  function toggleSuperset(item: SessionItem) {
+    update({ ...a, items: a.items.map((x) => (x.key === item.key ? { ...x, superset: !x.superset } : x)) });
   }
 
   function edit(item: SessionItem, set: LoggedSet, weight: number, reps: number) {
@@ -379,7 +411,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     return h ? `${fmtDay(h.date)}: ${h.sets.map((x) => `${fmt(x.weight)}×${x.reps}`).join('  ')}` : null;
   };
   const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
-  const currentKey = a.items.find((i) => i.logged.length < i.plan.length && !i.stoppedForPain)?.key;
+  const currentKey = currentItemKey(a.items);
   // Open at the top of the session; when an exercise is finished, bring the next one into view.
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const firstRun = useRef(true);
@@ -399,14 +431,23 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
         {live && s.game.enabled && <LiveXp x={live} />}
       </div>
-      {!a.restEndsAt && (
-        <button class="rest-start" aria-label={`Start the ${s.training.restSeconds} second rest timer`}
-          onClick={() => { unlockAudio(); update({ ...a, restEndsAt: Date.now() + s.training.restSeconds * 1000 }); }}>
-          ⏱ Rest {Math.floor(s.training.restSeconds / 60)}:{String(s.training.restSeconds % 60).padStart(2, '0')}
-        </button>
+      {!a.restEndsAt && !undo && (() => {
+        const r = restFor(a.items.find((i) => i.key === currentKey)?.exerciseId);
+        return (
+          <button class="rest-start" aria-label={`Start the ${r} second rest timer`}
+            onClick={() => { unlockAudio(); update({ ...a, restEndsAt: Date.now() + r * 1000, restTotal: r }); }}>
+            ⏱ Rest {Math.floor(r / 60)}:{String(r % 60).padStart(2, '0')}
+          </button>
+        );
+      })()}
+      {undo && (
+        <div class={'undo-bar' + (a.restEndsAt ? ' above' : '')} role="status">
+          <span>Logged {undo.label}</span>
+          <button class="link" onClick={undoLast}>Undo</button>
+        </div>
       )}
       {a.restEndsAt && (
-        <RestBar endsAt={a.restEndsAt} total={s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
+        <RestBar endsAt={a.restEndsAt} total={a.restTotal ?? s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
       )}
       {a.recoveryMode === 'reduced' && a.readiness !== 'reduced' && <div class="banner warn">Recovery: {s.training.reducedSessionSets} sets per exercise today.</div>}
       {a.readiness === 'reduced' && <div class="banner warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</div>}
@@ -425,7 +466,9 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       )}
       {a.items.map((it, idx) => (
         <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={s.game.enabled && bestOnPlan.has(it.key)} last={lastTime(it.exerciseId)}
-          onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })} />
+          onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })}
+          onHistory={() => setHistoryOf(it.exerciseId)} onMove={(dir) => move(it, dir)} first={idx === 0} lastItem={idx === a.items.length - 1}
+          pairedAbove={!!a.items[idx - 1]?.superset} onSuperset={() => toggleSuperset(it)} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
       <button id="finish-session" class="primary big" onClick={() => finish()}>{anyLogged ? (currentKey ? 'Finish session' : 'All done: finish session') : 'Cancel session'}</button>
@@ -449,6 +492,28 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           <button class="primary danger" onClick={() => { setSheet(null); finish(true); }}>Stop session</button>
         </Sheet>
       )}
+      {historyOf && (() => {
+        const ex = exOf(historyOf);
+        const h = historyFor(d, historyOf).filter((x) => x.sets.length);
+        let best: { date: string; weight: number; reps: number; e: number } | null = null;
+        for (const x of h) for (const st of x.sets) {
+          const e = e1rm(effectiveLoad(ex, st, a.bodyweight), st.reps);
+          if (!best || e > best.e) best = { date: x.date, weight: st.weight, reps: st.reps, e };
+        }
+        return (
+          <Sheet title={ex.name} onClose={() => setHistoryOf(null)}>
+            {best ? <p>Best: <strong>{fmt(best.weight)} kg × {best.reps}</strong> <span class="muted">on {fmtDay(best.date)} (e1RM {Math.round(best.e)} kg)</span></p>
+              : <p class="muted">No history yet.</p>}
+            {[...h].reverse().slice(0, 5).map((x) => (
+              <div class="past-ex">
+                <div class="past-name">{fmtDay(x.date)} <span class="muted small">{DAY_LABEL[x.day_type] ?? x.day_type}</span></div>
+                <div class="past-sets">{x.sets.map((st) => <span>{fmt(st.weight)} kg × {st.reps}</span>)}</div>
+              </div>
+            ))}
+            {h.length > 5 && <p class="hint">Older sessions are in Stats.</p>}
+          </Sheet>
+        );
+      })()}
       {(sheet === 'add' || sheet === 'new') && (() => {
         const opts = (
           <>
@@ -527,9 +592,10 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap }: {
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset }: {
   item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean; last?: string | null;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
+  onHistory: () => void; onMove: (dir: -1 | 1) => void; first: boolean; lastItem: boolean; pairedAbove: boolean; onSuperset: () => void;
 }) {
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
@@ -542,7 +608,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
         <span class="tick later-num" aria-hidden="true">{idx + 1}</span>
         <span style="flex:1;min-width:0">
           <span class="ex-name" style="display:block">{ex.name}</span>
-          <span class="summary">{planLine(item.plan)}</span>
+          <span class="summary">{planLine(item.plan)}{item.superset ? '   ⇄ superset with next' : pairedAbove ? '   ⇄ superset' : ''}</span>
           {bestOnPlan && <span class="chip best plan-best">New best on plan</span>}
         </span>
         <span class="chev muted">›</span>
@@ -565,16 +631,25 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
     <section class={'card ex' + (current ? ' current' : '')} id={`ex-${item.key}`}>
       <div class="ex-head">
         <div>
-          <h2 class="ex-name">{ex.name}</h2>
+          <h2 class="ex-name"><button class="ex-name-btn" onClick={onHistory} aria-label={`${ex.name}: see your history`}>{ex.name} <span class="muted small">›</span></button></h2>
           <p class="tiny">{ex.rep_min} to {ex.rep_max} reps, {unit}{(ex.loading === 'bodyweight_plus_load' || ex.loading === 'assisted') && bw ? `, bodyweight ${fmt(bw)}` : ''}</p>
           {bestOnPlan && <span class="chip best plan-best" title="Doing today's plan as written sets a new best e1RM">New best on plan</span>}
         </div>
         <span class="ex-actions">
           {!done && n === 0 && <button class="small-btn" onClick={onSwap}>Swap</button>}
+          {!done && <button class="icon-sm" aria-label="Move up" disabled={first} onClick={() => onMove(-1)}>↑</button>}
+          {!done && <button class="icon-sm" aria-label="Move down" disabled={lastItem} onClick={() => onMove(1)}>↓</button>}
           {(done || (!current && n === 0)) && <button class="small-btn" onClick={() => setOpen(false)}>{done ? 'Done' : 'Close'}</button>}
         </span>
       </div>
       {!done && last && <p class="tiny last-time">Last time {last}</p>}
+      {!done && item.maxed && n === 0 && (
+        <div class="banner warn maxed">At this machine's max: today adds reps. <button class="link" onClick={onSwap}>Swap to something heavier</button></div>
+      )}
+      {!done && !lastItem && <button class={'superset-toggle' + (item.superset ? ' on' : '')} aria-pressed={!!item.superset} onClick={onSuperset}>
+        ⇄ {item.superset ? 'Superset with the next exercise: on' : 'Superset with the next exercise'}
+      </button>}
+      {pairedAbove && !done && <p class="tiny muted">⇄ Superset with the exercise above: alternate sets, rest after this one.</p>}
       {!done && wu.length > 0 && !BODYWEIGHT_LOADINGS.includes(ex.loading) && (
         <div class="warmup">Warm-up first: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', then ')}</div>
       )}
