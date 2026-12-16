@@ -112,11 +112,11 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
           </div>
         )}
         {v.verdict === 'unknown' ? (
-          <button class="secondary" onClick={() => runHealthSync(s.health.shortcutName)}>Update now</button>
+          <button class="secondary" onClick={() => runHealthSync(s.health)}>Update now</button>
         ) : (
           <div class="hero-foot">
             <span class="muted small">Updated {new Date(d.loadedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
-            <button class="small-btn" onClick={() => runHealthSync(s.health.shortcutName)}>Update now</button>
+            <button class="small-btn" onClick={() => runHealthSync(s.health)}>Update now</button>
           </div>
         )}
       </section>

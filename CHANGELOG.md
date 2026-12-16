@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0 (2026-12-16)
+Apple Health without the Shortcut. Needs migration 0023.
+- Health data can now come from the Health Auto Export app (App Store, Premium), which sends it in the background each time the phone is unlocked, at most every 15 minutes. No Shortcut to build or run.
+- Settings > Apple Health: choose Health Auto Export or Shortcut. "Link Health Auto Export" makes a key and a one-tap button that fills in the app's automation (address, keys, JSON, readings not summarized, every 15 min).
+- "Update now" opens Health Auto Export (which syncs when opened) instead of the Shortcut; coming back refreshes like before. Opening the app or pulling down shows the newest data.
+- Migration 0023 adds health_ingest_hae: it turns Health Auto Export's JSON into the Shortcut's lines and uses the same rules (sleep nights from Watch stages, HRV while asleep, sleeping resting HR, steps per device with the larger total kept, weigh-ins, VO2max). Heart rate from 100 bpm is kept as the highest reading per minute. The Shortcut keeps working.
+
 ## 0.46.2 (2026-12-16)
 More fixes from the bug review (no migration):
 - Train: undoing the only set of a session and then cancelling left an empty session behind, which counted as a session (the rotation moved on, days in a row, the week). Cancelling now removes it.
