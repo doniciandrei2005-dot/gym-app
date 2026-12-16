@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.50.0 (2026-12-16)
+Finish logging button on the Food tab.
+- Today, once you have logged food, "Finish logging today" marks the day complete: the badge turns to Logged and the day counts for on/off target, the weekly numbers and the maintenance estimate straight away, instead of waiting for midnight.
+- "Reopen day" undoes it. Past days work as before (complete unless you tap Meals missing). No migration needed.
+
 ## 0.49.0 (2026-12-16)
 More of the app uses the Watch's daily numbers.
 - Recovery score: a night's HRV counts fully from 3 readings; with 1 or 2 it counts a third or two thirds, so one odd reading moves the score less.

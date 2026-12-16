@@ -48,6 +48,11 @@ describe('nutrition rules', () => {
     expect([t.kcal, t.protein, t.status]).toEqual([2700, 180, 'logged']);
     expect(onTarget(t, target)).toBe(true);
     expect(dayTotals('2026-12-14', '2026-12-14', [entry('2026-12-14', 500, 30)], null, N).status).toBe('open');
+    // Finish logging: today marked logged counts as a complete day; undo (status null) reopens it.
+    const fin = dayTotals('2026-12-14', '2026-12-14', [entry('2026-12-14', 500, 30)], day('2026-12-14', { status: 'logged' }), N);
+    expect(fin.status).toBe('logged');
+    expect(fin.basis).toBe('entries');
+    expect(dayTotals('2026-12-14', '2026-12-14', [entry('2026-12-14', 500, 30)], day('2026-12-14', { status: null }), N).status).toBe('open');
   });
   it('a day marked partly is left out of on-target', () => {
     const t = dayTotals('2026-12-13', '2026-12-14', [entry('2026-12-13', 2700, 180)], day('2026-12-13', { status: 'partly' }), N);

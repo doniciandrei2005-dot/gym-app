@@ -172,6 +172,13 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             <button class={day?.status === 'partly' ? 'toggle on' : 'toggle'} aria-pressed={day?.status === 'partly'} onClick={() => setDay({ status: day?.status === 'partly' ? null : 'partly' })}>Meals missing</button>
           )}
         </div>
+        {date === today && t.basis === 'entries' && t.status === 'open' && (
+          <button class="secondary" style="margin-top:0.5rem;width:100%" onClick={() => setDay({ status: 'logged' })}>✓ Finish logging today</button>
+        )}
+        {date === today && t.basis === 'entries' && day?.status === 'logged' && (
+          <p class="hint" style="margin-top:0.5rem">Day finished ✓ It now counts as a complete day: on or off target, the weekly numbers and the maintenance estimate.{' '}
+            <button class="link" onClick={() => setDay({ status: null })}>Reopen day</button></p>
+        )}
         {date === today && <button class="link center-link" style="margin-top:0.4rem" onClick={() => setOpen({ kind: 'shop' })}>Shopping list for the week</button>}
       </section>
 
