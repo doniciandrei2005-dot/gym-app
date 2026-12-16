@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.47.3 (2026-12-16)
+Health Auto Export reads 12-hour times. Needs migration 0026.
+- Uploads from an iPhone set to 12-hour time ("8:24 PM") were accepted but saved nothing, because the times were not recognised. Migration 0026 reads AM/PM times, one-digit hours and times without seconds.
+- The import now reports how many readings it skipped and why, and keeps a short log of what each upload held (last 30), so a silent upload can be checked.
+
 ## 0.47.2 (2026-12-16)
 Health Auto Export in two small automations. Needs migration 0025.
 - Uploads of every raw heart-rate reading (3 days) were too big for the database and restarted it twice. Health Auto Export now uses two automations: heart, steps and weight as minute summaries (about 20x smaller), and sleep stages on their own.
