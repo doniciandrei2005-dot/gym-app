@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.38.2 (2026-12-16)
+- Food: second try at opening the keyboard with "Add food" on iPhone (the search box now takes focus in the same moment as the tap, and the helper field has a real size).
+
 ## 0.38.1 (2026-12-16)
 - Bar charts: the first and last bars no longer overlap their neighbours; every bar has its own slot.
 - Recovery score chart stops at 100 instead of running to 150.
