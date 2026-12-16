@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.47.1 (2026-12-16)
+Health Auto Export import made fast. Needs migration 0024.
+- The first manual export (7 days) timed out and overloaded the database: every heart-rate reading was compared with every sleep stage. Sleeping heart rate is now matched to the night's sleep with an index, and times are read without heavy text parsing. A month of data (30,000 heart-rate readings) now takes about 1.5 s instead of 60 s, with the same results.
+- One import may run up to 30 s, so a very large upload fails cleanly.
+
 ## 0.47.0 (2026-12-16)
 Apple Health without the Shortcut. Needs migration 0023.
 - Health data can now come from the Health Auto Export app (App Store, Premium), which sends it in the background each time the phone is unlocked, at most every 15 minutes. No Shortcut to build or run.
