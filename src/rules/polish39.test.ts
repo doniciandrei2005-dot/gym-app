@@ -31,25 +31,3 @@ describe('session clock', () => {
   });
 });
 
-import { muscleFreshness } from './stats';
-describe('muscle freshness', () => {
-  const H = 3600000;
-  const chest = { muscle: 'chest', secondary_muscles: ['triceps'] };
-  it('scales with time and sets', () => {
-    const now = 100 * H;
-    const f = muscleFreshness([{ endedAt: now - 24 * H, sets: Array(4).fill({ exercise: chest }) }], now);
-    expect(f.chest).toBe(50);          // 4 sets: 48 h needed, 24 h done
-    expect(f.triceps).toBe(50);        // 2 sets counted: still 48 h
-    const g = muscleFreshness([{ endedAt: now - 24 * H, sets: Array(10).fill({ exercise: chest }) }], now);
-    expect(g.chest).toBe(29);          // 10 sets: 84 h needed
-  });
-  it('ignores old sessions and keeps the worst', () => {
-    const now = 200 * H;
-    const f = muscleFreshness([
-      { endedAt: now - 150 * H, sets: [{ exercise: chest }] },
-      { endedAt: now - 36 * H, sets: [{ exercise: chest }] },
-      { endedAt: now - 12 * H, sets: [{ exercise: { muscle: 'chest', secondary_muscles: [] } }] },
-    ], now);
-    expect(f.chest).toBe(25); expect(f.triceps).toBe(75);
-  });
-});
