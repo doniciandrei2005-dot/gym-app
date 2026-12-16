@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.1 (2026-12-16)
+Daily-summary uploads only add the extra metrics. Needs migration 0029.
+- A day's total (active energy, distance...) keeps its larger value: an upload can carry only part of its oldest day.
+- The first "Gym extras" upload also had heart rate, HRV, sleep, steps, VO2 max and weight ticked; as day summaries they were saved as midnight readings and moved that morning's HRV. Uploads summarized by day now leave those out (with a note in the reply), and the 12 rows from that upload are hidden.
+
 ## 0.48.0 (2026-12-16)
 Extra Health metrics in the app's numbers, and resting HR that knows how full the night was. Needs migration 0028.
 - A third Health Auto Export automation, "Gym extras", sends one number a day of active and resting energy, exercise and stand time, flights, walking + running distance, breathing rate, blood oxygen, sleeping wrist temperature, walking heart rate, heart rate recovery, breathing disturbances, body fat and lean mass (Settings > Apple Health has its setup button).
