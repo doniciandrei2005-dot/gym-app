@@ -1,6 +1,7 @@
 // The Tips tab: every link in src/rules/links.ts turned into ranked cards. Pure: no database, no clock.
 // Coded rules only (no AI). A tip never changes a target by itself; the ones that could, offer a button.
 import { addDays, fmtDay } from '../lib/dates';
+import type { Round3 } from '../data/tips';
 import type { Settings } from '../config/defaults';
 import type { Route } from '../lib/route';
 import type { Exercise } from './types';
@@ -33,7 +34,10 @@ export interface Tip {
   link: string;
   route?: Route;
   /** A one-tap change the user can apply (new protein floor). */
-  apply?: { kind: 'proteinFloor'; grams: number } | { kind: 'deload' };
+  apply?: { kind: 'proteinFloor'; grams: number } | { kind: 'deload' }
+    | { kind: 'scoreWeights'; weights: { hrv: number; restingHr: number; sleep: number } }
+    | { kind: 'kcalUp'; kcal: number } | { kind: 'kcalPerKg'; value: number }
+    | { kind: 'sets'; slotId: string; sets: number; label: string };
 }
 
 export interface TipsInput {
@@ -57,6 +61,8 @@ export interface TipsInput {
   nextDay: string | null;
   /** The weekly scorecard's own actions for this week. */
   weekActions: string[];
+  /** Round 3 links (src/data/tips.ts round3). */
+  r3?: Round3;
 }
 
 const sgn = (x: number, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
@@ -278,6 +284,42 @@ export function buildTips(x: TipsInput): Tip[] {
     body: known.length ? 'What moved your morning score most, from your last 6 months. Each line is that change on its own (alcohol mornings left out of sleep and steps).' : 'Needs 14+ mornings with sleep or steps, and 3+ alcohol mornings.',
     numbers: pats.map((p) => `${p.label}: ${p.points === null ? 'not enough data' : `${sgn(p.points, 0)} points`} (${p.n} mornings${p.r !== null ? `, r ${p.r}` : ''})`),
     sources: ['own'], link: 'Recovery ← Sleep, Alcohol, Steps', route: 'today' });
+
+  // ------------------------------------------------ round 3: formulas linked to each other
+  const r3 = x.r3;
+  if (r3) {
+    const w = s.recovery.weights;
+    if (r3.weights && (Math.abs(r3.weights.weights.hrv - w.hrv) >= 0.1 || Math.abs(r3.weights.weights.restingHr - w.restingHr) >= 0.1 || Math.abs(r3.weights.weights.sleep - w.sleep) >= 0.1)) {
+      const nw = r3.weights.weights;
+      add({ id: 'score-weights', group: 'patterns', tone: 'info', rank: 60, title: 'Weigh the recovery score by how you lift',
+        body: `From ${r3.weights.n} sessions, this mix of HRV, resting HR and sleep tracks your strength that day best. Your score would then mean "how you will lift".`,
+        numbers: [`Now: HRV ${w.hrv}, resting HR ${w.restingHr}, sleep ${w.sleep}`, `Yours: HRV ${nw.hrv}, resting HR ${nw.restingHr}, sleep ${nw.sleep}`, `${r3.weights.perSd}% strength per SD in total`],
+        sources: ['own'], link: 'Recovery ← Training', route: 'today', apply: { kind: 'scoreWeights', weights: nw } });
+    }
+    if (r3.debt !== null && r3.debt >= 3) add({ id: 'sleep-debt', group: 'now', tone: 'warn', rank: 72, title: `Sleep debt ${r3.debt} h`,
+      body: 'Hours under your sleep goal over the last 7 nights. Losses add up over days, and one long night does not clear them: go to bed a little earlier for a few nights (the Sleep card shows tonight\'s time).',
+      numbers: [`Goal ${s.recovery.sleepTargetH} h a night`], sources: ['sleepDebt'], link: 'Recovery ← Sleep', route: 'today' });
+    if (r3.cut?.fire) add({ id: 'cut-fast', group: 'week', tone: 'warn', rank: 88, title: 'Cutting too fast for your strength',
+      body: `Losing ${r3.cut.pct}% of body weight a week while ${r3.cut.down} of ${r3.cut.of} lifts got weaker over 2 weeks. Slow down a little to keep muscle: about +150 kcal a day.`,
+      numbers: [`Trend ${r3.cut.pct}%/week (keep under 0.75%)`, `${r3.cut.down} lifts down 2%+`], sources: ['helms'], link: 'Food ← Body ← Training', route: 'food', apply: { kind: 'kcalUp', kcal: 150 } });
+    if (r3.burn.total > 0) add({ id: 'burn', group: 'week', tone: 'info', rank: 22, title: `Training burned about ${r3.burn.total.toLocaleString('en-GB')} kcal last week`,
+      body: `On top of resting, over ${r3.burn.days} days: lifting at about 5 METs for the session length, cardio from your heart rate where it was logged. Your maintenance already includes your usual training; a bigger week explains a faster drop on the scale.`,
+      numbers: [`About ${Math.round(r3.burn.total / 7)} kcal a day`], sources: ['mets', 'keytel'], link: 'Food ← Training', route: 'food' });
+    if (r3.range) add({ id: 'maint-range', group: 'watch', tone: 'info', rank: 26, title: `Maintenance ${r3.range.low.toLocaleString('en-GB')} to ${r3.range.high.toLocaleString('en-GB')} kcal`,
+      body: 'From your last 14 days of full logging and the weight trend. The range is the trend\'s 95% range: more weigh-ins and full days make it narrower.',
+      numbers: [`Middle ${r3.range.mid.toLocaleString('en-GB')} kcal`], sources: ['own'], link: 'Food ← Body', route: 'stats' });
+    if (r3.kpk && Math.abs(r3.kpk.value - s.nutrition.targetCheck.kcalPerKg) >= 500) add({ id: 'kcal-per-kg', group: 'watch', tone: 'info', rank: 24, title: `A kg of your change holds about ${r3.kpk.value.toLocaleString('en-GB')} kcal`,
+      body: `Between your last two tape check-ins fat changed ${sgn(r3.kpk.dFat)} kg and lean mass ${sgn(r3.kpk.dLean)} kg. Fat holds much more energy than muscle, so maintenance and the goal date are off when part of the change is muscle. Navy body fat is rough, so this is half yours, half the usual 7,700.`,
+      numbers: [`Now ${s.nutrition.targetCheck.kcalPerKg.toLocaleString('en-GB')} kcal/kg`, `From the tape alone ${r3.kpk.raw.toLocaleString('en-GB')}`], sources: ['energyDensity'], link: 'Food ← Body', route: 'stats', apply: { kind: 'kcalPerKg', value: r3.kpk.value } });
+    const fp = (r3.foodPat ?? []).filter((p) => p.points !== null && Math.abs(p.points) >= 2);
+    if (r3.foodPat) add({ id: 'food-patterns', group: 'patterns', tone: 'info', rank: 35, title: fp.length ? `${fp[0].label}: ${sgn(fp[0].points!, 0)} score points` : 'Food vs recovery: nothing clear yet',
+      body: 'What yesterday\'s food did to your morning score, from complete days of the last 2 months.',
+      numbers: r3.foodPat.map((p) => `${p.label}: ${p.points === null ? 'not enough data' : `${sgn(p.points, 0)} points`} (${p.n} mornings)`), sources: ['own'], link: 'Recovery ← Food', route: 'today' });
+    for (const a of r3.setsAdvice) add({ id: `sets-${a.muscle}`, group: 'week', tone: 'info', rank: 42, title: `${muscleName(a.muscle)}: ${a.change > 0 ? 'one set more' : 'one set fewer'} a week`,
+      body: `${muscleName(a.muscle)} is ${a.why} over the last 4 weeks. ${a.change > 0 ? 'More weekly sets give more growth when you recover from them.' : 'Fewer sets let it recover so it can progress again.'}`,
+      numbers: [`${a.exercise}: ${a.from} to ${a.to} sets`], sources: ['volume', 'own'], link: 'Training ← Recovery', route: 'program',
+      apply: { kind: 'sets', slotId: a.slotId, sets: a.to, label: `${a.exercise}: ${a.to} sets` } });
+  }
 
   const order: Record<TipGroup, number> = { now: 0, week: 1, watch: 2, patterns: 3 };
   return out.sort((a, b) => order[a.group] - order[b.group] || b.rank - a.rank);

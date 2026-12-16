@@ -4,3 +4,19 @@
   ➜  Local:   http://localhost:5173/
   ➜  Network: use --host to expose
 1:06:25 PM [vite] (client) hmr update /src/screens/Settings.tsx
+1:11:50 PM [vite] (client) hmr update /src/screens/Train.tsx
+1:12:21 PM [vite] (client) hmr update /src/screens/Train.tsx
+1:12:25 PM [vite] (client) hmr update /src/screens/Train.tsx
+1:12:31 PM [vite] (client) hmr update /src/screens/Train.tsx
+1:12:39 PM [vite] (client) hmr update /src/screens/today/SleepSteps.tsx
+1:12:56 PM [vite] (client) hmr update /src/screens/Today.tsx, /src/screens/Train.tsx, /src/screens/Tips.tsx, /src/screens/Markers.tsx
+1:14:01 PM [vite] (client) hmr update /src/screens/Tips.tsx
+1:14:26 PM [vite] (client) hmr update /src/screens/Tips.tsx
+1:14:26 PM [vite] (client) hmr update /src/screens/Tips.tsx
+1:14:38 PM [vite] (client) hmr update /src/screens/Tips.tsx
+1:14:50 PM [vite] (client) hmr update /src/screens/Today.tsx, /src/screens/Train.tsx, /src/screens/Body.tsx, /src/screens/Food.tsx, /src/screens/Stats.tsx, /src/screens/Settings.tsx, /src/screens/Cardio.tsx, /src/screens/Program.tsx, /src/screens/Game.tsx, /src/screens/Tips.tsx, /src/screens/Checkins.tsx, /src/screens/stats/nutrition.tsx, /src/screens/HealthLink.tsx, /src/screens/SettingsRules.tsx
+1:14:50 PM [vite] (client) hmr update /src/screens/SettingsRules.tsx
+1:14:50 PM [vite] (client) hmr update /src/screens/Stats.tsx
+1:15:01 PM [vite] (client) hmr update /src/screens/Food.tsx
+1:15:29 PM [vite] (client) hmr update /src/styles.css
+1:16:14 PM [vite] (client) hmr update /src/screens/Settings.tsx
