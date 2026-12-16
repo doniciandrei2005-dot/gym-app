@@ -78,3 +78,22 @@ export function bedtimeShift(tonight: number, earlier: number[]): number | null 
   const med = s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   return Math.round(tonight - med);
 }
+
+/** Minutes after midnight of a clock time. */
+export function clockMinutes(ms: number): number {
+  const d = new Date(ms);
+  return d.getHours() * 60 + d.getMinutes();
+}
+
+/**
+ * Bedtime for tonight: your usual wake time (median of up to 14 recent wake-ups, at least 5) minus the sleep goal
+ * and the time it takes to fall asleep (about 15 min for most adults). Minutes after midnight, or null.
+ */
+export function bedtimeTarget(wakes: number[], goalH: number, fallAsleepMin = 15): { bed: number; wake: number } | null {
+  const xs = wakes.filter((x) => Number.isFinite(x)).slice(-14);
+  if (xs.length < 5) return null;
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  const wake = Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+  const bed = (((wake - goalH * 60 - fallAsleepMin) % 1440) + 1440) % 1440;
+  return { bed: Math.round(bed / 5) * 5 % 1440, wake };
+}

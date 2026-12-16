@@ -5,12 +5,13 @@ import type { Settings } from '../../config/defaults';
 import type { BodyData } from '../../data/body';
 import type { BodyLog } from '../../data/bodylog';
 import { useNight } from '../../data/sleep';
-import { buildNight, bedtimeShift, eveningMinutes, type Stage } from '../../rules/sleep';
+import { buildNight, bedtimeShift, eveningMinutes, bedtimeTarget, clockMinutes, type Stage } from '../../rules/sleep';
 import { stepsSummary } from '../../rules/cardio';
 import { addDays, localDate } from '../../lib/dates';
 import { go } from '../../lib/route';
 
 const hm = (min: number) => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
+const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const ROWS: { stage: Stage; label: string }[] = [
   { stage: 'awake', label: 'Awake' }, { stage: 'rem', label: 'REM' }, { stage: 'core', label: 'Core' }, { stage: 'deep', label: 'Deep' },
@@ -29,6 +30,7 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
     const earlier = d.recovery.filter((r) => r.date < today && r.date >= addDays(today, -14) && r.sleep_start).map((r) => eveningMinutes(Date.parse(r.sleep_start!)));
     return bedtimeShift(eveningMinutes(t), earlier);
   }, [d, night]);
+  const bedtime = useMemo(() => bedtimeTarget(d.recovery.filter((r) => r.date >= addDays(today, -14) && r.sleep_end).map((r) => clockMinutes(Date.parse(r.sleep_end!))), s.recovery.sleepTargetH), [d, s]);
   const week = [...Array(7).keys()].map((i) => addDays(today, i - 6)).map((date) => ({ date, h: d.recovery.find((r) => r.date === date)?.sleep_h ?? null }));
   const asleepMin = row?.sleep_h != null ? row.sleep_h * 60 : night?.asleepMin ?? null;
   if (asleepMin === null && !week.some((w) => w.h !== null)) return null;
@@ -45,6 +47,7 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
         <div class={'next-day' + (asleepMin !== null && asleepMin < s.recovery.shortSleepH * 60 ? ' warn-text' : '')}>{asleepMin !== null ? hm(asleepMin) : '–'}</div>
         <div class="muted small">asleep · goal {goal} h{shift !== null && Math.abs(shift) >= 20 ? ` · bedtime ${Math.abs(shift)} min ${shift > 0 ? 'later' : 'earlier'} than usual` : ''}</div>
       </div>
+      {bedtime && <p class="bedtime-line">🌙 Tonight: in bed by <strong>{hhmm(bedtime.bed)}</strong> for {s.recovery.sleepTargetH} h before your usual {hhmm(bedtime.wake)} wake-up</p>}
       {night && night.staged && (
         <>
           <div class="hypno-wrap">

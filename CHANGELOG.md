@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.39.0 (2026-12-16)
+Ideas from similar apps (training, food, recovery):
+- Train: "Muscle recovery" card before Start: how recovered each muscle is from the last 4 days' sets (about 2 days after a few sets, longer after more), today's muscles first, with the body map on tap.
+- Exercise page: tap an exercise (on Train or in the session) for best set, heaviest, most reps, sessions done, the e1RM chart and the last 10 sessions.
+- Plate picture: the plates for each side are drawn to scale, coloured like gym plates, next to the "Per side" line.
+- Session bar: time since the start and "done around 19:40" at your own pace.
+- Session summary: "Share a picture of this session" (time, sets, kg lifted, new bests, top set per exercise, XP) to send to friends.
+- Food: after adding a food you stay in search ("Added …", Done closes). Recent foods show your last amount and a + that adds it in one tap.
+- Food amount: one-tap chips (Last amount, 50 to 250 g or ½ to 3 servings, ÷2, ×2).
+- Food: copy a past meal to today in one tap; an entry can be copied or moved to today, or moved to yesterday.
+- Sleep card: tonight's bedtime ("in bed by 23:15") from your usual wake time and sleep goal.
+- Every chart has a one-line summary on top (change over about 4 weeks, or the last 7 against the 7 before).
+
 ## 0.38.2 (2026-12-16)
 - Food: second try at opening the keyboard with "Add food" on iPhone (the search box now takes focus in the same moment as the tap, and the helper field has a real size).
 

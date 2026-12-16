@@ -9,7 +9,7 @@ import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { saveBatch } from '../data/food';
 import {
   scale, gramsFor, defaultMeal, targetFor, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
-  batchLeft, copyEntries, copySources, whatFits, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
+  batchLeft, copyEntries, copySources, whatFits, lastPortion, repeatPortion, amountChips, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { Sheet, Switch, Loading, primeKeyboard } from './ui';
@@ -28,7 +28,7 @@ export function Food() {
 
 type Open =
   | { kind: 'add'; meal: string }
-  | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry; batch?: Batch; preset?: { unit: string; qty: number } }
+  | { kind: 'amount'; meal: string; food: FoodRow; entry?: Entry; batch?: Batch; preset?: { unit: string; qty: number }; fromAdd?: boolean }
   | { kind: 'copy'; meal: string | null }
   | { kind: 'fits' }
   | { kind: 'editFood'; food: FoodRow }
@@ -52,18 +52,30 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   const target = targetFor(date, d.targets);
   const week = useMemo(() => weekAverage(date, today, d.entries, d.days, s.nutrition), [d, date, s]);
   const entries = d.entries.filter((e) => e.date === date).sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? ''));
-  const close = () => setOpen(null);
+  // Foods added since the add sheet opened: it stays open after each add (fast logging) and lists them.
+  const [added, setAdded] = useState<string[]>([]);
+  const close = () => { setOpen(null); setAdded([]); };
 
   /** A pot of a recipe, as a food with that pot's per-100 g values. */
   const potFood = (b: Batch, r: FoodRow): FoodRow => ({ ...r, ...b.per100, name: r.name });
   /** Picking a recipe uses its newest pot that still has food in it, else the recipe's own values. */
-  function pick(meal: string, f: FoodRow) {
+  function pick(meal: string, f: FoodRow, fromAdd = false) {
     if (f.kind === 'recipe') {
       const b = [...d.batches].reverse().find((x) => x.recipe_id === f.id && !x.finished_at && batchLeft(x, d.entries) > 0);
-      if (b) { setOpen({ kind: 'amount', meal, food: potFood(b, f), batch: b }); return; }
+      if (b) { setOpen({ kind: 'amount', meal, food: potFood(b, f), batch: b, fromAdd }); return; }
     }
-    setOpen({ kind: 'amount', meal, food: f });
+    setOpen({ kind: 'amount', meal, food: f, fromAdd });
   }
+  /** One tap on + next to a recent food: the same amount as last time, straight into the log. */
+  function repeatFood(meal: string, f: FoodRow) {
+    const last = lastPortion(d.entries, f.id);
+    const e = last && repeatPortion(f, last, date, meal, new Date().toISOString(), uuid());
+    if (!e) { pick(meal, f, true); return; }
+    update(saveEntry(d, e));
+    setAdded((a) => [...a, `${e.name} ${amountText(e)}`]);
+  }
+  /** Copies entries to today as new entries (the originals stay where they are). */
+  const copyToToday = (src: Entry[]) => update(copyInto(d, copyEntries(src, today, null, new Date().toISOString(), uuid)));
 
   /** Your own foods first (typed or scanned before), then Open Food Facts; not found = type it in. */
   async function onBarcode(meal: string, code: string) {
@@ -125,15 +137,17 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             ))}
             <div class="row-between">
               <button class="link" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: m.key }); }}>+ Add food</button>
-              <button class="link" onClick={() => setOpen({ kind: 'copy', meal: m.key })}>Copy from another day</button>
+              {date !== today && es.length > 0
+                ? <button class="link" onClick={() => copyToToday(es)}>Copy to today</button>
+                : <button class="link" onClick={() => setOpen({ kind: 'copy', meal: m.key })}>Copy from another day</button>}
             </div>
           </section>
         );
       })}
 
       {open?.kind === 'add' && (
-        <AddSheet d={d} s={s} meal={open.meal} onClose={close}
-          onPick={(food) => pick(open.meal, food)}
+        <AddSheet d={d} s={s} meal={open.meal} onClose={close} added={added}
+          onPick={(food) => pick(open.meal, food, true)} onRepeat={(food) => repeatFood(open.meal, food)}
           onRecipes={() => setOpen({ kind: 'recipes', meal: open.meal })}
           onNew={(name) => setOpen({ kind: 'new', meal: open.meal, name })}
           onQuick={() => setOpen({ kind: 'quick', meal: open.meal })}
@@ -145,10 +159,13 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         <AmountSheet food={open.food} meal={open.meal} entry={open.entry} preset={open.preset} s={s}
           target={target} before={open.entry ? withoutEntry(t, open.entry) : t}
           left={open.batch ? batchLeft(open.batch, d.entries.filter((x) => x.id !== open.entry?.id)) : undefined}
-          onClose={close} onSave={(e) => {
+          lastTime={open.entry ? undefined : lastPortion(d.entries, open.food.id)}
+          onClose={() => (open.fromAdd ? setOpen({ kind: 'add', meal: open.meal }) : close())} onSave={(e) => {
             const [d2, own] = ensureOwnCopy(d, open.food);
             update(saveEntry(d2, { ...e, food_id: own.id, batch_id: open.batch?.id ?? null, date: open.entry?.date ?? date }));
-            close();
+            // Added from search: back to search for the next food (Done closes it).
+            if (open.fromAdd && !open.entry) { setAdded((a) => [...a, `${e.name} ${amountText(e)}`]); setOpen({ kind: 'add', meal: e.meal }); }
+            else close();
           }} />
       )}
       {open?.kind === 'copy' && (
@@ -192,6 +209,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           }}
           onEditFood={(food) => setOpen({ kind: 'editFood', food })}
           onMove={(meal) => { update(saveEntry(d, { ...open.entry, meal })); close(); }}
+          onMoveDay={(day) => { update(saveEntry(d, { ...open.entry, date: day })); close(); }}
+          onCopyToday={() => { copyToToday([open.entry]); close(); }}
           onDelete={() => { update(deleteEntry(d, open.entry.id)); close(); }} />
       )}
       {open?.kind === 'new' && (
@@ -289,8 +308,8 @@ function amountText(e: Entry): string {
 
 // ---------------------------------------------------------------- add: search and recents
 
-function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecipes }: {
-  d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void;
+function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick, onScan, onRecipes }: {
+  d: FoodData; s: Settings; meal: string; added: string[]; onClose: () => void; onPick: (f: FoodRow) => void; onRepeat: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void;
 }) {
   const [q, setQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -304,18 +323,25 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
   const raw = q.trim().length >= 2 && usda ? searchFoods(usda.filter((f) => !mine.has(f.source_ref)), q, 25) : [];
   const label = s.nutrition.meals.find((m) => m.key === meal)?.label ?? meal;
   return (
-    <Sheet full title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
+    <Sheet full title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel={added.length ? 'Done' : 'Cancel'}>
+      {added.length > 0 && <p class="added-note" role="status">✓ Added {added.length === 1 ? added[0] : `${added.length} foods: ${added.slice(-3).join(', ')}`}</p>}
       <div class="add-row" style="margin-top:0">
         <input ref={searchRef} type="search" placeholder="Search foods" aria-label="Search foods" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <button class="primary" onClick={onScan}>Scan</button>
       </div>
       {!q.trim() && recents.length > 0 && <p class="muted small" style="margin-top:0.5rem">Recent</p>}
-      {results.map((f) => (
-        <button class="list-row" onClick={() => onPick(f)}>
-          <span>{f.favourite ? '★ ' : ''}{f.name}{(f.brand || f.source !== 'own') && <small class="muted block">{[f.brand, SOURCE[f.source]].filter(Boolean).join(' · ')}</small>}</span>
-          <span class="muted small nowrap">{fmt(f.kcal ?? 0)} kcal</span>
-        </button>
-      ))}
+      {results.map((f) => {
+        const last = f.kind === 'food' ? lastPortion(d.entries, f.id) : undefined;
+        const row = (
+          <button class="list-row" onClick={() => onPick(f)}>
+            <span>{f.favourite ? '★ ' : ''}{f.name}{(f.brand || f.source !== 'own' || last) && <small class="muted block">{[last && last.grams ? `last: ${amountText(last)}` : null, f.brand, SOURCE[f.source]].filter(Boolean).join(' · ')}</small>}</span>
+            <span class="muted small nowrap">{fmt(f.kcal ?? 0)} kcal</span>
+          </button>
+        );
+        return last && last.grams ? (
+          <div class="row-with-add">{row}<button class="quick-plus" aria-label={`Add ${f.name}, ${amountText(last)} like last time`} onClick={() => onRepeat(f)}>+</button></div>
+        ) : row;
+      })}
       {raw.length > 0 && <p class="muted small" style="margin-top:0.75rem">Basic foods (USDA), kcal per 100 g</p>}
       {raw.map((f) => (
         <button class="list-row" onClick={() => onPick(f)}>
@@ -336,8 +362,8 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
 
 // ---------------------------------------------------------------- amount
 
-function AmountSheet({ food, meal, entry, preset, s, left, target, before, onClose, onSave }: {
-  food: FoodRow; meal: string; entry?: Entry; preset?: { unit: string; qty: number }; s: Settings; left?: number;
+function AmountSheet({ food, meal, entry, preset, s, left, target, before, lastTime, onClose, onSave }: {
+  food: FoodRow; meal: string; entry?: Entry; preset?: { unit: string; qty: number }; s: Settings; left?: number; lastTime?: Entry;
   /** The day's target and totals without this food, to show where each macro ends up. */
   target?: Target | null; before?: DayTotals;
   onClose: () => void; onSave: (e: Entry) => void;
@@ -359,6 +385,16 @@ function AmountSheet({ food, meal, entry, preset, s, left, target, before, onClo
           <option value="g">g</option>
           {food.servings.map((sv) => <option value={sv.name}>{sv.name} ({sv.grams} g)</option>)}
         </select>
+      </div>
+      <div class="chips amount-chips" role="group" aria-label="Quick amounts">
+        {lastTime && (lastTime.serving_name ? lastTime.serving_name === unit || food.servings.some((x) => x.name === lastTime.serving_name) : true) && (lastTime.grams || lastTime.serving_qty) ? (
+          <button class="chip-btn last" onClick={() => { if (lastTime.serving_name && lastTime.serving_qty) { setUnit(lastTime.serving_name); setQty(String(lastTime.serving_qty)); } else { setUnit('g'); setQty(String(lastTime.grams)); } }}>
+            Last: {amountText(lastTime)}
+          </button>
+        ) : null}
+        {amountChips(unit).map((v) => <button class={'chip-btn' + (n === v ? ' on' : '')} onClick={() => setQty(String(v))}>{unit === 'g' ? `${v} g` : v === 0.5 ? '½' : String(v)}</button>)}
+        {n !== null && n > 0 && <button class="chip-btn" aria-label="Half" onClick={() => setQty(String(Math.round((n / 2) * 10) / 10))}>÷2</button>}
+        {n !== null && n > 0 && <button class="chip-btn" aria-label="Double" onClick={() => setQty(String(Math.round(n * 2 * 10) / 10))}>×2</button>}
       </div>
       <MealPicker s={s} value={m} onChange={setM} />
       {target && before && (
@@ -437,9 +473,12 @@ function FitsSheet({ fits, left, onClose, onPick }: { fits: Fit[]; left: MacrosL
 
 // ---------------------------------------------------------------- an eaten entry
 
-function EntrySheet({ entry, d, s, onClose, onEdit, onEditFood, onMove, onDelete }: {
-  entry: Entry; d: FoodData; s: Settings; onClose: () => void; onEdit: (f: FoodRow) => void; onEditFood: (f: FoodRow) => void; onMove: (meal: string) => void; onDelete: () => void;
+function EntrySheet({ entry, d, s, onClose, onEdit, onEditFood, onMove, onMoveDay, onCopyToday, onDelete }: {
+  entry: Entry; d: FoodData; s: Settings; onClose: () => void; onEdit: (f: FoodRow) => void; onEditFood: (f: FoodRow) => void; onMove: (meal: string) => void;
+  onMoveDay: (date: string) => void; onCopyToday: () => void; onDelete: () => void;
 }) {
+  const today = localDate();
+  const yesterday = addDays(today, -1);
   const food = entry.food_id ? d.foods.find((f) => f.id === entry.food_id) : undefined;
   return (
     <Sheet title={entry.name} onClose={onClose}>
@@ -452,6 +491,11 @@ function EntrySheet({ entry, d, s, onClose, onEdit, onEditFood, onMove, onDelete
       )}
       <p class="muted small" style="margin-top:0.5rem">Move to</p>
       <MealPicker s={s} value={entry.meal} onChange={onMove} />
+      <div class="row-gap" style="margin-top:0.5rem">
+        {entry.date !== today && <button class="secondary" onClick={onCopyToday}>Copy to today</button>}
+        {entry.date !== today && <button class="secondary" onClick={() => onMoveDay(today)}>Move to today</button>}
+        {entry.date === today && <button class="secondary" onClick={() => onMoveDay(yesterday)}>Move to yesterday</button>}
+      </div>
       <button class="secondary danger" style="margin-top:0.75rem" onClick={onDelete}>Remove from this day</button>
     </Sheet>
   );

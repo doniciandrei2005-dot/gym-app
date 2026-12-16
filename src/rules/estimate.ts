@@ -37,3 +37,13 @@ export function minutesPerSet(
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
+
+/** Working sets still to do in a session (exercises stopped for pain count as done). */
+export function setsLeft(items: { plan: unknown[]; logged: unknown[]; stoppedForPain?: boolean }[]): number {
+  return items.reduce((n, i) => n + (i.stoppedForPain ? 0 : Math.max(0, i.plan.length - i.logged.length)), 0);
+}
+
+/** Expected end time (ms) from now: sets left times your minutes per set. */
+export function finishAt(now: number, left: number, perSetMin: number): number {
+  return now + left * perSetMin * 60000;
+}

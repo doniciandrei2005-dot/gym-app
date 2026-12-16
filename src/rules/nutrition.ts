@@ -300,3 +300,25 @@ export function partyFromEntries(dayEntries: Entry[]): { alcohol_g: number; kcal
     kcal: Math.round(dayEntries.reduce((s, e) => s + e.kcal, 0)),
   };
 }
+
+/** The newest entry of a food (to repeat its amount), or undefined. */
+export function lastPortion(entries: Entry[], foodId: string): Entry | undefined {
+  let best: Entry | undefined;
+  for (const e of entries) if (e.food_id === foodId && (!best || (e.date + (e.eaten_at ?? '')) > (best.date + (best.eaten_at ?? '')))) best = e;
+  return best;
+}
+
+/** A new entry of `food` with the same amount as `last` (grams or servings), values from the food as it is now. */
+export function repeatPortion(food: Food, last: Pick<Entry, 'grams' | 'serving_name' | 'serving_qty'>, date: string, meal: string, now: string, id: string): Entry | null {
+  const grams = last.serving_name && last.serving_qty ? gramsFor(food, last.serving_qty, last.serving_name) : last.grams;
+  if (!grams || grams <= 0) return null;
+  return {
+    ...scale(food as Nutrients, grams), id, date, meal, eaten_at: now, food_id: food.id, name: food.name,
+    grams: r1(grams), serving_name: last.serving_name && last.serving_qty ? last.serving_name : null, serving_qty: last.serving_name && last.serving_qty ? last.serving_qty : null,
+  };
+}
+
+/** One-tap amounts under the amount box: grams for weighed food, counts for servings. */
+export function amountChips(unit: string): number[] {
+  return unit === 'g' ? [50, 100, 150, 200, 250] : [0.5, 1, 2, 3];
+}
