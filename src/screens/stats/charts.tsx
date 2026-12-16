@@ -18,12 +18,13 @@ function niceTicks(lo: number, hi: number): number[] {
   return out;
 }
 
-function frame(dates: string[], ys: number[], H: number, yMin?: number) {
+function frame(dates: string[], ys: number[], H: number, yMin?: number, yTop?: number) {
   const x0 = Math.min(...dates.map(t)), x1 = Math.max(...dates.map(t));
   let lo = yMin ?? Math.min(...ys), hi = Math.max(...ys);
   const padY = (hi - lo) * 0.12 || 1;
   if (yMin === undefined) lo -= padY;
-  hi += padY;
+  // A scale with a natural top (a 0-100 score) stops there instead of running past it.
+  if (yTop !== undefined && hi <= yTop) hi = yTop; else hi += padY;
   // Snap the range to whole axis steps, so there are always labels near both ends (no lone tick).
   const step = tickStep(lo, hi);
   lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step;
@@ -94,14 +95,16 @@ export function BarChart(p: BarProps) {
 }
 function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)) }: BarProps) {
   const vals = bars.filter((b) => b.y !== null);
-  const f = frame(bars.map((b) => b.date), [...vals.map((b) => b.y!), yMax ?? 0, ref ?? 0], height, 0);
+  const f = frame(bars.map((b) => b.date), [...vals.map((b) => b.y!), yMax ?? 0, ref ?? 0], height, 0, yMax);
   const n = bars.length;
-  const bw = Math.max(2, (W - PAD_L - PAD_R) / n - 2);
+  // Each bar gets its own slot: the first and last sit half a slot in from the edges, so none overlap.
+  const slot = (W - PAD_L - PAD_R) / n;
+  const bw = Math.max(2, slot - 2);
   const dates = bars.map((b) => b.date);
-  const { pick, onPointer } = usePick(dates, f.sx);
+  const sx = (d: string) => PAD_L + slot / 2 + ((t(d) - f.x0) / Math.max(1, f.x1 - f.x0)) * (W - PAD_L - PAD_R - slot);
+  const { pick, onPointer } = usePick(dates, sx);
   const show = pick ?? [...vals].pop()!.date;
   const at = bars.find((b) => b.date === show);
-  const sx = (d: string) => Math.min(W - PAD_R - bw / 2, Math.max(PAD_L + bw / 2, f.sx(d)));
   return (
     <figure class="chart">
       <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} onPointerDown={onPointer} onPointerMove={(e) => e.buttons && onPointer(e)}>

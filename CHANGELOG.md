@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1 (2026-12-16)
+- Bar charts: the first and last bars no longer overlap their neighbours; every bar has its own slot.
+- Recovery score chart stops at 100 instead of running to 150.
+
 ## 0.38.0 (2026-12-16)
 - Food: "Add food" opens with the keyboard up and the cursor in the search, so you can type straight away.
 - Exercise card: Swap, move up/down, superset and history are in a ⋯ menu, so each card is shorter. A superset shows as one blue line on the card.
