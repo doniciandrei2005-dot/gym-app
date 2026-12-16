@@ -19,7 +19,16 @@ export function useSettings(): Settings | null {
 }
 
 /** Saves a change to this user's settings (merged into what is stored). Needs a connection. */
-export async function saveSettings(change: Record<string, unknown>): Promise<void> {
+// Saves run one after another: each reads, merges and writes the whole row, so two at once
+// (e.g. the game's weekly save while you edit a number) would otherwise lose one change.
+let queue: Promise<unknown> = Promise.resolve();
+export function saveSettings(change: Record<string, unknown>): Promise<void> {
+  const run = queue.then(() => writeSettings(change));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function writeSettings(change: Record<string, unknown>): Promise<void> {
   const sb = supabase!;
   const { data, error } = await sb.from('user_settings').select('id,settings').is('deleted_at', null).maybeSingle();
   if (error) throw error;

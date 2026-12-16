@@ -240,7 +240,7 @@ function Badges({ badges }: { badges: Badge[] }) {
   return (
     <section class="card">
       <div class="card-head"><h2 class="card-title">Badges</h2><span class="muted small">{earned.length} of {badges.length}</span></div>
-      <div class="badges">
+      <div class="badge-grid">
         {earned.map((b) => <div class="bdg on"><strong>{b.title}</strong><small>{fmtDay(b.date!, false)}</small></div>)}
         {next.map((b) => (
           <div class="bdg">

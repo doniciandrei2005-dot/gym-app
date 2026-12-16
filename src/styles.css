@@ -612,7 +612,7 @@ img.blur { filter: blur(18px); }
 .news .small-btn { grid-column: 2; grid-row: 1 / span 2; }
 .news-glow { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%); background-size: 250% 100%; animation: shine 1.6s ease-out 2; }
 @keyframes shine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
-.badges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.badge-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .bdg { border: 1px dashed var(--line); border-radius: var(--r-sm); padding: 0.55rem 0.6rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .bdg strong { font-size: 0.875rem; }
 .bdg small { color: var(--muted); font-size: 0.75rem; }
