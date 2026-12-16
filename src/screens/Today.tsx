@@ -1,6 +1,6 @@
 import { stepsSummary } from '../rules/cardio';
 import { checkSchedule } from '../rules/target';
-import { dayLoad, effortTarget, effortText } from '../rules/effort';
+import { dayLoad, effortTarget, effortText, unloggedMinutes } from '../rules/effort';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
@@ -76,10 +76,16 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     const id = setTimeout(() => { try { saveBrief(s, makeBrief(s, t, d, f, log.cardio, Date.now(), log.steps ?? [])); } catch { /* best effort */ } }, 1500);
     return () => clearTimeout(id);
   }, [t, d, f, log, s]);
+  // Watch exercise minutes today that no logged session or cardio covers (Health Auto Export extras).
+  const cardioToday = (log?.cardio ?? []).filter((c) => c.date === today);
+  const cardioMinToday = Math.round(cardioToday.reduce((a, c) => a + (c.minutes ?? 0), 0));
+  const watchMin = d.daily?.find((x) => x.date === today && x.metric === 'exercise_min')?.value ?? null;
+  const extraMin = unloggedMinutes(watchMin, doneToday, cardioMinToday);
   const effort = useMemo(() => {
     const target = effortTarget(v.verdict, v.score, s.recovery.scoreCentre);
-    return target === null ? null : { target, load: dayLoad(setsToday, (log?.cardio ?? []).filter((c) => c.date === today)) };
-  }, [v, setsToday, log, s]);
+    const extra = extraMin ? [{ kind: 'easy', minutes: extraMin }] : [];
+    return target === null ? null : { target, load: dayLoad(setsToday, [...cardioToday, ...extra]) };
+  }, [v, setsToday, log, s, extraMin]);
   const rhrUp = useMemo(() => rhrRising(d.recovery, today, v.normal.restingHr, s.tips), [d, v, s]);
 
   return (
@@ -109,7 +115,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
             <span class="muted small">Today's load</span>
             <div class="effort-bar"><span style={{ width: `${Math.min(100, effort.load * 10)}%` }} /><i style={{ left: `${effort.target * 10}%` }} /></div>
             <strong class="small">{Math.round(effort.load)} of {effort.target}</strong>
-            <span class="muted small effort-text">{effortText(effort.load, effort.target)}</span>
+            <span class="muted small effort-text">{effortText(effort.load, effort.target)}{extraMin >= 10 ? ` Includes ${extraMin} Watch exercise min you didn't log.` : ''}</span>
           </div>
         )}
         {v.verdict === 'unknown' ? (
@@ -156,7 +162,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />
       <Outlook s={s} t={t} b={d} log={log} />
       <DrinksCard d={d} s={s} weight={avg.avg} update={update}
-        trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + Math.round((log?.cardio ?? []).filter((c) => c.date === today).reduce((a, c) => a + (c.minutes ?? 0), 0))} />
+        trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />
       <CheckIn d={d} row={row} update={update} tagList={s.recovery.dayTags ?? []} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
       <CheckinDue s={s} log={log} />
       <MovementCard d={d} />

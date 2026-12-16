@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.49.0 (2026-12-16)
+More of the app uses the Watch's daily numbers.
+- Recovery score: a night's HRV counts fully from 3 readings; with 1 or 2 it counts a third or two thirds, so one odd reading moves the score less.
+- Today's load and water target include Watch exercise minutes that no logged session or cardio covers (a walk, sport, a ride), shown under the load bar.
+- Training burn and maintenance tips show what the Watch says you burn, next to the app's own numbers (the app's maintenance still comes from food and weight: Watch energy often runs high).
+
+## 0.48.3 (2026-12-16)
+One reading, one row. Needs migration 0030.
+- The Shortcut and Health Auto Export round the same Apple Watch reading differently, so some readings were stored twice and counted twice in a night's HRV (up to 11 ms off). Copies are now skipped on import, existing ones hidden, and every morning worked out again.
+
 ## 0.48.2 (2026-12-16)
 Recovery score and headline agree.
 - While resting HR has no whole-night mornings to compare with, it counts as normal instead of being left out, so HRV alone no longer drives the score to the floor.

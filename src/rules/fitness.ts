@@ -63,3 +63,16 @@ export function bodyComposition(rows: Daily[]): { fat: Daily | null; lean: Daily
   const last = (m: string) => rows.filter((r) => r.metric === m).sort((a, b) => a.date.localeCompare(b.date)).pop() ?? null;
   return { fat: last('body_fat_pct'), lean: last('lean_kg') };
 }
+
+/**
+ * What the Watch says you burn: average active and total (active + resting) energy a day, over the days from `from`
+ * to `to` that have both. Apple's numbers run high for many people (Fuller 2020: energy is the least accurate
+ * wearable measure), so this is shown next to the maintenance from your food and weight, never used in its place.
+ */
+export function watchEnergy(rows: Daily[], from: string, to: string): { active: number; total: number; days: number } | null {
+  const a = series(rows, 'active_kcal'), r = series(rows, 'resting_kcal');
+  const days = [...a.keys()].filter((d) => d >= from && d <= to && r.has(d) && a.get(d)! > 0 && r.get(d)! > 0);
+  if (days.length < 3) return null;
+  const act = mean(days.map((d) => a.get(d)!))!, tot = mean(days.map((d) => a.get(d)! + r.get(d)!))!;
+  return { active: Math.round(act), total: Math.round(tot), days: days.length };
+}
