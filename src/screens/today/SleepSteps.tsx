@@ -5,9 +5,9 @@ import type { Settings } from '../../config/defaults';
 import type { BodyData } from '../../data/body';
 import type { BodyLog } from '../../data/bodylog';
 import { useNight } from '../../data/sleep';
-import { buildNight, bedtimeShift, eveningMinutes, bedtimeTarget, clockMinutes, type Stage } from '../../rules/sleep';
+import { buildNight, bedtimeShift, eveningMinutes, type Stage } from '../../rules/sleep';
+import { tonight } from '../../rules/bedtime';
 import { stepsSummary } from '../../rules/cardio';
-import { sleepDebt } from '../../rules/model';
 import { addDays, localDate } from '../../lib/dates';
 import { go } from '../../lib/route';
 
@@ -32,9 +32,7 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
     return bedtimeShift(eveningMinutes(t), earlier);
   }, [d, night]);
   // Sleep debt over 7 nights (idea 31): tonight's bedtime moves earlier to pay back about a quarter of it, at most 1 h.
-  const debt = useMemo(() => sleepDebt(d.recovery, today, s.recovery.sleepTargetH), [d, s]);
-  const payback = debt ? Math.min(60, Math.round((debt * 60) / 4 / 5) * 5) : 0;
-  const bedtime = useMemo(() => bedtimeTarget(d.recovery.filter((r) => r.date >= addDays(today, -14) && r.sleep_end).map((r) => clockMinutes(Date.parse(r.sleep_end!))), s.recovery.sleepTargetH + payback / 60), [d, s, payback]);
+  const { debt, payback, bed: bedtime } = useMemo(() => tonight(d.recovery, today, s.recovery.sleepTargetH), [d, s]);
   const week = [...Array(7).keys()].map((i) => addDays(today, i - 6)).map((date) => ({ date, h: d.recovery.find((r) => r.date === date)?.sleep_h ?? null }));
   const asleepMin = row?.sleep_h != null ? row.sleep_h * 60 : night?.asleepMin ?? null;
   if (asleepMin === null && !week.some((w) => w.h !== null)) return null;

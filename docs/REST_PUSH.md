@@ -22,7 +22,7 @@ the `rest-push` job and two names: `project_url` and `rest_push_token`.
    The function checks its own token instead, so only your database job can make it send.
 
 ## 4. Switch it on in the app
-Open the app from the Home Screen icon (not Safari) > Settings > "Rest alert on the lock screen" > Turn on,
+Open the app from the Home Screen icon (not Safari) > Settings > "Notifications" > Turn on,
 and allow notifications. Start a session, log a set, lock the phone: the notification comes when rest ends
 (up to about 5 seconds late). Skip or finishing the session cancels it.
 
@@ -30,3 +30,11 @@ and allow notifications. Start a session, log a set, lock the phone: the notific
 - Settings shows the reason when turning on fails (function not deployed, migration not run, notifications blocked).
 - Supabase > Edge Functions > rest-push > Logs shows each send.
 - iPhone Settings > Notifications > Gym must allow notifications (lock screen and banners).
+
+## Morning and evening notifications (0.45, migration 0020)
+1. Run `supabase/migrations/0020_notify_intake_coach.sql` in the SQL Editor. The last result lists four tables and
+   `job: notify`.
+2. Redeploy `rest-push`: Edge Functions > rest-push > Code, replace it with the new
+   `supabase/functions/rest-push/index.ts`, Deploy. "Verify JWT" stays off.
+3. Open the app once from the Home Screen so it saves today's brief (time zone, next session, bedtime). In
+   Settings > Notifications, press "Send a test": it should arrive within a few seconds.

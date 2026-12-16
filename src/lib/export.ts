@@ -12,6 +12,7 @@ export async function fetchAll(): Promise<Record<string, Record<string, unknown>
     const rows: Record<string, unknown>[] = [];
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await supabase!.from(t).select('*').order('id').range(from, from + PAGE - 1);
+      if (error && t === 'intake_logs') break; // before migration 0020
       if (error) throw new Error(`${t}: ${error.message}`);
       rows.push(...(data ?? []));
       if (!data || data.length < PAGE) break;

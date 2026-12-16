@@ -24,6 +24,8 @@ export interface FreshSession {
   endedAt: number;
   /** Lighter effort: "2 short" days, reduced sessions, deload. */
   easy?: boolean;
+  /** How hard it was from rep drop-off (idea 47): 0.9 easy to 1.15 hard, 1 when unknown. */
+  effort?: number;
   sets: { exercise: Pick<Exercise, 'muscle' | 'secondary_muscles'> | undefined }[];
 }
 
@@ -42,7 +44,7 @@ export function muscleFreshness(sessions: FreshSession[], now: number, scales: R
     const h = (now - s.endedAt) / 3600000;
     if (h < 0 || h > WINDOW_HOURS) continue;
     const load: Record<string, number> = {};
-    for (const x of s.sets) for (const [m, w] of muscleWeights(x.exercise)) load[m] = (load[m] ?? 0) + w * (s.easy ? 0.7 : 1);
+    for (const x of s.sets) for (const [m, w] of muscleWeights(x.exercise)) load[m] = (load[m] ?? 0) + w * (s.easy ? 0.7 : 1) * (s.effort ?? 1);
     for (const [m, l] of Object.entries(load)) {
       const r = recovered(h, hoursNeeded(m, l, scales[m] ?? 1));
       share[m] = (share[m] ?? 1) * r;

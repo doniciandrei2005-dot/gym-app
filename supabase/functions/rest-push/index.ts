@@ -1,4 +1,5 @@
-// rest-push: sends "Rest over" to your phone when a rest timer ends, even with the phone locked.
+// rest-push: sends "Rest over" to your phone when a rest timer ends, even with the phone locked, and (0020) the
+// waiting rows of push_outbox: the morning and evening notifications and "Send a test".
 // GET  -> { publicKey }: the app's push key (made and saved on first use).
 // POST -> called every few seconds by the database job (migration 0018) when a rest has ended: sends each due alert
 //         once to every phone you switched the alert on for. Needs the x-rest-push-token header the job sends.
@@ -30,24 +31,32 @@ Deno.serve(async (req) => {
     if (req.method === 'GET') return json({ publicKey: c.vapid_public });
     if (req.headers.get('x-rest-push-token') !== c.token) return json({ error: 'not allowed' }, 401);
 
-    // Claim the due alerts (mark them sent first, so a second run can't send them again).
+    // Claim the due alerts and notifications (mark them sent first, so a second run can't send them again).
     const now = new Date();
     const { data: due, error } = await db.from('rest_alerts')
       .update({ sent_at: now.toISOString() })
       .lte('ends_at', now.toISOString()).gt('ends_at', new Date(now.getTime() - 5 * 60000).toISOString()).is('sent_at', null)
       .select('user_id, label');
     if (error) throw error;
-    if (!due?.length) return json({ sent: 0 });
+    // push_outbox exists from migration 0020 on; before that this read fails and only rest alerts go out.
+    const { data: box } = await db.from('push_outbox')
+      .update({ sent_at: now.toISOString() })
+      .is('sent_at', null).gt('created_at', new Date(now.getTime() - 30 * 60000).toISOString())
+      .select('user_id, title, body, tag');
+    const out = [
+      ...(due ?? []).map((a) => ({ user_id: a.user_id as string, ttl: 60, msg: { title: 'Rest over', body: a.label ? `Next: ${a.label}` : 'Time for your next set', tag: 'rest' } })),
+      ...(box ?? []).map((b) => ({ user_id: b.user_id as string, ttl: 3600, msg: { title: b.title, body: b.body, tag: b.tag ?? 'note' } })),
+    ];
+    if (!out.length) return json({ sent: 0 });
 
     webpush.setVapidDetails('mailto:noreply@example.com', c.vapid_public, c.vapid_private);
     let sent = 0;
-    for (const a of due) {
+    for (const a of out) {
       const { data: subs } = await db.from('push_subscriptions').select('endpoint, p256dh, auth').eq('user_id', a.user_id).is('revoked_at', null);
       for (const s of subs ?? []) {
         try {
           await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-            JSON.stringify({ title: 'Rest over', body: a.label ? `Next: ${a.label}` : 'Time for your next set', tag: 'rest' }),
-            { TTL: 60, urgency: 'high' });
+            JSON.stringify(a.msg), { TTL: a.ttl, urgency: 'high' });
           sent++;
         } catch (e) {
           // The phone dropped this address (app removed, permission off): stop using it.

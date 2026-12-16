@@ -9,6 +9,7 @@ import type { DayVerdict, RecoveryDay, RecoveryContext } from './recovery';
 import type { FlaggedWeighIn } from './weight';
 import type { DayTotals, Target } from './nutrition';
 import { stallStatus, type StatSession } from './stats';
+import { swapOptions, libraryFor } from '../data/library';
 import { suggest4x4 } from './cardio';
 import {
   SOURCES, type SourceKey, proteinNeed, onDeficit, proteinPerMeal, fibreFat, stepsShift, sleepWeek, alcoholAfterLifting,
@@ -37,7 +38,8 @@ export interface Tip {
   apply?: { kind: 'proteinFloor'; grams: number } | { kind: 'deload' }
     | { kind: 'scoreWeights'; weights: { hrv: number; restingHr: number; sleep: number } }
     | { kind: 'kcalUp'; kcal: number } | { kind: 'kcalPerKg'; value: number }
-    | { kind: 'sets'; slotId: string; sets: number; label: string };
+    | { kind: 'sets'; slotId: string; sets: number; label: string }
+    | { kind: 'swap'; from: string; to: string; lib: boolean; label: string };
 }
 
 export interface TipsInput {
@@ -217,6 +219,26 @@ export function buildTips(x: TipsInput): Tip[] {
     return stallStatus(e, ss, s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw: x.bw,
       stallAfter: s.training.stall.sessionsWithoutProgress, deloadPct: s.training.stall.deloadDropPct / 100 }).stalled;
   }).map((e) => e.name);
+  // 49. A lift stuck for 3+ sessions with no fatigue signal: offer a swap to the same movement (yours first, then the library).
+  if (!hrv?.low) {
+    const inProgram = new Set(x.slots.filter((z) => !z.backup_for).map((z) => z.exercise_id));
+    const lib = libraryFor(x.exercises);
+    for (const e of x.exercises.filter((e) => e.active && inProgram.has(e.id))) {
+      const ss = x.perExercise.get(e.id) ?? [];
+      if (!ss.some((q) => q.date >= addDays(today, -14))) continue;
+      const st = stallStatus(e, ss, s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw: x.bw,
+        stallAfter: s.training.stall.sessionsWithoutProgress, deloadPct: s.training.stall.deloadDropPct / 100 });
+      if (!st.stalled) continue;
+      const o = swapOptions(e, x.exercises.filter((z) => !inProgram.has(z.id)), lib);
+      const mine = o.sameMine[0], l = o.sameLib[0];
+      const to = mine ? { to: mine.id, lib: false, label: mine.name } : l ? { to: l.key, lib: true, label: l.name } : null;
+      if (!to) continue;
+      add({ id: 'swap-' + e.id, group: 'week', tone: 'info', rank: 40, title: `${e.name}: no progress in ${st.count} sessions`,
+        body: `Holding the weight and adding reps hasn't moved it. A different variation of the same movement gives a fresh stimulus; ${to.label} trains the same muscles. You can swap back any time.`,
+        numbers: [`${st.count} sessions without a new best`], sources: ['volume'], link: 'Training', route: 'program',
+        apply: { kind: 'swap', from: e.id, ...to } });
+    }
+  }
   if (hrv?.low && stalled.length) {
     add({ id: 'deload', group: 'week', tone: 'bad', rank: 85, title: 'Time for a deload week',
       body: `A stalled lift together with a falling HRV trend points to fatigue, not too little effort. Train one week at the same weights with half the sets, then go back to the plan.`,

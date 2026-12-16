@@ -225,6 +225,7 @@ function Compare({ s, log, onClose }: { s: Settings; log: BodyLog; onClose: () =
   const [pos, setPos] = useState(50);
   const [urls, setUrls] = useState<[string | null, string | null]>([null, null]);
   const [show, setShow] = useState(false);
+  const [side, setSide] = useState(false);
   const pa = log.photos.find((p) => p.pose === pose && p.date === a), pb = log.photos.find((p) => p.pose === pose && p.date === b);
   useEffect(() => {
     setUrls([null, null]);
@@ -240,14 +241,46 @@ function Compare({ s, log, onClose }: { s: Settings; log: BodyLog; onClose: () =
         <label>Left<select value={a} onChange={(e) => setA((e.target as HTMLSelectElement).value)}>{dates.map((d) => <option value={d}>{fmtDay(d, false)}</option>)}</select></label>
         <label>Right<select value={b} onChange={(e) => setB((e.target as HTMLSelectElement).value)}>{dates.map((d) => <option value={d}>{fmtDay(d, false)}</option>)}</select></label>
       </div>
-      <div class="compare" onClick={() => setShow(true)}>
-        {urls[1] && <img src={urls[1]} alt={`${pose} ${b}`} class={show ? '' : 'blur'} />}
-        {urls[0] && <img src={urls[0]} alt={`${pose} ${a}`} class={show ? 'top' : 'top blur'} style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} />}
-        <div class="compare-line" style={{ left: `${pos}%` }} />
-        {!show && <span class="compare-hint">Tap to show</span>}
+      <div class="segmented" role="group" aria-label="View">
+        <button class={'seg' + (!side ? ' on' : '')} aria-pressed={!side} onClick={() => setSide(false)}>Slider</button>
+        <button class={'seg' + (side ? ' on' : '')} aria-pressed={side} onClick={() => setSide(true)}>Side by side</button>
       </div>
-      <input type="range" min={0} max={100} value={pos} onInput={(e) => setPos(Number((e.target as HTMLInputElement).value))} aria-label="Wipe between the two photos" />
-      <p class="muted small center-text">{fmtDay(a, false)} on the left, {fmtDay(b, false)} on the right</p>
+      {side ? (
+        <div class="compare-side" onClick={() => setShow(true)}>
+          <figure>{urls[0] && <img src={urls[0]} alt={`${pose} ${a}`} class={show ? '' : 'blur'} />}<figcaption>{fmtDay(a, false)}</figcaption></figure>
+          <figure>{urls[1] && <img src={urls[1]} alt={`${pose} ${b}`} class={show ? '' : 'blur'} />}<figcaption>{fmtDay(b, false)}</figcaption></figure>
+        </div>
+      ) : (
+        <>
+          <div class="compare" onClick={() => setShow(true)}>
+            {urls[1] && <img src={urls[1]} alt={`${pose} ${b}`} class={show ? '' : 'blur'} />}
+            {urls[0] && <img src={urls[0]} alt={`${pose} ${a}`} class={show ? 'top' : 'top blur'} style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} />}
+            <div class="compare-line" style={{ left: `${pos}%` }} />
+            {!show && <span class="compare-hint">Tap to show</span>}
+          </div>
+          <input type="range" min={0} max={100} value={pos} onInput={(e) => setPos(Number((e.target as HTMLInputElement).value))} aria-label="Wipe between the two photos" />
+          <p class="muted small center-text">{fmtDay(a, false)} on the left, {fmtDay(b, false)} on the right</p>
+        </>
+      )}
+      <CompareNumbers log={log} a={a} b={b} />
     </Sheet>
   );
+}
+
+/** What changed between the two photo dates: weeks, weight and tape (from the check-ins on or just before each date). */
+export function CompareNumbers({ log, a, b }: { log: BodyLog; a: string; b: string }) {
+  if (!a || !b || a === b) return null;
+  const [x, y] = a < b ? [a, b] : [b, a];
+  const near = (date: string) => [...log.checkins].filter((c) => c.date <= date && !c.skipped).sort((p, q) => q.date.localeCompare(p.date))[0] ?? null;
+  const ca = near(x), cb = near(y);
+  const site = (c: Checkin | null, k: string) => {
+    if (!c) return null;
+    const v = log.measurements.filter((m) => m.checkin_id === c.id && m.site === k).map((m) => m.value_cm);
+    return v.length ? v.sort((p, q) => p - q)[Math.floor(v.length / 2)] : null;
+  };
+  const weeks = Math.round((Date.parse(y) - Date.parse(x)) / (7 * 864e5));
+  const diff = (p: number | null | undefined, q: number | null | undefined, unit: string) => (p == null || q == null ? null : `${q - p > 0 ? '+' : ''}${(Math.round((q - p) * 10) / 10).toLocaleString('en-GB')} ${unit}`);
+  const parts = [`${weeks} week${weeks === 1 ? '' : 's'} apart`, diff(ca?.weight_kg, cb?.weight_kg, 'kg'), (() => { const d = diff(site(ca, 'waist'), site(cb, 'waist'), 'cm waist'); return d; })(),
+    diff(ca?.navy_bf, cb?.navy_bf, '% body fat')].filter(Boolean);
+  return <p class="small center-text" style="margin:0.4rem 0 0">{parts.join(' · ')}</p>;
 }
