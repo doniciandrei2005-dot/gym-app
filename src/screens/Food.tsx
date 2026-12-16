@@ -1,5 +1,5 @@
 // Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
 import { useUsda } from '../data/usda';
@@ -12,7 +12,7 @@ import {
   batchLeft, copyEntries, copySources, whatFits, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
 } from '../rules/nutrition';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
-import { Sheet, Switch, Loading } from './ui';
+import { Sheet, Switch, Loading, primeKeyboard } from './ui';
 import type { Settings } from '../config/defaults';
 
 const SOURCE: Record<string, string> = { own: '', off: 'Open Food Facts', usda: 'USDA', import: '' };
@@ -98,7 +98,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
         {t.carbsAreTotal && <p class="hint">Carbs on this day are total carbs (Cronometer before 16 Nov), not net.</p>}
         <div class="row-gap" style="margin-top:0.5rem">
-          <button class="primary" onClick={() => setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) })}>Add food</button>
+          <button class="primary" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }); }}>Add food</button>
           {date === today && target && t.basis !== 'estimate' && target.kcal - t.kcal > 0 && <button class="secondary" onClick={() => setOpen({ kind: 'fits' })}>What fits?</button>}
           {!entries.length && t.basis !== 'estimate' && <button class="secondary" onClick={() => setOpen({ kind: 'copy', meal: null })}>Copy a day</button>}
           <button class="secondary" onClick={() => setOpen({ kind: 'estimate' })}>{t.basis === 'estimate' ? 'Edit estimate' : 'Estimate day'}</button>
@@ -124,7 +124,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
               </button>
             ))}
             <div class="row-between">
-              <button class="link" onClick={() => setOpen({ kind: 'add', meal: m.key })}>+ Add food</button>
+              <button class="link" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: m.key }); }}>+ Add food</button>
               <button class="link" onClick={() => setOpen({ kind: 'copy', meal: m.key })}>Copy from another day</button>
             </div>
           </section>
@@ -293,6 +293,8 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
   d: FoodData; s: Settings; meal: string; onClose: () => void; onPick: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void;
 }) {
   const [q, setQ] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { searchRef.current?.focus(); }, []);
   const usda = useUsda();
   const recents = useMemo(() => recentFoods(d.foods, d.entries, meal), [d, meal]);
   const results = q.trim() ? searchFoods(d.foods, q) : recents;
@@ -303,7 +305,7 @@ function AddSheet({ d, s, meal, onClose, onPick, onNew, onQuick, onScan, onRecip
   return (
     <Sheet full title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel="Cancel">
       <div class="add-row" style="margin-top:0">
-        <input type="search" placeholder="Search foods" aria-label="Search foods" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+        <input ref={searchRef} type="search" placeholder="Search foods" aria-label="Search foods" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <button class="primary" onClick={onScan}>Scan</button>
       </div>
       {!q.trim() && recents.length > 0 && <p class="muted small" style="margin-top:0.5rem">Recent</p>}

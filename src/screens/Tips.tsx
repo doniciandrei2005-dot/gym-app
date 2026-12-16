@@ -73,13 +73,16 @@ export function Tips() {
 
 function TipCard({ tip, open, onToggle, onSnooze, onApply, days }: { tip: Tip; open: boolean; onToggle: () => void; onSnooze: () => void; onApply: () => void; days: number }) {
   const [applied, setApplied] = useState(false);
+  // When the text only repeats the title (with a few words more), the longer one becomes the title.
+  const repeats = tip.body.toLowerCase().replace(/[.\s]+$/, '').startsWith(tip.title.toLowerCase().replace(/[.\s]+$/, ''));
+  const title = repeats ? tip.body.replace(/\.\s*$/, '') : tip.title;
   return (
     <article class={'card tip tone-' + tip.tone}>
       <button class="tip-top" onClick={onToggle} aria-expanded={open}>
         <span class="tip-link">{tip.link}</span>
-        <span class="tip-title">{tip.title}</span>
+        <span class="tip-title">{title}</span>
       </button>
-      <p class="tip-body">{tip.body}</p>
+      {!repeats && <p class="tip-body">{tip.body}</p>}
       {tip.numbers.length > 0 && <div class="tip-nums">{tip.numbers.map((n) => <span class="badge">{n}</span>)}</div>}
       {open && tip.sources.length > 0 && (
         <ul class="tip-src">

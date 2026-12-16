@@ -10,7 +10,7 @@ netCarbs = carbohydrate by difference - fibre (USDA carbs are total; EU labels a
 salt = sodium mg * 2.5 / 1000. servings = [[name, grams], ...] (at most 3). Missing values are null.
 Foundation Foods win over SR Legacy for the same name. Fast-food, restaurant and baby foods are left out.
 """
-import json, sys
+import json, re, sys
 
 def num(food, *numbers):
     for want in numbers:
@@ -63,6 +63,14 @@ def convert(food):
 # Restaurant and fast-food items carry chain brand names and are of little use here.
 SKIP_CATEGORIES = {'Fast Foods', 'Restaurant Foods', 'Baby Foods'}
 
+# Branded products: USDA writes the brand as an all-capitals part of the name ("..., RED BULL").
+# They are left out so no brand names show in the app; packaged foods come from a barcode scan.
+NOT_BRANDS = {'B2', 'B3', 'B6', 'B12', 'D2', 'BBQ', 'CONCORD'}
+
+def branded(name):
+    return any(re.fullmatch(r"[A-Z][A-Z0-9'&.\- ]{1,}", seg.strip()) and seg.strip() not in NOT_BRANDS
+               for seg in name.split(','))
+
 def main(found, legacy, out):
     rows, names = [], set()
     for path, key in ((found, 'FoundationFoods'), (legacy, 'SRLegacyFoods')):
@@ -71,7 +79,7 @@ def main(found, legacy, out):
             if cat in SKIP_CATEGORIES:
                 continue
             row = convert(f)
-            if not row or row[1].lower() in names:
+            if not row or row[1].lower() in names or branded(row[1]):
                 continue
             names.add(row[1].lower())
             rows.append(row)
