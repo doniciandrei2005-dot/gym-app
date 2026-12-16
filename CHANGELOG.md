@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0 (2026-12-16)
+Monthly report (idea 54), Progress > Report:
+- One page per month (arrows to go back): sessions, sets, kg lifted, new bests, strength against your usual, strength per lift (start and end estimated 1-rep max), weight and waist change, Navy body fat, average calories, protein, carbs and fat with days on target, sleep, recovery score, HRV, resting HR, cardio and steps.
+- Highlights: the best week (strongest sessions against your usual) and what helped most or held you back, from your own strength model.
+- Save as PDF (the phone's print sheet, printed in light colours) and Share picture (one image with the six most trained lifts).
+- "Hide weight and waist" leaves body numbers out of the page, the PDF and the picture.
+
 ## 0.43.0 (2026-12-16)
 Round 3: the formulas feed each other (ideas 29-42):
 - Train: "Expected today: −3% (± 4%)" from your own sessions: recovery score, sleep, sleep debt, muscle recovery, alcohol and days off, each weighted by how much it moved your strength before (shrunk towards zero until the data show it). The two biggest reasons are named.
