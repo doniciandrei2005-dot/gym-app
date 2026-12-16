@@ -19,6 +19,7 @@ import type { TapePoint } from '../rules/links';
 import { buildModel, freshSessions, freshAt, ownScales } from './model';
 import { muscleWeights, series, sessionE1rm, change } from '../rules/stats';
 import { trend } from '../rules/weight';
+import { watchEnergy } from '../rules/fitness';
 import { targetFor } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
 import { scores } from '../rules/links';
@@ -142,5 +143,8 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
     return slot ? { ...a, slotId: slot.id, exercise: exById.get(slot.exercise_id)?.name ?? '?', from: slot.sets, to: slot.sets + a.change } : null;
   }).filter((x): x is NonNullable<typeof x> => !!x);
 
-  return { weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, cut, foodPat, range, kpk, setsAdvice };
+  const daily = b?.daily ?? [];
+  const watchWeek = watchEnergy(daily, addDays(today, -7), addDays(today, -1));
+  const watch14 = watchEnergy(daily, addDays(today, -14), addDays(today, -1));
+  return { weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, kpk, setsAdvice };
 }

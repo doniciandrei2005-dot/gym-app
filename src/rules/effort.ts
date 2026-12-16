@@ -8,6 +8,19 @@ export function dayLoad(sets: number, cardio: { kind: string; minutes: number | 
   return Math.min(10, Math.round((sets / 3 + cardioPts) * 10) / 10);
 }
 
+/**
+ * Watch exercise minutes you did not log (walks, sport, a bike ride): Apple's exercise minutes for the day less the
+ * minutes of logged sessions and cardio. Counted as easy cardio (10 min = 1 point) so the effort bar sees them.
+ */
+export function unloggedMinutes(watchMin: number | null, sessions: { started_at?: string | null; ended_at?: string | null }[], cardioMin: number): number {
+  if (!watchMin) return 0;
+  const lifted = sessions.reduce((a, x) => {
+    const m = x.started_at && x.ended_at ? (Date.parse(x.ended_at) - Date.parse(x.started_at)) / 60000 : 0;
+    return a + (m > 0 && m < 240 ? m : 0);
+  }, 0);
+  return Math.max(0, Math.round(watchMin - lifted - cardioMin));
+}
+
 /** Target for the day: rest 2, reduce 4, not-counted day 6, normal day 5-9 by score. Null without a verdict. */
 export function effortTarget(verdict: Verdict, score: number | null, centre = 50): number | null {
   if (verdict === 'unknown') return null;

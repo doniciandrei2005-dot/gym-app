@@ -100,3 +100,25 @@ describe('score while resting HR has no comparable mornings', () => {
     expect(v.score!).toBeGreaterThanOrEqual(10);
   });
 });
+
+describe('formulas using the new Health data (0.49.0)', () => {
+  it('HRV from few readings counts less', async () => {
+    const { hrvConfidence } = await import('./recovery');
+    expect(hrvConfidence(1)).toBeCloseTo(1 / 3);
+    expect(hrvConfidence(2)).toBeCloseTo(2 / 3);
+    expect(hrvConfidence(6)).toBe(1);
+    expect(hrvConfidence(null)).toBe(1);
+  });
+  it('unlogged Watch minutes', async () => {
+    const { unloggedMinutes } = await import('./effort');
+    expect(unloggedMinutes(null, [], 0)).toBe(0);
+    expect(unloggedMinutes(90, [{ started_at: '2026-12-16T10:00:00Z', ended_at: '2026-12-16T11:00:00Z' }], 10)).toBe(20);
+    expect(unloggedMinutes(30, [{ started_at: '2026-12-16T10:00:00Z', ended_at: '2026-12-16T11:00:00Z' }], 0)).toBe(0);
+  });
+  it('Watch energy needs 3 days with both numbers', async () => {
+    const { watchEnergy } = await import('./fitness');
+    const rows = ['2026-12-10', '2026-12-11', '2026-12-12'].flatMap((d) => [{ date: d, metric: 'active_kcal', value: 600 }, { date: d, metric: 'resting_kcal', value: 1900 }]);
+    expect(watchEnergy(rows.slice(0, 4), '2026-12-01', '2026-12-15')).toBeNull();
+    expect(watchEnergy(rows, '2026-12-01', '2026-12-15')).toEqual({ active: 600, total: 2500, days: 3 });
+  });
+});

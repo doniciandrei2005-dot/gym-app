@@ -10,6 +10,8 @@ export interface RecoveryDay {
   /** Sleeping heart-rate readings the resting HR came from (0028). The Shortcut sent only those before
    *  midnight (about 16), Health Auto Export the whole night (100+), so the two are not compared. */
   rhr_samples?: number | null;
+  /** HRV readings the night's average came from: the Watch takes a few a night, more when you lie still. */
+  hrv_samples?: number | null;
   /** From Health Auto Export's daily numbers (health_daily): breaths/min, sleeping wrist °C, blood oxygen %. */
   resp_rate?: number | null; wrist_temp?: number | null; spo2?: number | null;
 }
@@ -101,6 +103,10 @@ export function hrvArtifact(day: RecoveryDay, b: Baseline): boolean {
 type Parts = { hrv?: number; restingHr?: number; sleep?: number; respRate?: number; wristTemp?: number };
 /** Weight of breathing rate and of wrist temperature when the settings name none (HRV 0.55, RHR 0.45). */
 export const EXTRA_WEIGHT = 0.1;
+/** HRV readings for a night to count fully; with fewer, one odd reading moves the average a lot, so HRV counts less. */
+export const FULL_HRV_READINGS = 3;
+/** Share of HRV's weight a night gets from its readings (1 when the count is unknown, as with old rows). */
+export const hrvConfidence = (n: number | null | undefined) => (n ? Math.min(1, n / FULL_HRV_READINGS) : 1);
 
 export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules) {
   const parts: Parts = {};
@@ -118,7 +124,8 @@ export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules) {
   const wr = w.respRate ?? EXTRA_WEIGHT, wt = w.wristTemp ?? EXTRA_WEIGHT;
   if (parts.respRate !== undefined && wr > 0) { num += wr * parts.respRate; den += wr; }
   if (parts.wristTemp !== undefined && wt > 0) { num += wt * parts.wristTemp; den += wt; }
-  if (parts.hrv !== undefined) { num += w.hrv * parts.hrv; den += w.hrv; }
+  const wh = w.hrv * hrvConfidence(day.hrv_samples);
+  if (parts.hrv !== undefined) { num += wh * parts.hrv; den += wh; }
   if (parts.restingHr !== undefined) { num += w.restingHr * parts.restingHr; den += w.restingHr; }
   if (parts.sleep !== undefined && w.sleep > 0) { num += w.sleep * parts.sleep; den += w.sleep; }
   // Needs HRV or resting HR: sleep alone is not a score.

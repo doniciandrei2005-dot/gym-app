@@ -36,7 +36,7 @@ export async function loadBody(): Promise<BodyData> {
     sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
     sb.from('party_days').select('id,date').is('deleted_at', null).gte('date', since).limit(1000),
-    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,rhr_samples,alcohol,away,illness,soreness,tags').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,hrv_samples,resting_hr,rhr_samples,alcohol,away,illness,soreness,tags').is('deleted_at', null).gte('date', since).order('date').limit(1000),
     sb.from('health_daily').select('date,metric,value').gte('date', since).order('date').limit(5000),
   ]);
   for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
@@ -63,10 +63,11 @@ export async function loadBody(): Promise<BodyData> {
 /** Breathing rate, wrist temperature and blood oxygen of the night onto its morning (that day's number,
  *  else the day before: Health dates a night's reading by its evening or its morning depending on the metric). */
 export function withNightSigns<T extends RecoveryDay>(rows: T[], daily: DailyRow[]): T[] {
-  if (!daily.length) return rows;
+  const n = (x: unknown) => (x == null ? null : Number(x));
+  if (!daily.length) return rows.map((r) => ({ ...r, rhr_samples: n(r.rhr_samples), hrv_samples: n(r.hrv_samples) }));
   const by = new Map(daily.map((x) => [`${x.date}|${x.metric}`, x.value]));
   const get = (date: string, m: string) => by.get(`${date}|${m}`) ?? by.get(`${addDays(date, -1)}|${m}`) ?? null;
-  return rows.map((r) => ({ ...r, rhr_samples: r.rhr_samples == null ? null : Number(r.rhr_samples),
+  return rows.map((r) => ({ ...r, rhr_samples: n(r.rhr_samples), hrv_samples: n(r.hrv_samples),
     resp_rate: get(r.date, 'resp_rate'), wrist_temp: get(r.date, 'wrist_temp_c'), spo2: get(r.date, 'spo2') }));
 }
 
