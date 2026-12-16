@@ -3,7 +3,74 @@
 -- midnight and moved that morning's HRV (47 -> 50). The import now leaves the core metrics out of any upload
 -- summarized by day or longer (the extra metrics are still saved). The rows that upload added are hidden
 -- (deleted_at set, nothing removed) and 15-16 Dec worked out again.
+-- Also: a day's total (active energy, distance...) keeps its larger value, as an upload can carry only part of
+-- its oldest day.
 -- Safe to run again.
+
+-- One number per day for each extra metric in an upload, in fixed units. Returns the days x metrics saved.
+create or replace function public.hae_daily(uid uuid, m jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  with x as (
+    select lower(x ->> 'name') nm, lower(coalesce(x ->> 'units', '')) u, x -> 'data' d
+      from jsonb_array_elements(m) x where jsonb_typeof(x -> 'data') = 'array'),
+  k as (  -- app key, total (sum) or rate (average), unit factor
+    select x.*, c.key, c.total,
+           case
+             when c.key in ('active_kcal', 'resting_kcal') and u like 'kj%' then 1 / 4.184
+             when c.key = 'distance_km' and u in ('mi', 'mile', 'miles') then 1.609344
+             when c.key = 'distance_km' and u = 'm' then 0.001
+             when c.key = 'lean_kg' and u in ('lb', 'lbs') then 0.45359237
+             when c.key = 'wrist_temp_c' and u like '%f' then null  -- converted below
+             else 1 end f
+      from x join (values
+        ('active_energy', 'active_kcal', true), ('basal_energy_burned', 'resting_kcal', true),
+        ('apple_exercise_time', 'exercise_min', true), ('apple_stand_time', 'stand_min', true),
+        ('apple_stand_hour', 'stand_hours', true), ('apple_move_time', 'move_min', true),
+        ('flights_climbed', 'flights', true), ('walking_running_distance', 'distance_km', true),
+        ('respiratory_rate', 'resp_rate', false), ('blood_oxygen_saturation', 'spo2', false),
+        ('oxygen_saturation', 'spo2', false),
+        ('apple_sleeping_wrist_temperature', 'wrist_temp_c', false), ('sleeping_wrist_temperature', 'wrist_temp_c', false),
+        ('walking_heart_rate_average', 'walking_hr', false), ('cardio_recovery', 'cardio_recovery', false),
+        ('heart_rate_recovery_one_minute', 'cardio_recovery', false),
+        ('breathing_disturbances', 'breathing_disturbances', false), ('sleeping_breathing_disturbances', 'breathing_disturbances', false),
+        ('body_fat_percentage', 'body_fat_pct', false), ('lean_body_mass', 'lean_kg', false),
+        ('vo2_max', 'vo2max', false), ('vo2max', 'vo2max', false)
+      ) c(nm, key, total) on c.nm = x.nm),
+  r as (
+    select k.key, k.total, k.f, k.u, left(hae_time(coalesce(e ->> 'date', e ->> 'startDate')), 10)::date d,
+           coalesce(case when jsonb_typeof(e -> 'qty') = 'number' then (e ->> 'qty')::numeric end,
+                    case when jsonb_typeof(e -> 'Avg') = 'number' then (e ->> 'Avg')::numeric end) v
+      from k, lateral jsonb_array_elements(k.d) e
+     where jsonb_typeof(e) = 'object' and hae_time(coalesce(e ->> 'date', e ->> 'startDate')) is not null),
+  agg as (
+    select key, d,
+           case when bool_or(total) then sum(v) else avg(v) end * min(coalesce(f, 1)) v0,
+           min(u) u
+      from r where v is not null group by key, d),
+  fin as (
+    select key, d,
+           round(case
+             when key = 'wrist_temp_c' and u like '%f' then (v0 - 32) / 1.8
+             when key in ('spo2', 'body_fat_pct') and v0 <= 1 then v0 * 100   -- fractions to percent
+             else v0 end, 3) v
+      from agg)
+  insert into health_daily as t (user_id, date, metric, value)
+  select uid, d, key, v from fin where v is not null
+  -- 0029: a day's total only grows (an upload can carry part of its oldest day); averages take the latest.
+  on conflict (user_id, date, metric) do update
+     set value = case when t.metric in ('active_kcal', 'resting_kcal', 'exercise_min', 'stand_min', 'stand_hours',
+                                        'move_min', 'flights', 'distance_km')
+                      then greatest(t.value, excluded.value) else excluded.value end,
+         updated_at = now()
+   where t.value is distinct from (case when t.metric in ('active_kcal', 'resting_kcal', 'exercise_min', 'stand_min',
+                                        'stand_hours', 'move_min', 'flights', 'distance_km')
+                      then greatest(t.value, excluded.value) else excluded.value end);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.hae_daily(uuid, jsonb) from public, anon, authenticated;
 
 create or replace function public.health_ingest_hae(jsonb) returns jsonb
 language plpgsql security definer set search_path = public set statement_timeout = '30s' as $$

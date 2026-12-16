@@ -2,6 +2,7 @@
 
 ## 0.48.1 (2026-12-16)
 Daily-summary uploads only add the extra metrics. Needs migration 0029.
+- A day's total (active energy, distance...) keeps its larger value: an upload can carry only part of its oldest day.
 - The first "Gym extras" upload also had heart rate, HRV, sleep, steps, VO2 max and weight ticked; as day summaries they were saved as midnight readings and moved that morning's HRV. Uploads summarized by day now leave those out (with a note in the reply), and the 12 rows from that upload are hidden.
 
 ## 0.48.0 (2026-12-16)
