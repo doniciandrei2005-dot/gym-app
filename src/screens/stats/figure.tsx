@@ -18,7 +18,15 @@ export const depth = (pct: number) => Math.round(40 + Math.min(60, Math.abs(pct)
 const pctText = (v: number | null | undefined) => (v === null || v === undefined ? 'no data yet' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
 const nice = (r: Region) => r.muscle.replace(/-/g, ' ');
 
-export function MuscleFigure({ change, labels }: { change: Record<string, number | null>; labels: Record<string, string> }) {
+type Lvl = 'none' | 'down' | 'flat' | 'up';
+/**
+ * change: per muscle group, the value to colour by. By default a strength change (see level/depth);
+ * another use passes its own levelOf, depthOf and textOf (e.g. how recovered each muscle is).
+ */
+export function MuscleFigure({ change, labels, levelOf = level, depthOf = depth, textOf = pctText }: {
+  change: Record<string, number | null>; labels: Record<string, string>;
+  levelOf?: (v: number | null | undefined) => Lvl; depthOf?: (v: number) => number; textOf?: (v: number | null | undefined) => string;
+}) {
   const withData = useMemo(() => REGIONS.filter((r) => change[r.group] !== null && change[r.group] !== undefined).map((r) => r.id), [change]);
   const [picked, setPicked] = useState<Set<string> | null>(null); // null = all muscles with data
   const [last, setLast] = useState<Region | null>(null);
@@ -37,13 +45,13 @@ export function MuscleFigure({ change, labels }: { change: Record<string, number
           {REGIONS.map((r) => {
             const on = sel.has(r.id);
             const v = change[r.group];
-            const lv = level(v);
-            const fill = on && (lv === 'up' || lv === 'down') ? `color-mix(in srgb, var(--lvl-${lv}) ${depth(v!)}%, #ffffff)` : undefined;
+            const lv = levelOf(v);
+            const fill = on && (lv === 'up' || lv === 'down') ? `color-mix(in srgb, var(--lvl-${lv}) ${depthOf(v!)}%, #ffffff)` : undefined;
             return (
               <path id={r.id} data-muscle={r.id} data-group={r.group} d={r.d}
                 class={`m${on ? ` on ${lv}` : ''}${last?.id === r.id ? ' last' : ''}`} style={{ fill }}
                 onClick={() => toggle(r)}>
-                <title>{nice(r)}, {r.side} ({labels[r.group] ?? r.group}): {pctText(change[r.group])}</title>
+                <title>{nice(r)}, {r.side} ({labels[r.group] ?? r.group}): {textOf(change[r.group])}</title>
               </path>
             );
           })}
@@ -54,7 +62,7 @@ export function MuscleFigure({ change, labels }: { change: Record<string, number
         <button class="small-btn" onClick={() => { setPicked(new Set()); setLast(null); }}>None</button>
       </div>
       <p class="figure-readout" aria-live="polite">
-        {last ? <><strong>{labels[last.group] ?? last.group}</strong> <span class="muted">({nice(last)}, {last.side})</span> {pctText(change[last.group])}</>
+        {last ? <><strong>{labels[last.group] ?? last.group}</strong> <span class="muted">({nice(last)}, {last.side})</span> {textOf(change[last.group])}</>
           : <span class="muted">Tap a muscle to select it or clear it.</span>}
       </p>
     </>

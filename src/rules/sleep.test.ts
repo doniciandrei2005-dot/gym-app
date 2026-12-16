@@ -32,3 +32,13 @@ describe('sleep stages', () => {
     expect(bedtimeShift(330, [300])).toBeNull();
   });
 });
+
+import { bedtimeTarget } from './sleep';
+describe('bedtime target', () => {
+  it('works back from the usual wake time', () => {
+    expect(bedtimeTarget([450, 455, 440, 460, 450], 8)).toEqual({ bed: 1395, wake: 450 }) // 07:30 wake - 8 h - 15 min = 23:15;
+  });
+  it('needs 5 nights', () => {
+    expect(bedtimeTarget([450, 455], 8)).toBeNull();
+  });
+});

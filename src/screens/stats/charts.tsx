@@ -47,12 +47,41 @@ function usePick(dates: string[], sx: (d: string) => number) {
   return { pick, onPointer };
 }
 
+const DAY = 86400000;
+const signed = (v: number, f: (x: number) => string) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${f(Math.abs(v))}`;
+
+/** One line over a line chart: the change from about `days` ago to the latest reading. */
+export function lineSummary(pts: { date: string; y: number }[], unit: string, f: (v: number) => string, days = 28): string | null {
+  const p = [...pts].sort((a, b) => a.date.localeCompare(b.date));
+  if (p.length < 2) return null;
+  const last = p[p.length - 1];
+  const cut = t(last.date) - days * DAY;
+  const base = [...p].reverse().find((x) => t(x.date) <= cut) ?? p[0];
+  const span = Math.round((t(last.date) - t(base.date)) / DAY);
+  if (span < 3 || base === last) return null;
+  const when = span >= 14 ? `${Math.round(span / 7)} weeks` : `${span} days`;
+  const u = unit ? ` ${unit}` : '';
+  return `${signed(last.y - base.y, f)}${u} in ${when} · now ${f(last.y)}${u}`;
+}
+
+/** One line over a bar chart: average of the last n bars, and the change from the n before. */
+export function barSummary(bars: { y: number | null }[], unit: string, f: (v: number) => string, n = 7): string | null {
+  const vals = bars.map((b) => b.y).filter((y): y is number => y !== null);
+  if (vals.length < 3) return null;
+  const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const now = vals.slice(-n), before = vals.slice(-2 * n, -n);
+  const u = unit ? ` ${unit}` : '';
+  const head = `Average of the last ${now.length}: ${f(avg(now))}${u}`;
+  return before.length >= 3 ? `${head} (${signed(avg(now) - avg(before), f)} vs the ${before.length} before)` : head;
+}
+
 /** Dots (raw readings) plus an optional line (e.g. an average or e1RM trend). */
-type LineProps = { dots: Pt[]; line?: Pt[]; unit: string; height?: number; fmt?: (v: number) => string; label: string };
+type LineProps = { dots: Pt[]; line?: Pt[]; unit: string; height?: number; fmt?: (v: number) => string; label: string; summary?: string | false };
 export function LineChart(p: LineProps) {
   return p.dots.length + (p.line?.length ?? 0) < 2 ? <p class="muted small">Not enough data for a chart yet.</p> : <Line {...p} />;
 }
-function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label }: LineProps) {
+function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label, summary }: LineProps) {
+  const sum = summary === false ? null : summary ?? lineSummary(line && line.length > 1 ? line : dots, unit, fmt);
   const all = [...dots, ...(line ?? [])];
   const f = frame(all.map((p) => p.date), all.map((p) => p.y), height);
   const dates = [...new Set(all.map((p) => p.date))].sort();
@@ -62,6 +91,7 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
   const path = line && line.length > 1 ? 'M' + line.map((p) => `${f.sx(p.date).toFixed(1)},${f.sy(p.y).toFixed(1)}`).join('L') : null;
   return (
     <figure class="chart">
+      {sum && <p class="chart-summary">{sum}</p>}
       <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} onPointerDown={onPointer} onPointerMove={(e) => e.buttons && onPointer(e)}>
         {f.ticks.map((v) => (
           <g>
@@ -88,12 +118,13 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
 /** Daily bars from a baseline, each with its own colour class; optional reference line. */
 type BarProps = {
   bars: { date: string; y: number | null; cls: string; note?: string }[]; unit: string; height?: number; ref?: number; refLabel?: string;
-  yMax?: number; label: string; fmt?: (v: number) => string;
+  yMax?: number; label: string; fmt?: (v: number) => string; summary?: string | false;
 };
 export function BarChart(p: BarProps) {
   return p.bars.filter((b) => b.y !== null).length < 2 ? <p class="muted small">Not enough data for a chart yet.</p> : <Bars {...p} />;
 }
-function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)) }: BarProps) {
+function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)), summary }: BarProps) {
+  const sum = summary === false ? null : summary ?? barSummary(bars, unit, fmt);
   const vals = bars.filter((b) => b.y !== null);
   const f = frame(bars.map((b) => b.date), [...vals.map((b) => b.y!), yMax ?? 0, ref ?? 0], height, 0, yMax);
   const n = bars.length;
@@ -107,6 +138,7 @@ function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: 
   const at = bars.find((b) => b.date === show);
   return (
     <figure class="chart">
+      {sum && <p class="chart-summary">{sum}</p>}
       <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} onPointerDown={onPointer} onPointerMove={(e) => e.buttons && onPointer(e)}>
         {f.ticks.map((v) => (
           <g>

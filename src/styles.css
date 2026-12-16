@@ -720,3 +720,41 @@ img.blur { filter: blur(18px); }
 .sum-row .list-row { border-bottom: 0; }
 .sum-detail { padding: 0 0 0.7rem; }
 .badge.xp, .badge.best { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- 0.39: faster food logging, plates, clock, exercise page, freshness ---------- */
+.chip-btn { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 0.4rem 0.75rem; font-size: 0.875rem; min-height: 36px; font-variant-numeric: tabular-nums; }
+.chip-btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.chip-btn.last { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.amount-chips { margin: 0.6rem 0 0.2rem; }
+.row-with-add { display: flex; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--line); }
+.row-with-add .list-row { flex: 1; min-width: 0; border-bottom: 0; }
+.quick-plus { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--accent-soft); color: var(--accent); font-size: 1.4rem; font-weight: 600; line-height: 1; }
+.quick-plus:active { background: var(--accent); color: var(--accent-text); }
+.added-note { margin: 0 0 0.5rem; padding: 0.45rem 0.7rem; border-radius: var(--r-sm); background: var(--green-soft); color: var(--text); font-size: 0.875rem; }
+.plan-list li:has(.plan-row) { padding: 0; }
+.plan-row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; width: 100%; padding: 0.55rem 0; background: none; border: 0; color: var(--text); text-align: left; font-size: inherit; }
+.session-clock { display: block; margin-top: 0.15rem; font-variant-numeric: tabular-nums; }
+.plate-hint { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.35rem; }
+.plate-hint p { margin: 0; }
+.plate-pic { display: flex; align-items: center; height: 44px; gap: 2px; flex: none; }
+.plate-pic .sleeve-in { width: 6px; height: 30%; background: var(--muted); border-radius: 2px; }
+.plate-pic .sleeve { width: 14px; height: 14%; background: var(--muted); border-radius: 0 3px 3px 0; opacity: 0.7; }
+.plate { width: 11px; border-radius: 3px; display: flex; align-items: center; justify-content: center; background: #8b939e; }
+.plate small { display: none; }
+.plate.p25 { background: #d6363c; width: 13px; }
+.plate.p20 { background: #2f5bea; width: 12px; }
+.plate.p15 { background: #e0a800; }
+.plate.p10 { background: #23935a; }
+.plate.p5 { background: #e9ecef; border: 1px solid #b8bec6; }
+.plate.p2-5 { background: #3a3f46; width: 8px; }
+.plate.p1-25 { background: #b8bec6; width: 7px; }
+.records-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.6rem 0; }
+.rec { background: var(--sunk); border-radius: var(--r-sm); padding: 0.55rem 0.7rem; display: flex; flex-direction: column; gap: 0.1rem; }
+.rec strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.sheet-sub { font-size: 0.9375rem; margin: 0.9rem 0 0.3rem; }
+.chart-summary { margin: 0 0 0.35rem; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bedtime-line { margin: 0.4rem 0 0.2rem; padding: 0.45rem 0.7rem; border-radius: var(--r-sm); background: var(--accent-soft); font-size: 0.875rem; }
+.share-btn { width: 100%; margin: 0.25rem 0 0.75rem; }
+.chip.fresh.mid { background: var(--yellow-soft); border-color: transparent; }
+.chip.fresh.low { background: var(--red-soft); border-color: transparent; }
+.chip.fresh.today { font-weight: 650; }
