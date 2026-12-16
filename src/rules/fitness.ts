@@ -1,0 +1,65 @@
+// Daily movement and the fitness trend, from Health Auto Export's daily numbers (health_daily, 0028).
+// Pure functions: rows in, numbers and words out.
+import { addDays } from '../lib/dates';
+
+export interface Daily { date: string; metric: string; value: number }
+
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+function series(rows: Daily[], metric: string): Map<string, number> {
+  return new Map(rows.filter((r) => r.metric === metric).map((r) => [r.date, r.value]));
+}
+function avgBetween(s: Map<string, number>, from: string, to: string): { m: number | null; n: number } {
+  const xs = [...s].filter(([d]) => d >= from && d <= to).map(([, v]) => v);
+  return { m: mean(xs), n: xs.length };
+}
+
+export interface MoveItem { key: string; label: string; unit: string; today: number | null; avg30: number | null }
+const MOVE: { key: string; label: string; unit: string }[] = [
+  { key: 'active_kcal', label: 'Active energy', unit: 'kcal' },
+  { key: 'exercise_min', label: 'Exercise', unit: 'min' },
+  { key: 'distance_km', label: 'Walk + run', unit: 'km' },
+  { key: 'flights', label: 'Flights', unit: '' },
+  { key: 'stand_hours', label: 'Stand hours', unit: '' },
+];
+
+/** Today's movement against your average of the 30 days before (days with a number only). */
+export function movement(rows: Daily[], today: string): MoveItem[] {
+  return MOVE.map((m) => {
+    const s = series(rows, m.key);
+    return { ...m, today: s.get(today) ?? null, avg30: avgBetween(s, addDays(today, -30), addDays(today, -1)).m };
+  }).filter((x) => x.today !== null || x.avg30 !== null);
+}
+
+export type Direction = 'better' | 'steady' | 'worse';
+export interface TrendItem { key: string; label: string; unit: string; now: number; before: number; change: number; dir: Direction }
+const FIT: { key: string; label: string; unit: string; higherIsBetter: boolean; steady: number }[] = [
+  // Steady bands: about the day-to-day noise of each (VO2 max estimate ±1, walking HR ±2 bpm, 1-min recovery ±3 bpm).
+  { key: 'vo2max', label: 'VO2 max', unit: 'ml/kg/min', higherIsBetter: true, steady: 1 },
+  { key: 'cardio_recovery', label: 'Heart rate recovery', unit: 'bpm', higherIsBetter: true, steady: 3 },
+  { key: 'walking_hr', label: 'Walking heart rate', unit: 'bpm', higherIsBetter: false, steady: 2 },
+];
+
+/** Last 28 days against the 28 before, for each fitness marker with at least 3 days in both. */
+export function fitnessTrend(rows: Daily[], today: string): { items: TrendItem[]; overall: Direction | null } {
+  const items: TrendItem[] = [];
+  for (const f of FIT) {
+    const s = series(rows, f.key);
+    const a = avgBetween(s, addDays(today, -27), today);
+    const b = avgBetween(s, addDays(today, -55), addDays(today, -28));
+    if (a.m === null || b.m === null || a.n < 3 || b.n < 3) continue;
+    const change = a.m - b.m;
+    const good = f.higherIsBetter ? change : -change;
+    items.push({ key: f.key, label: f.label, unit: f.unit, now: a.m, before: b.m, change,
+      dir: Math.abs(change) < f.steady ? 'steady' : good > 0 ? 'better' : 'worse' });
+  }
+  if (!items.length) return { items, overall: null };
+  const score = items.reduce((n, x) => n + (x.dir === 'better' ? 1 : x.dir === 'worse' ? -1 : 0), 0);
+  return { items, overall: score > 0 ? 'better' : score < 0 ? 'worse' : 'steady' };
+}
+
+/** Latest body composition from Health (smart scale): body fat % and lean mass, with their dates. */
+export function bodyComposition(rows: Daily[]): { fat: Daily | null; lean: Daily | null } {
+  const last = (m: string) => rows.filter((r) => r.metric === m).sort((a, b) => a.date.localeCompare(b.date)).pop() ?? null;
+  return { fat: last('body_fat_pct'), lean: last('lean_kg') };
+}

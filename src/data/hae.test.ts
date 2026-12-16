@@ -21,4 +21,9 @@ describe('Health Auto Export setup link', () => {
     const b = new URLSearchParams(haeSetupLink('u', 'k', 't', 'sleep').split('?')[1]);
     expect([b.get('aggregatedata'), b.get('interval'), b.get('name')]).toEqual(['false', null, 'Gym sleep']);
   });
+  it('extras automation is daily summaries synced hourly', () => {
+    const c = new URLSearchParams(haeSetupLink('u', 'k', 't', 'extras').split('?')[1]);
+    expect([c.get('aggregatedata'), c.get('interval'), c.get('name'), c.get('syncinterval'), c.get('syncquantity')])
+      .toEqual(['true', 'days', 'Gym extras', 'hours', '1']);
+  });
 });
