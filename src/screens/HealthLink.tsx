@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { supabase, healthEndpoint, backupEndpoint, publishableKey } from '../lib/supabase';
-import { useSettings } from '../lib/settings';
-import { runHealthSync } from '../data/body';
+import { supabase, healthEndpoint, haeEndpoint, backupEndpoint, publishableKey } from '../lib/supabase';
+import { useSettings, saveSettings } from '../lib/settings';
+import { runHealthSync, haeSetupLink } from '../data/body';
 import { DEFAULTS } from '../config/defaults';
 
 interface Token { id: string; label: string | null; created_at: string; last_used_at: string | null }
@@ -78,25 +78,55 @@ function KeyList({ k, used }: { k: ReturnType<typeof useKeys>; used: string }) {
 export function HealthLink() {
   const s = useSettings() ?? DEFAULTS;
   const k = useKeys('health');
+  const [picked, setPicked] = useState<'shortcut' | 'autoexport' | null>(null);
+  const via = picked ?? s.health.via ?? 'shortcut';
+  const [saveErr, setSaveErr] = useState('');
+  const choose = (v: 'shortcut' | 'autoexport') => {
+    setPicked(v);
+    saveSettings({ health: { via: v } }).then(() => setSaveErr('')).catch((e) => setSaveErr(e.message));
+  };
   return (
     <section class="card">
       <h2 class="card-title">Apple Health</h2>
-      <p class="muted small">Every morning an iPhone Shortcut sends sleep, HRV, resting heart rate, steps and weight here, using its own key. You can revoke the key any time.</p>
+      <p class="muted small">
+        {via === 'autoexport'
+          ? 'The Health Auto Export app sends sleep, HRV, resting heart rate, heart rate, steps, VO2max and weight here by itself, every time your phone is unlocked and at most every 15 minutes. The app shows the newest data when you open it or pull down.'
+          : 'Every morning an iPhone Shortcut sends sleep, HRV, resting heart rate, steps and weight here, using its own key.'}
+        {' '}You can revoke a key any time.
+      </p>
+      <div class="segmented" role="tablist" aria-label="What sends Health data">
+        <button role="tab" class={via === 'autoexport' ? 'seg on' : 'seg'} aria-selected={via === 'autoexport'} onClick={() => choose('autoexport')}>Health Auto Export</button>
+        <button role="tab" class={via === 'shortcut' ? 'seg on' : 'seg'} aria-selected={via === 'shortcut'} onClick={() => choose('shortcut')}>Shortcut</button>
+      </div>
       <div style="height:0.5rem" />
-      <button class="primary" onClick={() => runHealthSync(s.health.shortcutName)}>Update now</button>
+      <button class="primary" onClick={() => runHealthSync({ ...s.health, via })}>{via === 'autoexport' ? 'Open Health Auto Export' : 'Update now'}</button>
       <KeyList k={k} used="Last sync" />
       {k.fresh ? (
-        <div class="callout">
-          <p><strong>Copy these into the Shortcut now.</strong> The key is shown only once.</p>
-          <CopyRow label="Address" value={healthEndpoint} />
-          <CopyRow label="apikey (public app key)" value={publishableKey} />
-          <CopyRow label="Health key (secret)" value={k.fresh} />
-          <button class="primary" onClick={() => k.setFresh(null)}>Done</button>
-        </div>
+        via === 'autoexport' ? (
+          <div class="callout">
+            <p><strong>Set up the automation now.</strong> The key is shown only once.</p>
+            <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh)}>Set up in Health Auto Export</a>
+            <p class="muted small">In the automation it opens: Data Type Health Metrics; pick Heart Rate Variability, Resting Heart Rate, Heart Rate, Sleep Analysis, Step Count, VO2 Max and Weight &amp; Body Mass; Summarize Data off; Date Range Default; then save. If the button does nothing, copy these by hand (REST API automation, JSON):</p>
+            <CopyRow label="URL" value={haeEndpoint} />
+            <CopyRow label="Header apikey" value={publishableKey} />
+            <CopyRow label="Header x-health-token" value={k.fresh} />
+            <button class="secondary" onClick={() => k.setFresh(null)}>Done</button>
+          </div>
+        ) : (
+          <div class="callout">
+            <p><strong>Copy these into the Shortcut now.</strong> The key is shown only once.</p>
+            <CopyRow label="Address" value={healthEndpoint} />
+            <CopyRow label="apikey (public app key)" value={publishableKey} />
+            <CopyRow label="Health key (secret)" value={k.fresh} />
+            <button class="primary" onClick={() => k.setFresh(null)}>Done</button>
+          </div>
+        )
       ) : (
-        <button class="secondary" onClick={() => k.create('iPhone')}>{k.tokens?.length ? 'Link another iPhone' : 'Link iPhone'}</button>
+        <button class="secondary" onClick={() => k.create(via === 'autoexport' ? 'Health Auto Export' : 'iPhone')}>
+          {via === 'autoexport' ? 'Link Health Auto Export' : k.tokens?.length ? 'Link another iPhone' : 'Link iPhone'}
+        </button>
       )}
-      {k.err && <p class="error small">{k.err}</p>}
+      {(k.err || saveErr) && <p class="error small">{k.err || saveErr}</p>}
     </section>
   );
 }

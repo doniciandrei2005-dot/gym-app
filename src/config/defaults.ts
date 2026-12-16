@@ -250,6 +250,8 @@ export interface Settings {
   health: {
     /** Name of the iPhone Shortcut that the "Sync now" button runs. */
     shortcutName: string;
+    /** What sends Health data: the iPhone Shortcut, or the Health Auto Export app (0.47.0, migration 0023). */
+    via?: 'shortcut' | 'autoexport';
     /** Sleep counts only from sources whose name contains this (the database uses the same default). */
     sleepSourceContains: string;
   };
@@ -424,7 +426,7 @@ export const DEFAULTS: Settings = {
     },
     cycling: { on: false, plus: 200 },
   },
-  health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch' },
+  health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch', via: 'shortcut' },
   muscles: {
     chest: 'Chest', front_delts: 'Front delts', side_delts: 'Side delts', rear_delts: 'Rear delts',
     triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', upper_back: 'Upper back', lats: 'Lats',

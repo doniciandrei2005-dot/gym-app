@@ -61,10 +61,22 @@ export async function dayId(userId: string, date: string): Promise<string> {
 
 import { useEffect, useState } from 'preact/hooks';
 const SYNC_KEY = 'gym:sync-started';
-/** Runs the Health sync Shortcut; the app refreshes when you come back to it. */
-export function runHealthSync(shortcutName: string) {
+/** Opens what sends Health data (the Health Auto Export app, which syncs when opened, or the Shortcut);
+ *  the app refreshes when you come back to it. */
+export function runHealthSync(h: { shortcutName: string; via?: 'shortcut' | 'autoexport' }) {
   localStorage.setItem(SYNC_KEY, String(Date.now()));
-  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(shortcutName);
+  location.href = h.via === 'autoexport' ? HAE_OPEN : 'shortcuts://run-shortcut?name=' + encodeURIComponent(h.shortcutName);
+}
+/** Health Auto Export's URL scheme (opens the app). */
+export const HAE_OPEN = 'com.HealthExport://';
+/** One-tap setup: Health Auto Export's link that fills in a REST API automation (url, headers, JSON,
+ *  readings not summarized, every 15 min, on). Metrics are still picked in the app. */
+export function haeSetupLink(endpoint: string, apikey: string, token: string): string {
+  const q = new URLSearchParams({
+    url: endpoint, name: 'Gym app', headers: `apikey,${apikey},x-health-token,${token}`,
+    format: 'json', datatype: 'healthmetrics', aggregatedata: 'false', syncinterval: 'minutes', syncquantity: '15', enabled: 'true',
+  });
+  return 'com.HealthExport://automation?' + q.toString().replace(/\+/g, '%20');
 }
 /** Body data from the phone's copy first, then fresh from the database. */
 export function useBody(): [BodyData | null, string, (d: BodyData) => void, () => void] {

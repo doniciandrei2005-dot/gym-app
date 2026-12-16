@@ -7,6 +7,8 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 
 /** Address the iPhone Shortcut posts Health data to. */
 export const healthEndpoint = url ? `${url}/rest/v1/rpc/health_ingest` : '';
+/** Address the Health Auto Export app posts to (migration 0023). */
+export const haeEndpoint = url ? `${url}/rest/v1/rpc/health_ingest_hae` : '';
 /** Address the weekly backup Shortcut downloads everything from. */
 export const backupEndpoint = url ? `${url}/rest/v1/rpc/backup_export` : '';
 export const publishableKey = key ?? '';
