@@ -226,6 +226,8 @@ export interface Settings {
     alcoholKcalPerG: number;
     /** The "vague" switch on an estimated day adds this % to the typed total. */
     vagueUpliftPct: number;
+    /** A past day with food logged that was never finished counts as complete only from this many kcal; below it, it counts as "meals missing". */
+    unfinishedMinKcal: number;
     /** A day counts as on target when kcal is inside the band and protein is at or over the floor. */
     targetCheck: {
       everyDays: number;
@@ -412,6 +414,7 @@ export const DEFAULTS: Settings = {
     ],
     alcoholKcalPerG: 7,
     vagueUpliftPct: 15,
+    unfinishedMinKcal: 1200,
     targetCheck: {
       everyDays: 14,
       startDate: null,

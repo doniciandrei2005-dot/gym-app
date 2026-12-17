@@ -172,6 +172,10 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             <button class={day?.status === 'partly' ? 'toggle on' : 'toggle'} aria-pressed={day?.status === 'partly'} onClick={() => setDay({ status: day?.status === 'partly' ? null : 'partly' })}>Meals missing</button>
           )}
         </div>
+        {date < today && t.basis === 'entries' && t.status === 'partly' && day?.status !== 'partly' && (
+          <p class="hint" style="margin-top:0.5rem">Only {fmt(t.kcal)} kcal logged and the day was never finished, so it is left out of averages and targets as meals missing.{' '}
+            <button class="link" onClick={() => setDay({ status: 'logged' })}>It was a complete day</button></p>
+        )}
         {date === today && t.basis === 'entries' && t.status === 'open' && (
           <button class="secondary" style="margin-top:0.5rem;width:100%" onClick={() => setDay({ status: 'logged' })}>✓ Finish logging today</button>
         )}

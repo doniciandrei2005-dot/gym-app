@@ -101,12 +101,27 @@ export function dayTotals(date: string, today: string, entries: Entry[], day: Nu
   }
   const sum = (k: Nutrient) => r1(es.reduce((a, e) => a + (Number(e[k]) || 0), 0));
   const sumOpt = (k: Nutrient) => (es.some((e) => e[k] !== null && e[k] !== undefined) ? sum(k) : null);
-  const status: DayTotals['status'] = !es.length ? 'empty' : day?.status === 'partly' ? 'partly' : date >= today && day?.status !== 'logged' ? 'open' : 'logged';
+  const kcal = Math.round(sum('kcal'));
+  // Finished days are whole. A past day that was never finished and is far too small (a couple of entries) is treated as meals missing.
+  const status: DayTotals['status'] = !es.length ? 'empty' : day?.status === 'partly' ? 'partly' : day?.status === 'logged' ? 'logged'
+    : date >= today ? 'open' : kcal < (s.unfinishedMinKcal ?? 0) ? 'partly' : 'logged';
   return {
-    kcal: Math.round(sum('kcal')), protein: sum('protein'), carbs: sum('net_carbs'), fat: sum('fat'),
+    kcal, protein: sum('protein'), carbs: sum('net_carbs'), fat: sum('fat'),
     fibre: sumOpt('fibre'), sugar: sumOpt('sugar'), salt: sumOpt('salt'), sat_fat: sumOpt('sat_fat'), alcohol_g: sum('alcohol_g'),
     basis: es.length ? 'entries' : 'none', status, carbsAreTotal: false,
   };
+}
+
+/** A day whose totals are whole: logged (or finished) and estimated days. "Meals missing", in-progress and empty days are not. */
+export const completeDay = (t: DayTotals) => t.status === 'logged' || t.status === 'estimated';
+
+/** Calories and protein of each complete day before today (today too once it is finished), oldest first. */
+export function intakeSeries(today: string, entries: Entry[], days: NutritionDay[], s: Settings['nutrition']) {
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const dates = [...new Set([...entries.map((e) => e.date), ...days.map((d) => d.date)])].filter((d) => d <= today).sort();
+  return dates.map((date) => ({ date, t: dayTotals(date, today, entries, byDate.get(date) ?? null, s) }))
+    .filter((r) => completeDay(r.t) && r.t.kcal > 0)
+    .map((r) => ({ date: r.date, kcal: r.t.kcal, protein: r.t.protein }));
 }
 
 /** On target: logged day inside the kcal band and at or over the protein floor. Estimated days never count. */
@@ -123,7 +138,7 @@ export function weekAverage(date: string, today: string, entries: Entry[], days:
   for (let i = 1; i <= 7; i++) {
     const d = addDays(date, -i);
     const t = dayTotals(d, today, entries, byDate.get(d) ?? null, s);
-    if (t.status === 'logged' || t.status === 'estimated') { n++; kcal += t.kcal; protein += t.protein; }
+    if (completeDay(t)) { n++; kcal += t.kcal; protein += t.protein; }
     // Carbs and fat only from days that have them (an estimated day is calories + protein only).
     if (t.status === 'logged' && t.basis !== 'estimate') { nm++; carbs += t.carbs; fat += t.fat; }
   }
