@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { theilSen, liftTrend, muscleTrends, strengthBalance, planChange, moveFirst, reviewWindow, monthEnd, type MuscleTrend } from './strengthbalance';
+import { theilSen, liftTrend, muscleTrends, strengthBalance, planChange, planTrim, siteTrends, moveFirst, reviewWindow, monthEnd, type MuscleTrend, type SiteTrend } from './strengthbalance';
 import { adaptiveRest, usualKept } from './rest';
 import { addDays } from '../lib/dates';
 import type { Exercise } from './types';
@@ -97,5 +97,36 @@ describe('adaptive rest', () => {
   it('usual reps kept from your own pairs', () => {
     expect(usualKept([0.8, 0.9, 0.85, 0.95, 0.9, 0.88].map((kept) => ({ rest: 130, kept })), 120)).toBeCloseTo(0.89, 2);
     expect(usualKept([{ rest: 60, kept: 0.5 }], 120)).toBeNull();
+  });
+});
+
+describe('size from the tape', () => {
+  const tape = (site: string, start: number, cmPerMonth: number) => [0, 14, 28, 42, 56].map((d) => ({ date: addDays('2026-10-01', d), site, value: start + (cmPerMonth * d) / 30.44 }));
+  it('trends per site, biceps relaxed stands in for flexed, waist ignored', () => {
+    const t = siteTrends([...tape('biceps_relaxed', 38, 0.4), ...tape('waist', 84, 1), ...tape('calf', 39, 0).slice(0, 2)], '2026-09-01', '2026-12-31');
+    expect(t.map((x) => x.site)).toEqual(['biceps_flexed']);
+    expect(t[0].cmPerMonth).toBeCloseTo(0.4, 2);
+  });
+  const st = (site: string, pct: number): SiteTrend => ({ site, pctPerMonth: pct, cmPerMonth: 0, tapes: 5 });
+  const strength = ['chest', 'lats', 'quads', 'hamstrings', 'biceps', 'triceps', 'side_delts'].map((m) => mt(m, 3));
+  it('flags a muscle behind on size even when its strength is typical', () => {
+    const b = strengthBalance(strength, '2026-12-31', 1, 12, [st('chest', 0.8), st('shoulders', 0.7), st('quad', 0.9), st('biceps_flexed', -0.6), st('calf', 0.6)])!;
+    expect(b.size!.median).toBe(0.7);
+    expect(b.lagging.map((l) => [l.muscle, l.why])).toEqual([['biceps', 'size'], ['triceps', 'size']]);
+    expect(b.score).toBeLessThan(100);
+  });
+  it('does not flag strength-behind when the tape says it is growing fast', () => {
+    const ms = strength.map((m) => (m.muscle === 'hamstrings' ? mt('hamstrings', 0) : m));
+    const b = strengthBalance(ms, '2026-12-31', 1, 12, [st('chest', 0.5), st('shoulders', 0.5), st('quad', 2), st('biceps_flexed', 0.5)])!;
+    expect(b.lagging).toEqual([]);
+  });
+  it('ahead on both gets a set less, keeping 10+ a week', () => {
+    const ms = strength.map((m) => (m.muscle === 'chest' ? mt('chest', 6) : m));
+    const b = strengthBalance(ms, '2026-12-31', 1, 12, [st('chest', 2), st('shoulders', 0.5), st('quad', 0.5), st('biceps_flexed', 0.5)])!;
+    expect(b.ahead.map((a) => a.muscle)).toEqual(['chest']);
+    const exs = [ex('press', 'chest'), ex('fly', 'chest')];
+    const slots = [{ id: 'a', day_type: 'push', position: 1, exercise_id: 'press', sets: 4, backup_for: null, abs_rotation: false }, { id: 'b', day_type: 'push', position: 2, exercise_id: 'fly', sets: 3, backup_for: null, abs_rotation: false }];
+    expect(planTrim('chest', 14, 2, slots, (id) => exs.find((e) => e.id === id), 10)).toMatchObject({ kind: 'less', slotId: 'a', from: 4, to: 3 });
+    expect(planTrim('chest', 11, 2, slots, (id) => exs.find((e) => e.id === id), 10)).toBeNull();
   });
 });

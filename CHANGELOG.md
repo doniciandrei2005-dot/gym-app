@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.1 (2026-12-17)
+Tape measurements now count in the muscle balance (no migration).
+- Each tape site gets its own size trend over the same 12 weeks (3+ tapes over 4+ weeks): shoulders (delts), chest (chest, lats), arm (biceps, triceps; relaxed stands in for flexed), forearm, thigh (quads, hamstrings, adductors), calf. Waist and neck are left out (mostly fat). Sites are compared with your typical site, so fat gain or loss that moves every site cancels out.
+- A muscle lags when it is behind on strength or on size, unless the other signal says it is clearly ahead. One ahead on both is "worked a lot": at month end it gets a card for one set less (only when something lags or it is over 20 sets a week, and it keeps 10+).
+- The score adds a size part when 3+ sites have a trend (45% strength evenness, 30% pairs, 25% size evenness). Renamed to Muscle balance.
+
 ## 0.53.0 (2026-12-17)
 Strength balance score, a month-end program change for muscles that lag, and adaptive rest (no migration).
 - Strength balance (0 to 100): each lift gets its own trend over the last 12 weeks (Theil-Sen slope of the estimated 1-rep max, in % a month), each muscle is the average of its main lifts, and the score is 60% how alike the muscles' rates are and 40% whether opposing groups (push/pull, quads/hamstrings, upper/lower, front/rear delts) grow at the same pace. Both are measured against your pace (the typical muscle's rate, at least 2.5% a month). Shown on Progress > Report (with the last 6 month-ends) and as a Tips card.

@@ -243,23 +243,28 @@ const MUSCLE: Record<string, string> = {
 const mName = (m: string) => MUSCLE[m] ?? m;
 const rate = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(1)}%`;
 
-/** Strength balance (0.53.0): score, its last 6 months, each muscle's monthly rate, opposing pairs, and the change for lagging muscles. */
+const SITE: Record<string, string> = { shoulders: 'Shoulders', chest: 'Chest', biceps_flexed: 'Arm', forearm: 'Forearm', quad: 'Thigh', calf: 'Calf' };
+
+/** Muscle balance (0.53.0; tape 0.53.1): score, last 6 months, each muscle's strength rate and tape, opposing pairs, and the changes. */
 function BalanceCard({ v, partial }: { v: BalanceReview; partial: boolean }) {
   const b = v.balance;
   const top = Math.max(1, ...b.muscles.map((m) => Math.abs(m.pctPerMonth)));
-  const lag = new Set(b.lagging.map((l) => l.muscle));
+  const lag = new Map(b.lagging.map((l) => [l.muscle, l.why]));
+  const ahead = new Set(b.ahead.map((l) => l.muscle));
   const change = (c: BalanceReview['changes'][number]) => {
     const n = mName(c.muscle);
     switch (c.kind) {
       case 'sets': return `${n}: one more set of ${c.exercise} (${c.from} to ${c.to}), about ${c.perWeek} more set${c.perWeek === 1 ? '' : 's'} a week.`;
+      case 'less': return `${n} (ahead on strength and size): one set less of ${c.exercise} (${c.from} to ${c.to}).`;
       case 'first': return `${n}: do ${c.exercise} first on ${c.day} day.`;
       case 'swap': return `${n}: swap ${c.exercise} for ${c.toName}.`;
       default: return `${n}: ${c.why}`;
     }
   };
+  const tag = (m: string) => (lag.get(m) === 'size' ? ' (size)' : lag.get(m) === 'both' ? ' (both)' : '');
   return (
     <section class="card">
-      <h2 class="card-title">Strength balance</h2>
+      <h2 class="card-title">Muscle balance</h2>
       <div class="balance-head">
         <strong class="balance-score">{b.score}</strong>
         <span><b>{balanceWord(b.score)}</b><small class="muted"> out of 100 · last 12 weeks{partial ? ' so far' : ''}</small></span>
@@ -269,14 +274,17 @@ function BalanceCard({ v, partial }: { v: BalanceReview; partial: boolean }) {
       )}
       <div class="balance-bars">
         {b.muscles.map((m) => (
-          <div class={'bb' + (lag.has(m.muscle) ? ' lag' : '')}>
-            <span class="bb-name">{mName(m.muscle)}</span>
+          <div class={'bb' + (lag.has(m.muscle) ? ' lag' : ahead.has(m.muscle) ? ' ahead' : '')}>
+            <span class="bb-name">{mName(m.muscle)}{tag(m.muscle)}</span>
             <span class="bb-track"><i class={m.pctPerMonth < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(m.pctPerMonth) / top) * 50}%`, [m.pctPerMonth < 0 ? 'right' : 'left']: '50%' }} /></span>
             <span class="bb-val">{rate(m.pctPerMonth)}</span>
           </div>
         ))}
       </div>
       <p class="muted small">Strength gained per month, per muscle (the average of its lifts). Typical muscle {rate(b.median)}.</p>
+      {b.size ? (
+        <p class="small"><strong>Tape, per month:</strong> {b.size.sites.map((z) => `${SITE[z.site] ?? z.site} ${z.cmPerMonth >= 0 ? '+' : '−'}${Math.abs(z.cmPerMonth).toFixed(2)} cm`).join(' · ')}</p>
+      ) : <p class="muted small">Tape check-ins add a size part once a site has 3 tapes over 4+ weeks in the last 12.</p>}
       {b.pairGaps.length > 0 && (
         <p class="small">{b.pairGaps.map((g) => `${g.label}: ${g.gap < 0.5 ? 'level' : `${g.ahead} ahead by ${g.gap.toFixed(1)}%/month`}`).join(' · ')}</p>
       )}

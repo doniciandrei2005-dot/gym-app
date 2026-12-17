@@ -85,8 +85,55 @@ export interface Balance {
   spread: number; median: number;
   muscles: MuscleTrend[];
   pairGaps: PairGap[];
-  lagging: (MuscleTrend & { behind: number })[];
+  lagging: (MuscleTrend & { behind: number; why: 'strength' | 'size' | 'both'; sizeRel: number | null })[];
+  /** Muscles ahead on both strength and tape size: the first place to take a set from. */
+  ahead: (MuscleTrend & { sizeRel: number })[];
+  /** Tape: each site's trend, the typical site, and how alike they are (null without 3+ sites with 3+ tapes). */
+  size: { sites: SiteTrend[]; median: number; even: number } | null;
   from: string; to: string;
+}
+
+// ------------------------------------------------ size from the tape
+
+export interface SiteTrend { site: string; pctPerMonth: number; cmPerMonth: number; tapes: number }
+
+/**
+ * Tape sites and the muscles under them. Arm girth is biceps and triceps (triceps are most of it), the thigh is
+ * quads, hamstrings and adductors, the chest tape goes round the lats too. Waist and neck are left out (fat).
+ */
+export const SITE_MUSCLES: Record<string, string[]> = {
+  shoulders: ['front_delts', 'side_delts', 'rear_delts'],
+  chest: ['chest', 'lats'],
+  biceps_flexed: ['biceps', 'triceps'],
+  forearm: ['forearms'],
+  quad: ['quads', 'hamstrings', 'adductors'],
+  calf: ['calves'],
+};
+
+/**
+ * Each tape site's trend over `from`..`to` (Theil-Sen, % and cm a month). Needs 3 tapes over at least 4 weeks.
+ * Biceps relaxed stands in for flexed when flexed was not measured.
+ */
+export function siteTrends(tapes: { date: string; site: string; value: number }[], from: string, to: string): SiteTrend[] {
+  const by = new Map<string, { date: string; value: number }[]>();
+  for (const t of tapes) {
+    if (t.date < from || t.date > to || !(t.value > 0)) continue;
+    by.set(t.site, [...(by.get(t.site) ?? []), t]);
+  }
+  if (!by.has('biceps_flexed') && by.has('biceps_relaxed')) by.set('biceps_flexed', by.get('biceps_relaxed')!);
+  const out: SiteTrend[] = [];
+  for (const [site, pts] of by) {
+    if (!SITE_MUSCLES[site] || pts.length < 3) continue;
+    pts.sort((a, b) => a.date.localeCompare(b.date));
+    const t0 = Date.parse(pts[0].date);
+    if ((Date.parse(pts[pts.length - 1].date) - t0) / DAY < 28) continue;
+    const xs = pts.map((p) => (Date.parse(p.date) - t0) / DAY);
+    const b = theilSen(pts.map((p, i) => ({ x: xs[i], y: Math.log(p.value) })));
+    const cm = theilSen(pts.map((p, i) => ({ x: xs[i], y: p.value })));
+    if (b === null || cm === null) continue;
+    out.push({ site, pctPerMonth: r1((Math.exp(b * MONTH) - 1) * 100), cmPerMonth: Math.round(cm * MONTH * 100) / 100, tapes: pts.length });
+  }
+  return out;
 }
 
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -98,12 +145,18 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
  */
 const MIN_PACE = 2.5;
 
+/** Tape changes are small (an arm grows a few mm a month), so their pace is at least 1.5% a month. */
+const MIN_SIZE_PACE = 1.5;
+
 /**
  * Strength balance over the 12 weeks to `to` (needs 4+ muscles with a trend). Score = 60% evenness
  * (100 × (1 − SD of the muscles' monthly rates ÷ pace)) + 40% pairs (100 × (1 − mean gap between opposing groups ÷ pace)).
- * Lagging: at least `minBehind` (1%/month), a quarter of the pace and 1 robust SD (1.4826 × MAD) under the median muscle.
+ * With tape trends for 3+ sites the score is 45% evenness + 30% pairs + 25% size evenness (the same for the sites).
+ * Behind on strength: at least `minBehind` (1%/month), a quarter of the pace and 1 robust SD (1.4826 × MAD) under the
+ * median muscle. Behind on size: its sites at least 0.5%/month and 1 robust SD under the median site.
+ * Lagging = behind on one without being ahead on the other. Ahead (worked a lot for what it gives back) = ahead on both.
  */
-export function strengthBalance(muscles: MuscleTrend[], to: string, minBehind = 1, weeks = 12): Balance | null {
+export function strengthBalance(muscles: MuscleTrend[], to: string, minBehind = 1, weeks = 12, sites: SiteTrend[] = []): Balance | null {
   if (muscles.length < 4) return null;
   const rates = muscles.map((m) => m.pctPerMonth);
   const med = median(rates);
@@ -122,10 +175,44 @@ export function strengthBalance(muscles: MuscleTrend[], to: string, minBehind = 
   const pairs = pairGaps.length ? clamp(100 * (1 - pairGaps.reduce((s, g) => s + g.gap, 0) / pairGaps.length / pace)) : null;
   const mad = median(rates.map((x) => Math.abs(x - med))) * 1.4826;
   const cut = Math.max(minBehind, pace / 4, mad);
-  const lagging = muscles.filter((m) => med - m.pctPerMonth >= cut).map((m) => ({ ...m, behind: r1(med - m.pctPerMonth) })).sort((a, b) => b.behind - a.behind);
+
+  // Size: each site against the typical site; a muscle gets the mean of its sites.
+  let size: Balance['size'] = null;
+  const sizeRel = new Map<string, number>();
+  let sizeCut = Infinity;
+  if (sites.length >= 3) {
+    const sr = sites.map((x) => x.pctPerMonth);
+    const smed = median(sr);
+    const smean = sr.reduce((a, b) => a + b, 0) / sr.length;
+    const ssd = Math.sqrt(sr.reduce((a, x) => a + (x - smean) ** 2, 0) / sr.length);
+    size = { sites: [...sites].sort((a, b) => b.pctPerMonth - a.pctPerMonth), median: r1(smed), even: Math.round(clamp(100 * (1 - ssd / Math.max(MIN_SIZE_PACE, Math.abs(smed))))) };
+    sizeCut = Math.max(0.5, median(sr.map((x) => Math.abs(x - smed))) * 1.4826);
+    const acc = new Map<string, number[]>();
+    for (const x of sites) for (const m of SITE_MUSCLES[x.site] ?? []) acc.set(m, [...(acc.get(m) ?? []), x.pctPerMonth - smed]);
+    for (const [m, v] of acc) sizeRel.set(m, r1(v.reduce((a, b) => a + b, 0) / v.length));
+  }
+
+  const lagging: Balance['lagging'] = [];
+  const ahead: Balance['ahead'] = [];
+  for (const m of muscles) {
+    const sg = med - m.pctPerMonth, z = sizeRel.get(m.muscle) ?? null;
+    const sBehind = sg >= cut, sAhead = -sg >= cut;
+    const zBehind = z !== null && -z >= sizeCut, zAhead = z !== null && z >= sizeCut;
+    if ((sBehind && !zAhead) || (zBehind && !sAhead)) {
+      lagging.push({ ...m, behind: r1(sg), sizeRel: z, why: sBehind && zBehind ? 'both' : sBehind ? 'strength' : 'size' });
+    } else if (sAhead && zAhead) ahead.push({ ...m, sizeRel: z! });
+  }
+  // Worst first: how far behind on each signal, in its own units of "clearly behind".
+  const how = (l: Balance['lagging'][number]) => Math.max(0, l.behind / cut) + (l.sizeRel !== null ? Math.max(0, -l.sizeRel / sizeCut) : 0);
+  lagging.sort((a, b) => how(b) - how(a));
+  ahead.sort((a, b) => (b.pctPerMonth - med) / cut + b.sizeRel / sizeCut - ((a.pctPerMonth - med) / cut + a.sizeRel / sizeCut));
+
+  const score = size === null
+    ? (pairs === null ? even : 0.6 * even + 0.4 * pairs)
+    : (pairs === null ? 0.65 * even + 0.35 * size.even : 0.45 * even + 0.3 * pairs + 0.25 * size.even);
   return {
-    score: Math.round(pairs === null ? even : 0.6 * even + 0.4 * pairs), even: Math.round(even), pairs: pairs === null ? null : Math.round(pairs),
-    spread: r1(spread), median: r1(med), muscles, pairGaps, lagging, from: addDays(to, -weeks * 7 + 1), to,
+    score: Math.round(score), even: Math.round(even), pairs: pairs === null ? null : Math.round(pairs),
+    spread: r1(spread), median: r1(med), muscles, pairGaps, lagging, ahead, size, from: addDays(to, -weeks * 7 + 1), to,
   };
 }
 const clamp = (x: number) => Math.max(0, Math.min(100, x));
@@ -155,7 +242,8 @@ export type PlanChange =
   | { kind: 'sets'; muscle: string; slotId: string; exercise: string; from: number; to: number; perWeek: number; setsPerWeek: number }
   | { kind: 'first'; muscle: string; slotId: string; exercise: string; day: string; setsPerWeek: number }
   | { kind: 'swap'; muscle: string; from: string; exercise: string; to: string; toName: string; lib: boolean; setsPerWeek: number }
-  | { kind: 'none'; muscle: string; setsPerWeek: number; why: string };
+  | { kind: 'none'; muscle: string; setsPerWeek: number; why: string }
+  | { kind: 'less'; muscle: string; slotId: string; exercise: string; from: number; to: number; perWeek: number; setsPerWeek: number };
 
 export interface SlotLite { id: string; day_type: string; position: number; exercise_id: string; sets: number; backup_for: string | null; abs_rotation: boolean }
 
@@ -194,4 +282,16 @@ export function moveFirst<T extends { id: string; day_type: string; position: nu
   const day = slots.filter((x) => x.day_type === s.day_type).sort((a, b) => a.position - b.position);
   const was = new Map(day.map((x) => [x.id, x.position]));
   return [s, ...day.filter((x) => x.id !== slotId)].map((x, i) => ({ ...x, position: i + 1 })).filter((x) => x.position !== was.get(x.id));
+}
+
+/**
+ * A set less for a muscle that is ahead on both strength and size, when it keeps at least `minSets` hard sets a
+ * week afterwards: it frees time and recovery for the lagging ones. Taken from its main exercise with the most sets.
+ */
+export function planTrim(muscle: string, setsPerWeek: number, timesPerWeek: number, slots: SlotLite[], exOf: (id: string) => Exercise | undefined, minSets: number): PlanChange | null {
+  const days = Math.max(0.5, timesPerWeek || 1);
+  if (setsPerWeek - days < minSets) return null;
+  const slot = slots.filter((s) => !s.backup_for && !s.abs_rotation && exOf(s.exercise_id)?.muscle === muscle && s.sets > 2).sort((a, b) => b.sets - a.sets || b.position - a.position)[0];
+  if (!slot) return null;
+  return { kind: 'less', muscle, slotId: slot.id, exercise: exOf(slot.exercise_id)?.name ?? '?', from: slot.sets, to: slot.sets - 1, perWeek: r1(days), setsPerWeek };
 }
