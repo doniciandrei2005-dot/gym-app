@@ -106,7 +106,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         {row && (
           <div class="tiles">
             <Tile label="Sleep" value={row.sleep_h !== null ? hm(row.sleep_h) : '–'} hint={`goal ${s.recovery.sleepTargetH}h`} good={row.sleep_h === null ? null : row.sleep_h >= s.recovery.shortSleepH} />
-            <Tile label="HRV" value={row.hrv_ms !== null ? `${Math.round(row.hrv_ms)}` : '–'} unit="ms" hint={v.normal.hrv ? `normal ${Math.round(v.normal.hrv)}` : ''} good={row.hrv_ms === null || !v.normal.hrv || v.hrvIgnored ? null : row.hrv_ms >= v.normal.hrv * 0.9} />
+            <Tile label="HRV" value={row.hrv_ms !== null ? `${Math.round(row.hrv_ms)}` : '–'} unit="ms" hint={v.band ? `week ${Math.round(v.band.avg7)} · normal ${Math.round(v.band.lo)}-${Math.round(v.band.hi)}` : v.normal.hrv ? `normal ${Math.round(v.normal.hrv)}` : ''} good={v.band ? v.band.status !== 'low' : row.hrv_ms === null || !v.normal.hrv || v.hrvIgnored ? null : row.hrv_ms >= v.normal.hrv * 0.9} />
             <Tile label="Resting HR" value={row.resting_hr !== null ? `${Math.round(row.resting_hr)}` : '–'} unit="bpm" hint={v.normal.restingHr ? `normal ${Math.round(v.normal.restingHr)}` : ''} good={row.resting_hr === null || !v.normal.restingHr ? null : row.resting_hr <= v.normal.restingHr + 2} />
           </div>
         )}

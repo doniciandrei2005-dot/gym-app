@@ -32,13 +32,13 @@ export const GROUPS: Group[] = [
   },
   {
     key: 'recovery', title: 'Recovery',
-    summary: (s) => `Sleep goal ${s.recovery.sleepTargetH} h · HRV low under ${num(s.recovery.reduceHrvBelow)}`,
+    summary: (s) => `Sleep goal ${s.recovery.sleepTargetH} h · HRV: your own range`,
     fields: [
       { path: 'recovery.sleepTargetH', label: 'Sleep goal', kind: 'number', unit: 'h' },
       { path: 'recovery.dayTags', label: 'Day tags on the morning check-in', kind: 'list', hint: 'Separated by commas, up to 20.' },
       { path: 'recovery.shortSleepH', label: 'Short night (session doesn\'t count against progress) under', kind: 'number', unit: 'h' },
       { path: 'recovery.restSleepBelowH', label: 'Rest day after a night under', kind: 'number', unit: 'h', nullable: true, placeholder: 'off' },
-      { path: 'recovery.reduceHrvBelow', label: 'Go lighter when HRV is under', kind: 'int', unit: 'ms', nullable: true, placeholder: 'off' },
+      { path: 'recovery.reduceHrvBelow', label: 'Go lighter when HRV is under (only until 14 mornings give your own range)', kind: 'int', unit: 'ms', nullable: true, placeholder: 'off' },
       { path: 'recovery.restRestingHrAbove', label: 'Rest when resting HR is over', kind: 'int', unit: 'bpm', nullable: true, placeholder: 'off' },
     ],
     note: 'The morning notification uses the same numbers.',

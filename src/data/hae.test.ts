@@ -26,4 +26,8 @@ describe('Health Auto Export setup link', () => {
     expect([c.get('aggregatedata'), c.get('interval'), c.get('name'), c.get('syncinterval'), c.get('syncquantity')])
       .toEqual(['true', 'days', 'Gym extras', 'hours', '1']);
   });
+  it('workouts automation sends Watch workouts', () => {
+    const w = new URLSearchParams(haeSetupLink('u', 'k', 't', 'workouts').split('?')[1]);
+    expect([w.get('datatype'), w.get('name'), w.get('headers')]).toEqual(['workouts', 'Gym workouts', 'apikey,k,x-health-token,t']);
+  });
 });

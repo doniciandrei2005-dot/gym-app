@@ -42,6 +42,13 @@ export const SOURCES = {
   mets: { label: 'Ainsworth et al. 2011, Compendium of Physical Activities', url: 'https://pubmed.ncbi.nlm.nih.gov/21681120/' },
   keytel: { label: 'Keytel et al. 2005, J Sports Sci (energy from heart rate)', url: 'https://pubmed.ncbi.nlm.nih.gov/15966347/' },
   energyDensity: { label: 'Hall 2008, Int J Obes (energy per kg of weight change)', url: 'https://pubmed.ncbi.nlm.nih.gov/17848938/' },
+  hrvRange: { label: 'Javaloyes et al. 2019, Int J Sports Physiol Perform (HRV-guided training)', url: 'https://pubmed.ncbi.nlm.nih.gov/31490431/' },
+  banister: { label: 'Banister 1991, TRIMP (training impulse)', url: 'https://www.polar.com/img/static/whitepapers/pdf/polar-training-load-pro-white-paper.pdf' },
+  foster: { label: 'Foster et al. 2001, J Strength Cond Res (session RPE)', url: 'https://pubmed.ncbi.nlm.nih.gov/11708692/' },
+  regularity: { label: 'Windred et al. 2024, Sleep (regularity vs duration)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/' },
+  hrr: { label: 'Cole et al. 1999, N Engl J Med (heart rate recovery)', url: 'https://pubmed.ncbi.nlm.nih.gov/10536127/' },
+  daylight: { label: 'Burns et al. 2023, J Affect Disord (outdoor light, UK Biobank)', url: 'https://www.ukbiobank.ac.uk/publications/time-spent-in-outdoor-light-is-associated-with-mood-sleep-and-circadian-rhythm-related-outcomes-a-cross-sectional-and-longitudinal-study-in-over-400000-uk-biobank-participants/' },
+  wearableEnergy: { label: 'Wearable energy accuracy review 2023', url: 'https://pubmed.ncbi.nlm.nih.gov/37517888/' },
   own: { label: 'Your own logs', url: '' },
 } as const;
 export type SourceKey = keyof typeof SOURCES;

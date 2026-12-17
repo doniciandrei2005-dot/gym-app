@@ -136,7 +136,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   }, [base, picks]);
   // Round 3: muscle recovery (with cardio and your own speeds) and expected strength shape today's plan.
   const [log] = useBodyLog();
-  const strains = useStrains(d, s.profile.birthYear);
+  const strains = useStrains(d, s.profile.birthYear, s.profile.sex);
   const model = useMemo(() => buildModel(d, body ?? null, log?.ready ? log.cardio : [], s, localDate(), Date.now(),
     swapped.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:')), strains), [d, body, log, s, swapped, strains]);
   const [fitOn, setFitOn] = useState(true);
@@ -317,7 +317,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
         ))}
         {!recent.length && <p class="muted">Your sessions show up here.</p>}
         {d.sessions.length > 6 && <button class="link center-link" onClick={() => setMore(!more)}>{more ? 'Show fewer' : 'Show older sessions'}</button>}
-        {recent.length > 0 && <p class="hint">Tap a session to see its sets.{strains.size > 0 ? ' ♥ is heart-rate strain from your Watch (minutes in each zone, weighted); a hard one slows muscle recovery a little.' : ''}</p>}
+        {recent.length > 0 && <p class="hint">Tap a session to see its sets.{strains.size > 0 ? ' ♥ is heart-rate strain from your Watch (Banister: minutes weighted by how close to your max you were); a hard one slows muscle recovery a little.' : ''}</p>}
       </section>
       {page && <ExerciseSheet d={d} s={s} exerciseId={page} bw={null} onClose={() => setPage(null)} />}
       {sel && (
@@ -390,7 +390,7 @@ function SessionSets({ d, sessionId, onChange }: { d: TrainingData; sessionId: s
   const total = [...groups.values()].reduce((n, g) => n + g.length, 0);
   return (
     <div class="past">
-      <p class="muted small">{total} working sets{mins && mins > 0 && mins < 400 ? `, ${mins} min` : ''}{sess?.exclude_reason ? `. Doesn't count against progress (${sess.exclude_reason.toLowerCase()})` : ''}</p>
+      <p class="muted small">{total} working sets{mins && mins > 0 && mins < 400 ? `, ${mins} min` : ''}{sess?.rpe != null ? `, effort ${sess.rpe}/10` : ''}{sess?.exclude_reason ? `. Doesn't count against progress (${sess.exclude_reason.toLowerCase()})` : ''}</p>
       {[...groups.entries()].map(([exId, sets]) => (
         <div class="past-ex">
           <div class="past-name">{d.exercises.find((e) => e.id === exId)?.name ?? 'Exercise'}</div>
@@ -1015,6 +1015,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
         ))}
         <p class="hint">Tap an exercise for its sets and XP.</p>
       </section>
+      <RpeCard s={s} />
       <SprintFinisher a={s} />
       <button class="secondary share-btn" onClick={async () => {
         const r = await shareCard(shareData({ title: DAY_LABEL[s.dayType] ?? s.dayType, date: fmtDay(s.date, false), startedAt: s.startedAt, finishedAt: s.finishedAt,
@@ -1023,6 +1024,28 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
       }}>{shared === 'saved' ? 'Picture saved' : 'Share a picture of this session'}</button>
       <button class="primary big" onClick={onClose}>Done</button>
     </>
+  );
+}
+
+const RPE_WORDS = ['Rest', 'Very easy', 'Easy', 'Moderate', 'Somewhat hard', 'Hard', 'Hard', 'Very hard', 'Very hard', 'Very hard', 'Max'];
+/** How hard the whole session felt, 0-10 (Foster's CR-10 scale). × minutes = session load (Foster 2001). */
+function RpeCard({ s }: { s: ActiveSession }) {
+  const [rpe, setRpe] = useState<number | null>(null);
+  const pick = (n: number) => {
+    setRpe(n);
+    saveSessionRow(s, { rpe: n });
+    const c = cached();
+    const row = c?.sessions.find((x) => x.id === s.id);
+    if (c && row) { row.rpe = n; storeCache(c); }
+  };
+  return (
+    <section class="card">
+      <h2 class="card-title">How hard was it overall?</h2>
+      <div class="rpe-row" role="group" aria-label="Session effort 0 to 10">
+        {[...Array(11).keys()].map((n) => <button class={'rpe-btn' + (rpe === n ? ' on' : '')} aria-pressed={rpe === n} onClick={() => pick(n)}>{n}</button>)}
+      </div>
+      <p class="hint">{rpe === null ? '0 = rest, 10 = all you had. One tap; it goes into your weekly training load.' : `${rpe}: ${RPE_WORDS[rpe]}. Saved.`}</p>
+    </section>
   );
 }
 

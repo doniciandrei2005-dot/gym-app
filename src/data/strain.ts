@@ -1,24 +1,62 @@
 // Session strain from the Watch's heart rate (idea 60), per lifting session, and how it feeds muscle recovery.
+// 17 Dec: Banister's TRIMP with your heart-rate reserve; a Watch workout over the session gives its minute-by-minute heart rate.
 import { useEffect, useState } from 'preact/hooks';
 import { loadHr } from './bodylog';
-import { trimp, hrMaxOf, strainFactor } from '../rules/strain';
+import { banister, hrMaxOf, strainFactor, restOf } from '../rules/strain';
 import { addDays, localDate } from '../lib/dates';
+import { supabase } from '../lib/supabase';
 import type { TrainingData } from './training';
 
 export interface Strain { strain: number; factor: number; perSet: number }
+export interface Workout {
+  name: string; start_at: string; end_at: string; minutes: number | null; active_kcal: number | null;
+  hr_avg: number | null; hr_max: number | null; effort: number | null; hr: [number, number][] | null; hr_recovery: [number, number][] | null;
+}
+
+/** Watch workouts since `since` (health_workouts, 0031). Empty before that migration. */
+export async function loadWorkouts(since: string): Promise<Workout[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('health_workouts').select('name,start_at,end_at,minutes,active_kcal,hr_avg,hr_max,effort,hr,hr_recovery')
+    .is('deleted_at', null).gte('start_at', since + 'T00:00:00Z').order('start_at').limit(500);
+  if (error) return [];
+  const n = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+  return (data ?? []).map((x) => ({ ...x, minutes: n(x.minutes), active_kcal: n(x.active_kcal), hr_avg: n(x.hr_avg), hr_max: n(x.hr_max), effort: n(x.effort) })) as Workout[];
+}
+
+/** The Watch's own resting HR readings of the last 30 days (awake resting HR, for the heart-rate reserve). */
+async function loadRestHr(since: string): Promise<number[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('health_samples').select('value').eq('kind', 'rhr').is('deleted_at', null)
+    .gte('start_at', since + 'T00:00:00Z').limit(200);
+  return error ? [] : (data ?? []).map((x) => Number(x.value));
+}
+
+/** Heart rate inside a session: a Watch workout covering most of it gives its own series; else the synced readings. */
+export function sessionHr(from: number, to: number, hr: { t: number; v: number }[], workouts: Workout[]): { t: number; v: number }[] {
+  for (const w of workouts) {
+    const a = Date.parse(w.start_at), b = Date.parse(w.end_at);
+    const overlap = Math.min(b, to) - Math.max(a, from);
+    if (w.hr && w.hr.length >= 5 && overlap > 0.5 * (to - from)) return w.hr.map(([t, v]) => ({ t: t * 1000, v }));
+  }
+  return hr.filter((x) => x.t >= from && x.t <= to);
+}
 
 /** Strain of each session with a start and an end time and 5+ readings inside; factor against your usual per set. */
-export function sessionStrains(d: TrainingData, hr: { t: string; v: number }[], birthYear: number | null): Map<string, Strain> {
+export function sessionStrains(d: TrainingData, hr: { t: string; v: number }[], birthYear: number | null,
+  opts: { workouts?: Workout[]; restHr?: number[]; sex?: 'male' | 'female' } = {}): Map<string, Strain> {
   const out = new Map<string, Strain>();
-  if (!hr.length) return out;
+  const workouts = opts.workouts ?? [];
+  if (!hr.length && !workouts.some((w) => w.hr?.length)) return out;
   const pts = hr.map((x) => ({ t: Date.parse(x.t), v: x.v }));
+  for (const w of workouts) for (const [t, v] of w.hr ?? []) pts.push({ t: t * 1000, v });
   const max = hrMaxOf(pts, birthYear ? new Date().getFullYear() - birthYear : null);
   if (!max) return out;
+  const rest = restOf(opts.restHr ?? []);
   const raw: { id: string; strain: number; sets: number }[] = [];
   for (const x of d.sessions) {
     if (!x.started_at) continue;
     const from = Date.parse(x.started_at), to = x.ended_at ? Date.parse(x.ended_at) : from + 90 * 60000;
-    const st = trimp(pts, from, to, max);
+    const st = banister(sessionHr(from, to, pts, workouts), from, to, max, rest, opts.sex);
     const sets = d.sets.filter((z) => z.session_id === x.id).length;
     if (st !== null && sets) raw.push({ id: x.id, strain: st, sets });
   }
@@ -28,11 +66,18 @@ export function sessionStrains(d: TrainingData, hr: { t: string; v: number }[], 
   return out;
 }
 
-/** Loads 30 days of heart rate once and works out each session's strain. Empty until loaded or without a Watch. */
-export function useStrains(d: TrainingData | null, birthYear: number | null): Map<string, Strain> {
+/** Loads 30 days of heart rate and workouts once and works out each session's strain. Empty until loaded or without a Watch. */
+export function useStrains(d: TrainingData | null, birthYear: number | null, sex: 'male' | 'female' = 'male'): Map<string, Strain> {
   const [hr, setHr] = useState<{ t: string; v: number }[]>([]);
-  useEffect(() => { loadHr(addDays(localDate(), -30)).then(setHr).catch(() => {}); }, []);
+  const [w, setW] = useState<Workout[]>([]);
+  const [rest, setRest] = useState<number[]>([]);
+  useEffect(() => {
+    const since = addDays(localDate(), -30);
+    loadHr(since).then(setHr).catch(() => {});
+    loadWorkouts(since).then(setW).catch(() => {});
+    loadRestHr(since).then(setRest).catch(() => {});
+  }, []);
   const [m, setM] = useState<Map<string, Strain>>(new Map());
-  useEffect(() => { if (d) setM(sessionStrains(d, hr, birthYear)); }, [d, hr, birthYear]);
+  useEffect(() => { if (d) setM(sessionStrains(d, hr, birthYear, { workouts: w, restHr: rest, sex })); }, [d, hr, w, rest, birthYear, sex]);
   return m;
 }

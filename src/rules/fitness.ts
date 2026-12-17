@@ -21,6 +21,7 @@ const MOVE: { key: string; label: string; unit: string }[] = [
   { key: 'distance_km', label: 'Walk + run', unit: 'km' },
   { key: 'flights', label: 'Flights', unit: '' },
   { key: 'stand_hours', label: 'Stand hours', unit: '' },
+  { key: 'daylight_min', label: 'Daylight', unit: 'min' },
 ];
 
 /** Today's movement against your average of the 30 days before (days with a number only). */
@@ -75,4 +76,47 @@ export function watchEnergy(rows: Daily[], from: string, to: string): { active: 
   if (days.length < 3) return null;
   const act = mean(days.map((d) => a.get(d)!))!, tot = mean(days.map((d) => a.get(d)! + r.get(d)!))!;
   return { active: Math.round(act), total: Math.round(tot), days: days.length };
+}
+
+/** Your own Watch calorie error (17 Dec): maintenance from your food and weight trend ÷ what the Watch said you burned
+ *  (active + resting) on the same days. Watches misjudge energy the most of anything they measure, but the error
+ *  is fairly steady per person, so a factor from your own data turns day-to-day changes into usable numbers. */
+export function watchCalibration(rows: Daily[], days: string[], maintenance: number): { factor: number; watch: number; days: number } | null {
+  const a = series(rows, 'active_kcal'), r = series(rows, 'resting_kcal');
+  const ok = days.filter((d) => (a.get(d) ?? 0) > 0 && (r.get(d) ?? 0) > 0);
+  if (ok.length < 7 || maintenance <= 0) return null;
+  const watch = mean(ok.map((d) => a.get(d)! + r.get(d)!))!;
+  return { factor: Math.round((maintenance / watch) * 100) / 100, watch: Math.round(watch), days: ok.length };
+}
+/** A whole day's burn on your scale (Watch × your factor), against your usual over the 28 days before. */
+export function burnOnDay(rows: Daily[], date: string, factor: number): { kcal: number; usual: number | null } | null {
+  const a = series(rows, 'active_kcal'), r = series(rows, 'resting_kcal');
+  const t = (d: string) => (a.has(d) && r.has(d) ? (a.get(d)! + r.get(d)!) * factor : null);
+  const k = t(date);
+  if (k === null) return null;
+  const prev = [...Array(28).keys()].map((i) => t(addDays(date, -1 - i))).filter((x): x is number => x !== null);
+  return { kcal: Math.round(k), usual: prev.length >= 7 ? Math.round(mean(prev)!) : null };
+}
+
+/** Heart rate recovery in the first minute after a workout (Apple's Cardio Recovery). 12 bpm or less was the risk
+ *  line in Cole 1999 (NEJM, 2,428 adults); well above it is good, and a rising number means fitter. */
+export function hrrRating(bpm: number): { label: string; good: boolean } {
+  if (bpm <= 12) return { label: 'low (12 or less is the risk line)', good: false };
+  if (bpm < 25) return { label: 'normal', good: true };
+  if (bpm < 40) return { label: 'good', good: true };
+  return { label: 'excellent', good: true };
+}
+
+/** Watch exercise minutes over 7 days, for the WHO weekly target (Apple counts brisk walking and harder). */
+export function watchMinutesWeek(rows: Daily[], today: string): { minutes: number; days: number } | null {
+  const s = series(rows, 'exercise_min');
+  const xs = [...Array(7).keys()].map((i) => s.get(addDays(today, -i))).filter((x): x is number => x !== undefined);
+  return xs.length >= 4 ? { minutes: Math.round(xs.reduce((n, x) => n + x, 0)), days: xs.length } : null;
+}
+
+/** Average daylight minutes a day over the 7 days before today (Time in Daylight, Watch). */
+export function daylightWeek(rows: Daily[], today: string): number | null {
+  const s = series(rows, 'daylight_min');
+  const xs = [...Array(7).keys()].map((i) => s.get(addDays(today, -1 - i))).filter((x): x is number => x !== undefined);
+  return xs.length >= 4 ? Math.round(mean(xs)!) : null;
 }
