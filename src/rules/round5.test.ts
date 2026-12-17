@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { trimToTime, rampBack, scaleSets, missedDays, tripDates } from './plan5';
+import { trimToTime, rampBack, scaleSets, missedDays, tripDates, restAdvisedDates } from './plan5';
 import { whyStalled, stallSplit, trendPerWeek, whenHit } from './stall5';
 import { trimp, hrMaxOf, strainFactor } from './strain';
 import { parseSpoken } from './voice';
@@ -47,6 +47,15 @@ describe('missed a session (62)', () => {
     expect(missedDays(['2026-12-08', '2026-12-09', '2026-12-10'], '2026-12-14', [], 3)).toBe(2);
     expect(missedDays(['2026-12-08', '2026-12-09', '2026-12-10'], '2026-12-14', ['2026-12-12'], 3)).toBe(1);
     expect(missedDays(['2026-12-12'], '2026-12-13', [], 3)).toBe(0);
+  });
+  it('a day recovery said rest is not missed (17 Dec)', () => {
+    const rest = restAdvisedDates('2026-12-13', '2026-12-16', (d) => d === '2026-12-15');
+    expect(rest).toEqual(['2026-12-15']);
+    // Trained 14th, told to rest on the 15th, back on the 16th: nothing missed.
+    expect(missedDays(['2026-12-14'], '2026-12-16', rest, 3)).toBe(0);
+    expect(missedDays(['2026-12-14'], '2026-12-16', [], 3)).toBe(1);
+    // Two rest verdicts in a row after 3 in a row: still nothing missed.
+    expect(missedDays(['2026-12-10', '2026-12-11', '2026-12-12'], '2026-12-15', ['2026-12-14'], 3)).toBe(0);
   });
   it('tripDates lists the days in range', () => {
     expect(tripDates([{ start_date: '2026-12-09', end_date: '2026-12-11' }], '2026-12-10', '2026-12-20')).toEqual(['2026-12-10', '2026-12-11']);
