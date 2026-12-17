@@ -8,6 +8,7 @@ import { useNight } from '../../data/sleep';
 import { buildNight, bedtimeShift, eveningMinutes, type Stage } from '../../rules/sleep';
 import { tonight } from '../../rules/bedtime';
 import { stepsSummary } from '../../rules/cardio';
+import { sri } from '../../rules/regularity';
 import { addDays, localDate } from '../../lib/dates';
 import { go } from '../../lib/route';
 
@@ -18,6 +19,14 @@ const ROWS: { stage: Stage; label: string }[] = [
   { stage: 'awake', label: 'Awake' }, { stage: 'rem', label: 'REM' }, { stage: 'core', label: 'Core' }, { stage: 'deep', label: 'Deep' },
 ];
 const ROW_OF: Record<Stage, number> = { awake: 0, rem: 1, core: 2, deep: 3, asleep: 2 };
+
+/** Sleep regularity this week and your usual (mean of the 30 mornings before). */
+function regularity(rec: BodyData['recovery'], today: string) {
+  const now = sri(rec, today);
+  if (now === null) return null;
+  const xs = [...Array(30).keys()].map((i) => sri(rec, addDays(today, -1 - i))).filter((x): x is number => x !== null);
+  return { now, usual: xs.length >= 7 ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null };
+}
 
 export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
   const today = localDate();
@@ -34,6 +43,7 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
   // Sleep debt over 7 nights (idea 31): tonight's bedtime moves earlier to pay back about a quarter of it, at most 1 h.
   const { debt, payback, bed: bedtime } = useMemo(() => tonight(d.recovery, today, s.recovery.sleepTargetH), [d, s]);
   const week = [...Array(7).keys()].map((i) => addDays(today, i - 6)).map((date) => ({ date, h: d.recovery.find((r) => r.date === date)?.sleep_h ?? null }));
+  const reg = useMemo(() => regularity(d.recovery, today), [d]);
   const asleepMin = row?.sleep_h != null ? row.sleep_h * 60 : night?.asleepMin ?? null;
   if (asleepMin === null && !week.some((w) => w.h !== null)) return null;
   const goal = s.recovery.sleepTargetH;
@@ -50,6 +60,7 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
         <div class="muted small">asleep · goal {goal} h{shift !== null && Math.abs(shift) >= 20 ? ` · bedtime ${Math.abs(shift)} min ${shift > 0 ? 'later' : 'earlier'} than usual` : ''}</div>
       </div>
       {bedtime && <p class="bedtime-line">🌙 Tonight: in bed by <strong>{hhmm(bedtime.bed)}</strong> for {s.recovery.sleepTargetH} h{payback ? ` + ${payback} min` : ''} before your usual {hhmm(bedtime.wake)} wake-up</p>}
+      {reg && <p class="muted small" style="margin:0.2rem 0 0">Regularity {reg.now}/100 this week{reg.usual !== null ? ` (usual ${reg.usual})` : ''}{reg.usual !== null && reg.now < reg.usual - 10 ? ': steadier bed and wake times help recovery' : ''}.</p>}
       {debt !== null && debt >= 1 && <p class="muted small" style="margin:0.2rem 0 0">Sleep debt {debt} h over the last 7 nights{payback ? ': a little earlier each night pays it back' : ''}.</p>}
       {night && night.staged && (
         <>

@@ -246,7 +246,7 @@ export function buildTips(x: TipsInput): Tip[] {
   } else if (hrv?.low) {
     add({ id: 'hrv-low', group: 'watch', tone: 'warn', rank: 50, title: 'HRV trend below normal',
       body: 'Your 7-day HRV is lower than usual. Nothing has stalled yet; protect sleep and keep the plan.',
-      numbers: [`7-day ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`], sources: ['hrv'], link: 'Recovery', route: 'today' });
+      numbers: [`7-day ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`], sources: ['hrv', 'hrvRange'], link: 'Recovery', route: 'today' });
   }
   // The weekly scorecard's own actions.
   x.weekActions.forEach((a, i) => add({ id: 'action-' + a.split(':')[0].slice(0, 40), group: 'week', tone: 'info', rank: 20 - i, title: a.split(':')[0], body: a.includes(':') ? a.slice(a.indexOf(':') + 1).trim() : 'From the weekly scorecard.', link: 'Scorecard', route: 'stats' }));
@@ -254,10 +254,14 @@ export function buildTips(x: TipsInput): Tip[] {
   // ------------------------------------------------ watch: health and body
   // 19. WHO cardio minutes (last 7 days).
   const cm = cardioMinutes(x.cardio, addDays(today, -6), today, s.cardio.fourByFour, s.cardio.sprint);
-  add({ id: 'cardio-minutes', group: 'watch', tone: cm.equivalent >= t.cardioMinutesPerWeek ? 'good' : 'info', rank: 30,
-    title: `${cm.equivalent} of ${t.cardioMinutesPerWeek} cardio minutes this week`,
-    body: `WHO advises 150 to 300 minutes of moderate cardio a week, or half that vigorous (vigorous counts double here). Logged cardio only: walking without a logged workout is not counted.`,
-    numbers: [`Moderate ${cm.moderate} min`, `vigorous ${cm.vigorous} min`], sources: ['who'], link: 'Cardio', route: 'cardio' });
+  // 17 Dec: the Watch's exercise minutes count too (Apple counts brisk walking and harder, i.e. moderate or more).
+  const wm = x.r3?.watchMin ?? null;
+  const active = wm ? Math.max(cm.equivalent, wm.minutes) : cm.equivalent;
+  add({ id: 'cardio-minutes', group: 'watch', tone: active >= t.cardioMinutesPerWeek ? 'good' : 'info', rank: 30,
+    title: `${active} of ${t.cardioMinutesPerWeek} active minutes this week`,
+    body: wm ? `WHO advises 150 to 300 minutes of moderate activity a week, or half that vigorous. Your Watch's exercise minutes (brisk walking and harder, lifting included) count, as well as the cardio you log (vigorous counts double).`
+      : `WHO advises 150 to 300 minutes of moderate cardio a week, or half that vigorous (vigorous counts double here). Logged cardio only: walking without a logged workout is not counted.`,
+    numbers: [...(wm ? [`Watch ${wm.minutes} min over ${wm.days} days`] : []), `Logged: moderate ${cm.moderate} min`, `vigorous ${cm.vigorous} min`], sources: ['who'], link: 'Cardio', route: 'cardio' });
   // 20. VO2max category.
   const vo = x.vo2.length ? x.vo2[x.vo2.length - 1] : null;
   if (vo && s.profile.birthYear) {
@@ -330,6 +334,25 @@ export function buildTips(x: TipsInput): Tip[] {
     if (r3.range) add({ id: 'maint-range', group: 'watch', tone: 'info', rank: 26, title: `Maintenance ${r3.range.low.toLocaleString('en-GB')} to ${r3.range.high.toLocaleString('en-GB')} kcal`,
       body: 'From your last 14 days of full logging and the weight trend. The range is the trend\'s 95% range: more weigh-ins and full days make it narrower.',
       numbers: [`Middle ${r3.range.mid.toLocaleString('en-GB')} kcal`, ...(r3.watch14 ? [`Watch says ${r3.watch14.total.toLocaleString('en-GB')} kcal a day (${r3.watch14.days} days); Watch energy often runs high, so your food and scale decide`] : [])], sources: ['own'], link: 'Food ← Body', route: 'stats' });
+    if (r3.calib) {
+      const pct = Math.round((r3.calib.factor - 1) * 100);
+      add({ id: 'watch-calib', group: 'watch', tone: 'info', rank: 25,
+        title: Math.abs(pct) < 5 ? 'Your Watch\'s calories match your maintenance' : `Your Watch reads ${Math.abs(pct)}% ${pct < 0 ? 'high' : 'low'} on calories`,
+        body: 'Compared with the maintenance your food and weight show over the same days. Watches get energy wrong more than anything else they measure, but the error is fairly steady for one person, so the app scales the Watch by your own factor to tell a big day from a small one.',
+        numbers: [`Watch ${r3.calib.watch.toLocaleString('en-GB')} kcal a day vs maintenance ${r3.range!.mid.toLocaleString('en-GB')} (${r3.calib.days} days)`, `Factor ×${r3.calib.factor}`,
+          ...(r3.burnYesterday ? [`Yesterday about ${r3.burnYesterday.kcal.toLocaleString('en-GB')} kcal${r3.burnYesterday.usual ? ` (usual ${r3.burnYesterday.usual.toLocaleString('en-GB')})` : ''}`] : [])],
+        sources: ['wearableEnergy', 'own'], link: 'Food ← Watch', route: 'food' });
+    }
+    if (r3.daylight !== null && r3.daylight < 60) add({ id: 'daylight', group: 'watch', tone: 'info', rank: 18, title: `${r3.daylight} min of daylight a day this week`,
+      body: 'In 400,000 adults, more time in outdoor light went with better sleep, an earlier body clock and better mood. A walk outside in the morning is the easiest way to get more.',
+      numbers: ['Time in Daylight from your Watch, average of the last 7 days'], sources: ['daylight'], link: 'Sleep ← Daylight', route: 'today' });
+    if (r3.srpe) {
+      const hi = r3.srpe.monotony !== null && r3.srpe.monotony > 2;
+      add({ id: 'srpe', group: 'week', tone: hi ? 'warn' : 'info', rank: hi ? 60 : 12, title: `Training load ${r3.srpe.load.toLocaleString('en-GB')} this week`,
+        body: hi ? 'Your days are all about equally hard (monotony over 2). In Foster\'s studies that, with a high load, came before most illnesses: make one day clearly easy.'
+          : 'Session effort × minutes, added up over the last 7 days (Foster\'s session RPE). Monotony is how alike the days are; under 2 is fine.',
+        numbers: [`Monotony ${r3.srpe.monotony ?? '–'}`, `Strain ${r3.srpe.strain?.toLocaleString('en-GB') ?? '–'}`], sources: ['foster'], link: 'Training', route: 'train' });
+    }
     if (r3.kpk && Math.abs(r3.kpk.value - s.nutrition.targetCheck.kcalPerKg) >= 500) add({ id: 'kcal-per-kg', group: 'watch', tone: 'info', rank: 24, title: `A kg of your change holds about ${r3.kpk.value.toLocaleString('en-GB')} kcal`,
       body: `Between your last two tape check-ins fat changed ${sgn(r3.kpk.dFat)} kg and lean mass ${sgn(r3.kpk.dLean)} kg. Fat holds much more energy than muscle, so maintenance and the goal date are off when part of the change is muscle. Navy body fat is rough, so this is half yours, half the usual 7,700.`,
       numbers: [`Now ${s.nutrition.targetCheck.kcalPerKg.toLocaleString('en-GB')} kcal/kg`, `From the tape alone ${r3.kpk.raw.toLocaleString('en-GB')}`], sources: ['energyDensity'], link: 'Food ← Body', route: 'stats', apply: { kind: 'kcalPerKg', value: r3.kpk.value } });

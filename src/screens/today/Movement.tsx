@@ -3,7 +3,7 @@
 // wrist temperature and blood oxygen. All from Health Auto Export's daily numbers.
 import { useMemo } from 'preact/hooks';
 import type { BodyData } from '../../data/body';
-import { movement, fitnessTrend, bodyComposition, type Direction } from '../../rules/fitness';
+import { movement, fitnessTrend, bodyComposition, hrrRating, type Direction } from '../../rules/fitness';
 import { localDate } from '../../lib/dates';
 
 const fmt = (x: number | null, unit: string) =>
@@ -18,6 +18,7 @@ export function MovementCard({ d }: { d: BodyData }) {
   const fit = useMemo(() => fitnessTrend(rows, today), [d]);
   const body = useMemo(() => bodyComposition(rows), [d]);
   const night = d.recovery.find((r) => r.date === today) ?? null;
+  const hrr = useMemo(() => rows.filter((r) => r.metric === 'cardio_recovery').sort((a, b) => a.date.localeCompare(b.date)).pop() ?? null, [d]);
   if (!move.length && !fit.items.length && !body.fat && !night?.resp_rate) return null;
   return (
     <section class="card">
@@ -41,9 +42,12 @@ export function MovementCard({ d }: { d: BodyData }) {
       {fit.items.length > 0 && (
         <div class="muted small" style="margin-top:0.5rem">
           {fit.items.map((x) => (
-            <div>{x.label}: {fmt(x.now, x.unit)} {ARROW[x.dir]} (4 weeks before {fmt(x.before, '')})</div>
+            <div>{x.label}: {fmt(x.now, x.unit)} {ARROW[x.dir]} (4 weeks before {fmt(x.before, '')}){x.key === 'cardio_recovery' ? `, ${hrrRating(x.now).label}` : ''}</div>
           ))}
         </div>
+      )}
+      {hrr && !fit.items.some((x) => x.key === 'cardio_recovery') && (
+        <div class="muted small" style="margin-top:0.4rem">Heart rate recovery: {Math.round(hrr.value)} bpm in the first minute, {hrrRating(hrr.value).label}</div>
       )}
       {(night?.resp_rate || night?.wrist_temp || night?.spo2) && (
         <p class="muted small" style="margin:0.4rem 0 0">

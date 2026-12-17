@@ -71,8 +71,27 @@ describe('recovery', () => {
     const base = normal('2026-12-12');
     const d1 = [...base, day('2026-12-12', 70, 49), day('2026-12-13', 69, 52, 8)];
     expect(verdictFor(d1, '2026-12-13', ctx, { ...RR, restRestingHrAbove: null }).verdict).toBe('reduce');
+    // Weekly HRV under the range for 3+ mornings: still reduce while resting HR is normal, rest once it is up.
     const d3 = [...d1, day('2026-12-14', 70, 51), day('2026-12-15', 71, 51)];
-    expect(verdictFor(d3, '2026-12-15', ctx, { ...RR, restRestingHrAbove: null }).verdict).toBe('rest');
+    expect(verdictFor(d3, '2026-12-15', ctx, { ...RR, restRestingHrAbove: null }).verdict).toBe('reduce');
+    const d4 = [...d1, day('2026-12-14', 70, 51), day('2026-12-15', 71, 55)];
+    expect(verdictFor(d4, '2026-12-15', ctx, { ...RR, restRestingHrAbove: null }).verdict).toBe('rest');
+  });
+  it('HRV range: weekly average against mean ± 0.5 SD of the 60 days before', () => {
+    const base = normal('2026-12-12');
+    const v = verdictFor([...base, day('2026-12-12', 80, 48)], '2026-12-12', ctx, { ...RR, reduceHrvBelow: null });
+    expect(v.band!.status).toBe('normal');
+    expect(v.band!.lo).toBeGreaterThan(78);
+    expect(v.band!.hi).toBeLessThan(82);
+    expect(v.verdict).toBe('train');
+    // One low morning moves the weekly average only a little.
+    const one = verdictFor([...base, day('2026-12-12', 60, 48)], '2026-12-12', ctx, { ...RR, reduceHrvBelow: null, restRestingHrAbove: null });
+    expect(one.band!.avg7).toBeGreaterThan(75);
+    // A week of low readings is.
+    const low = [...base.slice(0, 13), ...[...Array(7).keys()].map((i) => day(addDays('2026-12-06', i), 66, 49))];
+    const vl = verdictFor(low, '2026-12-12', ctx, { ...RR, reduceHrvBelow: null, restRestingHrAbove: null });
+    expect(vl.band!.status).toBe('low');
+    expect(vl.verdict).toBe('reduce');
   });
   it('alcohol morning is not used for the flags or the baseline', () => {
     const days = [...normal('2026-12-14'), day('2026-12-14', 60, 53, 6, { alcohol: true })];

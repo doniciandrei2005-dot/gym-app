@@ -91,7 +91,13 @@ export const HAE_OPEN = 'com.HealthExport://';
 /** One-tap setup: Health Auto Export's link that fills in a REST API automation (url, headers, JSON,
  *  every 15 min, on). Metrics are still picked in the app. Two automations keep uploads small (0.47.2):
  *  'summary' = minute summaries (HRV, resting HR, heart rate, steps, VO2max, weight); 'sleep' = raw sleep stages. */
-export function haeSetupLink(endpoint: string, apikey: string, token: string, kind: 'summary' | 'sleep' | 'extras' = 'summary'): string {
+export function haeSetupLink(endpoint: string, apikey: string, token: string, kind: 'summary' | 'sleep' | 'extras' | 'workouts' = 'summary'): string {
+  // 'workouts' (0.51.0): Watch workouts with their heart rate, for session strain and cardio.
+  if (kind === 'workouts') {
+    const w = new URLSearchParams({ url: endpoint, name: 'Gym workouts', headers: `apikey,${apikey},x-health-token,${token}`,
+      format: 'json', datatype: 'workouts', syncinterval: 'minutes', syncquantity: '30', enabled: 'true' });
+    return 'com.HealthExport://automation?' + w.toString().replace(/\+/g, '%20');
+  }
   const q = new URLSearchParams({
     url: endpoint, name: kind === 'sleep' ? 'Gym sleep' : kind === 'extras' ? 'Gym extras' : 'Gym app',
     headers: `apikey,${apikey},x-health-token,${token}`,

@@ -1,6 +1,7 @@
 // Morning recovery score (0-100) and the day's verdict: train, train (excluded), reduce or rest.
 // Pure functions over recovery_days rows; see the spec's "Daily recovery verdict".
 import { addDays } from '../lib/dates';
+import { sri } from './regularity';
 
 export interface RecoveryDay {
   date: string; sleep_h: number | null; hrv_ms: number | null; resting_hr: number | null;
@@ -14,10 +15,12 @@ export interface RecoveryDay {
   hrv_samples?: number | null;
   /** From Health Auto Export's daily numbers (health_daily): breaths/min, sleeping wrist °C, blood oxygen %. */
   resp_rate?: number | null; wrist_temp?: number | null; spo2?: number | null;
+  /** The night's main sleep window, for sleep regularity. */
+  sleep_start?: string | null; sleep_end?: string | null;
 }
 export interface RecoveryRules {
   baselineDays: number;
-  weights: { hrv: number; restingHr: number; sleep: number; respRate?: number; wristTemp?: number };
+  weights: { hrv: number; restingHr: number; sleep: number; respRate?: number; wristTemp?: number; regularity?: number };
   sleepTargetH: number;
   scoreCentre?: number;
   scoreScale: number;
@@ -57,6 +60,8 @@ interface Stat { m: number; s: number }
 interface Baseline {
   n: number; lnHrv: Stat | null; rhr: Stat | null; sleepSd: number;
   resp: Stat | null; temp: Stat | null; spo2: Stat | null;
+  /** Sleep regularity (SRI) of the baseline mornings. */
+  sri?: Stat | null;
 }
 
 /** A night with at least this many sleeping heart-rate readings counts as a whole night. */
@@ -69,6 +74,15 @@ export function sameRhrKind(a: RecoveryDay | null | undefined, b: RecoveryDay): 
   return whole(a) === whole(b);
 }
 const stat = (xs: number[], floor: number): Stat | null => (xs.length >= MIN_BASELINE ? { m: mean(xs), s: Math.max(sd(xs), floor) } : null);
+
+const sriCache = new WeakMap<Map<string, RecoveryDay>, Map<string, number | null>>();
+/** Sleep regularity for a morning, from the 7 day pairs before it (cached per set of mornings). */
+export function sriOf(byDate: Map<string, RecoveryDay>, date: string): number | null {
+  let c = sriCache.get(byDate);
+  if (!c) { c = new Map(); sriCache.set(byDate, c); }
+  if (!c.has(date)) c.set(date, sri([...byDate.values()], date));
+  return c.get(date)!;
+}
 
 /** The last N alcohol-free home mornings before `date` (up to 120 days back). */
 export function baseline(byDate: Map<string, RecoveryDay>, date: string, ctx: RecoveryContext, r: RecoveryRules): Baseline {
@@ -90,6 +104,7 @@ export function baseline(byDate: Map<string, RecoveryDay>, date: string, ctx: Re
     resp: stat(days.filter((x) => x.resp_rate).map((x) => x.resp_rate!), 0.5),
     temp: stat(days.filter((x) => x.wrist_temp).map((x) => x.wrist_temp!), 0.2),
     spo2: stat(days.filter((x) => x.spo2).map((x) => x.spo2!), 0.7),
+    sri: stat(days.map((x) => sriOf(byDate, x.date)).filter((x): x is number => x !== null), 5),
   };
 }
 
@@ -100,7 +115,7 @@ export function hrvArtifact(day: RecoveryDay, b: Baseline): boolean {
   return Math.abs(zh) > 2.5 && Math.abs(day.resting_hr - b.rhr.m) < 2;
 }
 
-type Parts = { hrv?: number; restingHr?: number; sleep?: number; respRate?: number; wristTemp?: number };
+type Parts = { hrv?: number; restingHr?: number; sleep?: number; respRate?: number; wristTemp?: number; regularity?: number };
 /** Weight of breathing rate and of wrist temperature when the settings name none (HRV 0.55, RHR 0.45). */
 export const EXTRA_WEIGHT = 0.1;
 /** HRV readings for a night to count fully; with fewer, one odd reading moves the average a lot, so HRV counts less. */
@@ -108,7 +123,7 @@ export const FULL_HRV_READINGS = 3;
 /** Share of HRV's weight a night gets from its readings (1 when the count is unknown, as with old rows). */
 export const hrvConfidence = (n: number | null | undefined) => (n ? Math.min(1, n / FULL_HRV_READINGS) : 1);
 
-export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules) {
+export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules, sriToday: number | null = null) {
   const parts: Parts = {};
   if (day.hrv_ms && b.lnHrv && !hrvArtifact(day, b)) parts.hrv = clamp((Math.log(day.hrv_ms) - b.lnHrv.m) / b.lnHrv.s, -3, 3);
   if (day.resting_hr && b.rhr) parts.restingHr = clamp(-(day.resting_hr - b.rhr.m) / b.rhr.s, -3, 3);
@@ -119,11 +134,15 @@ export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules) {
   // Breathing faster or a warmer wrist than usual while asleep: higher is worse (early illness, strain).
   if (day.resp_rate && b.resp) parts.respRate = clamp(-(day.resp_rate - b.resp.m) / b.resp.s, -3, 3);
   if (day.wrist_temp && b.temp) parts.wristTemp = clamp(-(day.wrist_temp - b.temp.m) / b.temp.s, -3, 3);
+  // Sleep regularity this week against your usual (17 Dec): steadier times score higher.
+  if (sriToday !== null && b.sri) parts.regularity = clamp((sriToday - b.sri.m) / b.sri.s, -3, 3);
   const w = r.weights;
   let num = 0, den = 0;
   const wr = w.respRate ?? EXTRA_WEIGHT, wt = w.wristTemp ?? EXTRA_WEIGHT;
   if (parts.respRate !== undefined && wr > 0) { num += wr * parts.respRate; den += wr; }
   if (parts.wristTemp !== undefined && wt > 0) { num += wt * parts.wristTemp; den += wt; }
+  const wg = w.regularity ?? EXTRA_WEIGHT;
+  if (parts.regularity !== undefined && wg > 0) { num += wg * parts.regularity; den += wg; }
   const wh = w.hrv * hrvConfidence(day.hrv_samples);
   if (parts.hrv !== undefined) { num += wh * parts.hrv; den += wh; }
   if (parts.restingHr !== undefined) { num += w.restingHr * parts.restingHr; den += w.restingHr; }
@@ -145,10 +164,45 @@ function prevRhrMean(byDate: Map<string, RecoveryDay>, date: string, ctx: Recove
   return xs.length ? mean(xs) : null;
 }
 
-/** Walks the last 30 days to find whether the reduce flag is on for `date`, and for how many mornings in a row. */
+/** Your HRV this week against your normal range (17 Dec): the 7-day average of ln HRV against the mean ± half an SD
+ *  of the alcohol-free home mornings of the 60 days before. The HRV-guided training method: lighter training while
+ *  the weekly average sits under the range (Plews 2012, Vesterinen 2016, Javaloyes 2019). */
+export interface HrvBand { avg7: number; lo: number; hi: number; n7: number; nBase: number; status: 'low' | 'normal' | 'high' }
+export const BAND_DAYS = 60;
+export const BAND_MIN_BASE = 14;
+export const BAND_MIN_WEEK = 3;
+export const BAND_SD = 0.5;
+export function hrvBand(byDate: Map<string, RecoveryDay>, date: string, ctx: RecoveryContext): HrvBand | null {
+  const ln = (d: string) => {
+    const row = byDate.get(d);
+    return row?.hrv_ms && row.hrv_ms >= HRV_MS_RANGE[0] && row.hrv_ms <= HRV_MS_RANGE[1] && eligible(d, ctx, row) ? Math.log(row.hrv_ms) : null;
+  };
+  const week = [...Array(7).keys()].map((i) => ln(addDays(date, -i))).filter((x): x is number => x !== null);
+  const base = [...Array(BAND_DAYS).keys()].map((i) => ln(addDays(date, -1 - i))).filter((x): x is number => x !== null);
+  if (week.length < BAND_MIN_WEEK || base.length < BAND_MIN_BASE) return null;
+  const m = mean(base), s = Math.max(sd(base), 0.03), a = mean(week);
+  const lo = m - BAND_SD * s, hi = m + BAND_SD * s;
+  return { avg7: Math.exp(a), lo: Math.exp(lo), hi: Math.exp(hi), n7: week.length, nBase: base.length,
+    status: a < lo ? 'low' : a > hi ? 'high' : 'normal' };
+}
+
+/** Walks the last 30 days to find whether the reduce flag is on for `date`, and for how many mornings in a row.
+ *  With 14+ mornings of history the flag follows your HRV range (hrvBand); before that, the fixed HRV limit if one is set. */
 export function reduceFlag(byDate: Map<string, RecoveryDay>, date: string, ctx: RecoveryContext, r: RecoveryRules) {
+  if (hrvBand(byDate, date, ctx)) {
+    let run = 0;
+    for (let i = 30; i >= 0; i--) {
+      const d = addDays(date, -i);
+      const b = hrvBand(byDate, d, ctx);
+      const row = byDate.get(d);
+      // Mornings away or after alcohol keep the flag as it was; any other morning sets it.
+      if (!row || !eligible(d, ctx, row) || !b) continue;
+      run = b.status === 'low' ? run + 1 : 0;
+    }
+    return { on: run > 0, run, band: true };
+  }
   const T = r.reduceHrvBelow;
-  if (T === null) return { on: false, run: 0 };
+  if (T === null) return { on: false, run: 0, band: false };
   let on = false, run = 0;
   for (let i = 30; i >= 0; i--) {
     const d = addDays(date, -i);
@@ -169,7 +223,7 @@ export function reduceFlag(byDate: Map<string, RecoveryDay>, date: string, ctx: 
     }
     run = on ? run + 1 : 0;
   }
-  return { on, run };
+  return { on, run, band: false };
 }
 
 export interface DayVerdict {
@@ -180,6 +234,8 @@ export interface DayVerdict {
   hrvIgnored: boolean; baselineN: number; eligible: boolean; hrv7: number | null;
   /** Your normal: typical HRV (geometric mean) and resting HR of the baseline mornings. */
   normal: { hrv: number | null; restingHr: number | null };
+  /** This week's HRV against your normal range (null until 14 mornings). */
+  band: HrvBand | null;
 }
 
 /** HRV outside this range is another app's unit, not a real reading (15 Dec: values in the thousands). */
@@ -206,12 +262,13 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   const b = baseline(byDate, date, ctx, r);
   const el = eligible(date, ctx, row);
   const h7 = [...Array(7).keys()].map((i) => byDate.get(addDays(date, -i))?.hrv_ms).filter((x): x is number => !!x);
-  const base = { baselineN: b.n, eligible: el, hrv7: h7.length ? mean(h7) : null,
+  const band = hrvBand(byDate, date, ctx);
+  const base = { baselineN: b.n, eligible: el, hrv7: h7.length ? mean(h7) : null, band,
     normal: { hrv: b.lnHrv ? Math.exp(b.lnHrv.m) : null, restingHr: b.rhr ? b.rhr.m : null } };
   if (!row || (!row.hrv_ms && !row.resting_hr && !row.sleep_h && !row.illness)) {
     return { verdict: 'unknown', reasons: ['No sleep or heart data for this morning yet. Sync Health or wait for the 9:00 run.'], score: null, parts: {}, illness: [], hrvIgnored: false, ...base };
   }
-  const sc = score(row, b, r);
+  const sc = score(row, b, r, sriOf(byDate, date));
   const ignored = hrvArtifact(row, b);
   const flag = reduceFlag(byDate, date, ctx, r);
   const reasons: string[] = [];
@@ -228,6 +285,14 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   }
   else if (el && r.restRestingHrAbove !== null && row.resting_hr && row.resting_hr > r.restRestingHrAbove && sc.value !== null && sc.value < r.restScoreBelow) {
     v = 'rest'; reasons.unshift(`Resting HR ${row.resting_hr} (above ${r.restRestingHrAbove}) and score ${sc.value} (under ${r.restScoreBelow}).`);
+  } else if (flag.band && flag.on) {
+    // Range rule: lighter while the weekly HRV is under your range; rest once it has been for a few mornings and
+    // resting HR is up too (both pointing the same way).
+    const m = prevRhrMean(byDate, date, ctx);
+    const rhrUp = !!row.resting_hr && m !== null && row.resting_hr > m + r.reduceRestingHrAboveMean;
+    const txt = `7-day HRV ${Math.round(band!.avg7)} ms is under your normal range (${Math.round(band!.lo)}-${Math.round(band!.hi)})`;
+    if (flag.run >= r.restAfterReduceMornings && rhrUp) { v = 'rest'; reasons.unshift(`${txt} for ${flag.run} mornings and resting HR is up: rest today.`); }
+    else { v = 'reduce'; reasons.unshift(`${txt}: fewer sets until it is back in range.`); }
   } else if (flag.on && flag.run >= r.restAfterReduceMornings) {
     v = 'rest'; reasons.unshift(`Reduce flag on for ${flag.run} mornings in a row.`);
   } else if (flag.on) {
@@ -259,7 +324,7 @@ export interface SessionAdjust { mode: SessionMode; rest: boolean; reason: strin
 
 export function sessionAdjust(v: DayVerdict, sleepH: number | null, r: RecoveryRules, daysOff: number | null = null, breakDays: number | null = null): SessionAdjust {
   if (v.verdict === 'rest') return { mode: 'reduced', rest: true, reason: 'Recovery says rest today. If you train anyway, keep it short.', exclude: 'Recovery: rest day' };
-  if (v.verdict === 'reduce') return { mode: 'reduced', rest: false, reason: 'HRV is down and resting HR is up, so fewer sets today.', exclude: 'Recovery: reduce' };
+  if (v.verdict === 'reduce') return { mode: 'reduced', rest: false, reason: 'Recovery is down (HRV under your normal), so fewer sets today.', exclude: 'Recovery: reduce' };
   // Back after a break (Bosquet 2013: strength holds for about 3 weeks): same weights, fewer sets for the first session.
   if (breakDays !== null && daysOff !== null && daysOff >= breakDays) {
     return { mode: 'reduced', rest: false, reason: `First session after ${daysOff} days off: same weights, fewer sets to limit soreness.`, exclude: 'Break: reduced sets' };

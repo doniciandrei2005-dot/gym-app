@@ -90,7 +90,7 @@ export function HealthLink() {
       <h2 class="card-title">Apple Health</h2>
       <p class="muted small">
         {via === 'autoexport'
-          ? 'The Health Auto Export app sends sleep, HRV, resting heart rate, heart rate, steps, VO2max and weight here by itself, every time your phone is unlocked and at most every 15 minutes. The app shows the newest data when you open it or pull down.'
+          ? 'The Health Auto Export app sends sleep, HRV, resting heart rate, heart rate, steps, VO2max, weight and Watch workouts here by itself, every time your phone is unlocked and at most every 15 minutes. The app shows the newest data when you open it or pull down.'
           : 'Every morning an iPhone Shortcut sends sleep, HRV, resting heart rate, steps and weight here, using its own key.'}
         {' '}You can revoke a key any time.
       </p>
@@ -111,7 +111,9 @@ export function HealthLink() {
             <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh, 'sleep')}>2. Sleep</a>
             <p class="muted small">Pick only Sleep Analysis. Summarize Data off.</p>
             <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh, 'extras')}>3. Extras (once a day)</a>
-            <p class="muted small">Pick Active Energy, Resting Energy, Exercise Minutes, Stand Hours, Stand Minutes, Flights Climbed, Walking + Running Distance, Respiratory Rate, Blood Oxygen, Sleeping Wrist Temperature, Walking Heart Rate Average, Cardio Recovery, Breathing Disturbances, Body Fat Percentage and Lean Body Mass. Summarize Data on, Time Grouping Day.</p>
+            <p class="muted small">Pick Active Energy, Resting Energy, Exercise Minutes, Stand Hours, Stand Minutes, Flights Climbed, Walking + Running Distance, Respiratory Rate, Blood Oxygen, Sleeping Wrist Temperature, Walking Heart Rate Average, Cardio Recovery, Breathing Disturbances, Time in Daylight, Body Fat Percentage and Lean Body Mass. Summarize Data on, Time Grouping Day.</p>
+            <a class="primary" href={haeSetupLink(haeEndpoint, publishableKey, k.fresh, 'workouts')}>4. Workouts</a>
+            <p class="muted small">Data type Workouts, Export Version 2, Include Workout Metrics off, Include Route Data off. Start a Watch workout when you lift or do cardio: its heart rate gives the session strain, and cardio workouts show up in Cardio by themselves.</p>
             <p class="muted small">If a button does nothing, make the REST API automations by hand (JSON) with these:</p>
             <CopyRow label="URL" value={haeEndpoint} />
             <CopyRow label="Header apikey" value={publishableKey} />

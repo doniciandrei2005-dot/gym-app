@@ -19,7 +19,8 @@ import type { TapePoint } from '../rules/links';
 import { buildModel, freshSessions, freshAt, ownScales } from './model';
 import { muscleWeights, series, sessionE1rm, change } from '../rules/stats';
 import { trend } from '../rules/weight';
-import { watchEnergy } from '../rules/fitness';
+import { watchEnergy, watchCalibration, burnOnDay, watchMinutesWeek, daylightWeek } from '../rules/fitness';
+import { srpeWeek } from '../rules/strain';
 import { targetFor } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
 import { scores } from '../rules/links';
@@ -100,6 +101,7 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
 
   // Food patterns and maintenance range (complete days of the last 60).
   let foodPat = null, range = null;
+  let fullDates: string[] = [];
   if (f && b) {
     const byDate = new Map(f.days.map((x) => [x.date, x]));
     const days: FoodDay[] = [];
@@ -112,6 +114,7 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
     const ctx = { trips: b.trips, partyDates: b.partyDates };
     foodPat = foodPatterns(days, scores(b.recovery, ctx, s.recovery, addDays(today, -60), today), target?.maintenance ?? null);
     const full = days.filter((d) => d.complete && d.date >= addDays(today, -14));
+    fullDates = full.map((d) => d.date);
     if (tr && full.length >= 7) range = maintenanceRange(full.reduce((a, d) => a + d.kcal, 0) / full.length, tr, s.nutrition.targetCheck.kcalPerKg);
   }
 
@@ -146,5 +149,13 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   const daily = b?.daily ?? [];
   const watchWeek = watchEnergy(daily, addDays(today, -7), addDays(today, -1));
   const watch14 = watchEnergy(daily, addDays(today, -14), addDays(today, -1));
-  return { weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, kpk, setsAdvice };
+  // 17 Dec: the Watch's calorie error from your own maintenance, Watch exercise minutes, daylight, session RPE load.
+  const calib = range ? watchCalibration(daily, fullDates, range.mid) : null;
+  const burnYesterday = calib ? burnOnDay(daily, addDays(today, -1), calib.factor) : null;
+  const watchMin = watchMinutesWeek(daily, today);
+  const daylight = daylightWeek(daily, today);
+  const srpe = srpeWeek(t.sessions.filter((x) => x.rpe != null && x.started_at && x.ended_at).map((x) => ({
+    date: x.date, load: Number(x.rpe) * Math.min(240, Math.max(0, (Date.parse(x.ended_at!) - Date.parse(x.started_at!)) / 60000)) })), addDays(today, -1), addDays);
+  return { weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, kpk, setsAdvice,
+    calib, burnYesterday, watchMin, daylight, srpe };
 }

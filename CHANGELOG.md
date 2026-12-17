@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.51.0 (2026-12-17)
+Formulas upgraded with the new Health data, each from a study or an established formula. Needs migration 0031.
+- HRV: the reduce rule now compares your 7-day HRV average with your own normal range (mean ± half an SD of the 60 days before), the HRV-guided training method (Plews 2012, Vesterinen 2016, Javaloyes 2019). It needs 14 mornings; before that the fixed limit in Settings still applies. Rest needs the range rule for 3+ mornings and resting HR up. The HRV tile shows this week's average and your range.
+- Resting HR: mean of the lowest 10% of sleeping readings (at least 5), not the 5 lowest, so nights with more readings no longer read lower. Every whole-night morning is worked out again.
+- Session strain: Banister's TRIMP from your heart-rate reserve (resting HR from the Watch) instead of 5 zones. Heart rate under 100 is now kept while a session runs, and a Watch workout over a session gives its own minute-by-minute heart rate.
+- Sleep regularity (Sleep Regularity Index, Phillips 2017; Windred 2024): on the Sleep card, and in the recovery score against your usual (weight 0.1).
+- Watch calories: your own correction factor (maintenance from food and weight ÷ the Watch's burn on the same days), with yesterday's burn on your scale (Tips).
+- Heart rate recovery rating on the Movement card (12 bpm or less is the risk line, Cole 1999).
+- WHO minutes count the Watch's exercise minutes, not only logged cardio.
+- Session effort 0-10 after each session; weekly load, monotony and strain (Foster's session RPE) in Tips.
+- Watch workouts: a fourth Health Auto Export automation ("4. Workouts"); cardio workouts appear in Cardio by themselves (not when you logged one at that time).
+- Time in Daylight: on the Movement card and a sleep tip under an hour a day (Burns 2023).
+
 ## 0.50.1 (2026-12-17)
 Calorie and protein averages no longer count incomplete days.
 - The Calories and Protein 7-day average charts (Progress > Trends) counted days marked "Meals missing" (10-11 Dec) and a never-finished day with two entries (14 Dec, 376 kcal), so the average fell to 1,650 kcal. They now use complete days only, like the Food tab's week average.

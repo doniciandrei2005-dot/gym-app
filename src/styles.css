@@ -934,3 +934,8 @@ img.blur { filter: blur(18px); }
 .od.marked { border-style: dashed; }
 .od.away .od-kind { color: var(--accent); }
 .od:disabled { opacity: 1; }
+
+/* Session effort 0-10 (0.51.0) */
+.rpe-row { display: grid; grid-template-columns: repeat(11, 1fr); gap: 0.25rem; margin: 0.5rem 0 0.25rem; }
+.rpe-btn { padding: 0.55rem 0; border-radius: 0.5rem; border: 1px solid var(--line, #ccc); background: transparent; color: inherit; font-weight: 600; min-width: 0; }
+.rpe-btn.on { background: var(--accent, #2b7); color: #fff; border-color: transparent; }
