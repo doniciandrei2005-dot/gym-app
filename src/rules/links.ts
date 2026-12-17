@@ -50,6 +50,13 @@ export const SOURCES = {
   hrr: { label: 'Cole et al. 1999, N Engl J Med (heart rate recovery)', url: 'https://pubmed.ncbi.nlm.nih.gov/10536127/' },
   daylight: { label: 'Burns et al. 2023, J Affect Disord (outdoor light, UK Biobank)', url: 'https://www.ukbiobank.ac.uk/publications/time-spent-in-outdoor-light-is-associated-with-mood-sleep-and-circadian-rhythm-related-outcomes-a-cross-sectional-and-longitudinal-study-in-over-400000-uk-biobank-participants/' },
   wearableEnergy: { label: 'Wearable energy accuracy review 2023', url: 'https://pubmed.ncbi.nlm.nih.gov/37517888/' },
+  volumeDose: { label: 'Schoenfeld et al. 2017, J Sports Sci (weekly sets dose-response)', url: 'https://pubmed.ncbi.nlm.nih.gov/27433992/' },
+  order: { label: 'Nunes et al. 2021, Eur J Sport Sci (exercise order)', url: 'https://pubmed.ncbi.nlm.nih.gov/32077380/' },
+  hq: { label: 'Ruas et al. 2019, Sports Med Open (hamstring-to-quadriceps ratios)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6434009/' },
+  theilSen: { label: 'Theil-Sen robust trend (Sen 1968, J Am Stat Assoc)', url: 'https://doi.org/10.1080/01621459.1968.10480934' },
+  restLength: { label: 'Grgic et al. 2017, Eur J Sport Sci (rest between sets)', url: 'https://pubmed.ncbi.nlm.nih.gov/28641044/' },
+  restReps: { label: 'de Salles et al. 2009, Sports Med (rest interval and reps kept)', url: 'https://pubmed.ncbi.nlm.nih.gov/19691365/' },
+  velocityLoss: { label: 'Sánchez-Medina & González-Badillo 2011, Med Sci Sports Exerc (loss within sets as fatigue)', url: 'https://pubmed.ncbi.nlm.nih.gov/21311352/' },
   own: { label: 'Your own logs', url: '' },
 } as const;
 export type SourceKey = keyof typeof SOURCES;

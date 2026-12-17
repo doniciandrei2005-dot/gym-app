@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0 (2026-12-17)
+Strength balance score, a month-end program change for muscles that lag, and adaptive rest (no migration).
+- Strength balance (0 to 100): each lift gets its own trend over the last 12 weeks (Theil-Sen slope of the estimated 1-rep max, in % a month), each muscle is the average of its main lifts, and the score is 60% how alike the muscles' rates are and 40% whether opposing groups (push/pull, quads/hamstrings, upper/lower, front/rear delts) grow at the same pace. Both are measured against your pace (the typical muscle's rate, at least 2.5% a month). Shown on Progress > Report (with the last 6 month-ends) and as a Tips card.
+- Month-end review (last 3 days of a month and the first 10 of the next): muscles at least 1%/month, a quarter of your pace and 1 robust SD behind the typical muscle get a Tips card with Apply, at most 2. Under 20 sets a week: one more set on its main exercise. Already 20+: move that exercise first on its day. Already first: a swap to another exercise for the same movement.
+- Adaptive rest: after set 1, 1 rep under plan adds 30 s and 2+ add 60 s; from set 2 on, reps lost against the set before are compared with your usual for that exercise (88% kept until there is history) and 4/8/15 points worse add 15/30/60 s, 6 points better takes 15 s off. Always 2 to 4 minutes (Settings > Rules > Training). The rest bar says why.
+
 ## 0.52.2 (2026-12-17)
 Rest days the app told you to take no longer count as missed (no migration).
 - Train tab: "Missed a session" no longer shows the day after a rest verdict (fever, very short sleep, high resting HR with a low score, several mornings of low HRV). Illness, trips, days you marked as rest and the rest day after your days in a row were already left out.
