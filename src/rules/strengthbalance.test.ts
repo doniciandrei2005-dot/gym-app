@@ -1,48 +1,82 @@
 import { describe, it, expect } from 'vitest';
-import { theilSen, liftTrend, muscleTrends, strengthBalance, planChange, planTrim, siteTrends, moveFirst, reviewWindow, monthEnd, type MuscleTrend, type SiteTrend } from './strengthbalance';
+import { standardFor, liftZ, pctOf, muscleLevels, siteSizes, strengthBalance, planChange, planTrim, moveFirst, reviewWindow, monthEnd, levelWord, type MuscleLevel, type SiteSize } from './strengthbalance';
 import { adaptiveRest, usualKept } from './rest';
-import { addDays } from '../lib/dates';
 import type { Exercise } from './types';
 
-const ex = (id: string, muscle: string): Exercise => ({ id, name: id, muscle, day_type: 'push', rep_min: 6, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true });
-/** e1RM growing by `pct` % a month, one session a week for 12 weeks. */
-const grow = (pct: number, start = 100) => Array.from({ length: 12 }, (_, i) => ({ date: addDays('2026-09-21', i * 7), value: start * Math.pow(1 + pct / 100, (i * 7) / 30.44) }));
-const mt = (muscle: string, r: number): MuscleTrend => ({ muscle, pctPerMonth: r, sessions: 12, lifts: [] });
+const ex = (id: string, muscle: string, loading: Exercise['loading'] = 'stack'): Exercise => ({ id, name: id, muscle, day_type: 'push', rep_min: 6, rep_max: 10, weight_step: 2.5, loading, active: true });
+const ml = (muscle: string, z: number): MuscleLevel => ({ muscle, z, pct: pctOf(z), lifts: [], noise: 0 });
 
-describe('strength trend per lift', () => {
-  it('Theil-Sen ignores one odd point', () => {
-    const pts = [0, 1, 2, 3, 4, 5].map((x) => ({ x, y: 2 * x }));
-    pts[3].y = 100;
-    expect(theilSen(pts)).toBe(2);
+describe('strength standards', () => {
+  it('matches lifts to standards, one arm × 1.7, per side × 2, Smith plates + bar', () => {
+    expect(standardFor({ name: 'Machine Chest Press', loading: 'stack' })).toMatchObject({ key: 'chestPress', factor: 1, weight: 1 });
+    expect(standardFor({ name: 'One hand machine row', loading: 'stack' })).toMatchObject({ key: 'machineRow', factor: 1.7, weight: 0.5 });
+    expect(standardFor({ name: 'Machine Lying Leg Curl', loading: 'stack' })!.key).toBe('legCurl');
+    expect(standardFor({ name: 'Dumbbell Hammer Curl', loading: 'dumbbell' })).toMatchObject({ key: 'hammerCurl', factor: 1 });
+    expect(standardFor({ name: 'Cable Single Arm Lateral Raise', loading: 'stack' })).toMatchObject({ key: 'lateralRaise', factor: 1 });
+    expect(standardFor({ name: 'Plate-Loaded V-Squat', loading: 'plates_per_side' })).toMatchObject({ key: 'hackSquat', factor: 2 });
+    expect(standardFor({ name: 'Smith Machine Squat', loading: 'plates_total' })).toMatchObject({ key: 'smithSquat', plus: 20 });
+    expect(standardFor({ name: 'Cable adductor', loading: 'stack' })).toBeNull();
+    expect(standardFor({ name: 'Weighted Hyperextension', loading: 'stack' })).toBeNull();
   });
-  it('gives % per month from the log slope', () => {
-    expect(liftTrend(grow(3), '2026-09-01', '2026-12-31')!.pctPerMonth).toBeCloseTo(3, 5);
-    expect(liftTrend(grow(3).slice(0, 2), '2026-09-01', '2026-12-31')).toBeNull(); // too few sessions
-    expect(liftTrend(grow(40), '2026-09-01', '2026-12-31')!.pctPerMonth).toBe(15); // capped
+  it('places a 1RM on the levels', () => {
+    expect(liftZ('chestPress', 86, 76)).toBeCloseTo(0, 5); // intermediate = 50th percentile
+    expect(pctOf(liftZ('chestPress', 121, 76)!)).toBe(80);
+    expect(liftZ('chestPress', 86, 90)!).toBeLessThan(0); // heavier lifter, same weight: lower
+    expect(liftZ('pullUps', 31, 76)).toBeCloseTo(0, 5);
+    expect(levelWord(0.1)).toBe('Intermediate');
   });
-  it('averages a muscle over its lifts, weighted by sessions; abs left out', () => {
-    const data: Record<string, { date: string; value: number }[]> = { a: grow(4), b: grow(2).slice(0, 6), c: grow(1), z: grow(9) };
-    const ms = muscleTrends([ex('a', 'chest'), ex('b', 'chest'), ex('c', 'lats'), ex('z', 'abs')], (e) => data[e.id], '2026-09-01', '2026-12-31');
-    expect(ms.map((m) => m.muscle)).toEqual(['chest', 'lats']);
-    expect(ms[0].pctPerMonth).toBeCloseTo((4 * 12 + 2 * 6) / 18, 1);
+  it('averages a muscle over its lifts, half weight for one-arm lifts', () => {
+    const ms = muscleLevels([{ ...ex('Machine Chest Press', 'chest') }, { ...ex('Single Arm Chest Press', 'chest') }], (e) => (e.name.startsWith('Machine') ? 86 : 71), 76);
+    expect(ms[0].lifts.map((l) => l.oneRm)).toEqual([121, 86]);
+    expect(ms[0].z).toBeCloseTo((0 + 0.842 * 0.5) / 1.5, 1);
   });
 });
 
-describe('strength balance score', () => {
-  it('is 100 when every muscle grows alike', () => {
-    const b = strengthBalance(['chest', 'lats', 'quads', 'hamstrings', 'front_delts', 'rear_delts'].map((m) => mt(m, 2)), '2026-12-31')!;
+describe('balance score', () => {
+  it('is 100 when every muscle sits at the same level', () => {
+    const b = strengthBalance(['chest', 'lats', 'quads', 'hamstrings', 'biceps', 'triceps'].map((m) => ml(m, 0.3)), '2026-12-31')!;
     expect(b.score).toBe(100);
     expect(b.lagging).toEqual([]);
   });
-  it('drops with spread and pair gaps, and finds the lagging muscle', () => {
-    const b = strengthBalance([mt('chest', 3), mt('lats', 2.5), mt('quads', 3), mt('hamstrings', -0.5), mt('triceps', 2.8), mt('biceps', 2.6)], '2026-12-31')!;
-    expect(b.lagging.map((l) => l.muscle)).toEqual(['hamstrings']);
-    expect(b.lagging[0].behind).toBeCloseTo(3.2, 1);
-    expect(b.pairGaps.find((g) => g.key === 'quadham')!.ahead).toBe('quads');
+  it('falls with spread and finds muscles behind and ahead', () => {
+    const b = strengthBalance([ml('chest', 0.3), ml('lats', -0.4), ml('quads', 0.4), ml('hamstrings', 0.2), ml('biceps', 0.3), ml('front_delts', 1.2)], '2026-12-31')!;
+    expect(b.lagging.map((l) => l.muscle)).toEqual(['lats']);
     expect(b.score).toBeLessThan(80);
-    expect(b.score).toBeGreaterThan(40);
+    expect(b.score).toBeGreaterThan(30);
+    expect(b.pairGaps.find((g) => g.key === 'pushpull')!.ahead).toBe('push');
   });
-  it('needs 4 muscles', () => { expect(strengthBalance([mt('chest', 1), mt('lats', 1), mt('quads', 1)], '2026-12-31')).toBeNull(); });
+  it('machine noise alone does not lower the score', () => {
+    const noisy = [0.2, -0.2, 0.25, -0.25, 0.1, -0.1].map((z, i) => ({ ...ml('m' + i, z), noise: 0.35 ** 2 }));
+    expect(strengthBalance(noisy, '2026-12-31')!.score).toBe(100);
+  });
+  it('needs 4 muscles', () => { expect(strengthBalance([ml('chest', 0), ml('lats', 0), ml('quads', 0)], '2026-12-31')).toBeNull(); });
+});
+
+describe('size from the tape', () => {
+  const t = (site: string, value: number, date = '2026-12-01') => ({ date, site, value });
+  it('each site against proportion to your typical site', () => {
+    const s = siteSizes([t('chest', 104), t('biceps_flexed', 37.4), t('quad', 55.1), t('calf', 32), t('waist', 84)], '2026-12-31');
+    expect(s.map((x) => x.site).sort()).toEqual(['biceps_flexed', 'calf', 'chest', 'quad']);
+    expect(s.find((x) => x.site === 'calf')!.dev).toBeLessThan(-5);
+    expect(Math.abs(s.find((x) => x.site === 'chest')!.dev)).toBeLessThan(1);
+  });
+  it('averages the last 2 tapes within 6 weeks; relaxed biceps stands in', () => {
+    const s = siteSizes([t('chest', 103, '2026-11-17'), t('chest', 105), t('biceps_relaxed', 35.3), t('quad', 55)], '2026-12-31');
+    expect(s.find((x) => x.site === 'chest')!.cm).toBe(104);
+    expect(s.find((x) => x.site === 'biceps_flexed')!.cm).toBeCloseTo(37.4, 1);
+  });
+  const sz = (site: string, dev: number): SiteSize => ({ site, cm: 0, ideal: 0, dev, date: '2026-12-01' });
+  const even = ['chest', 'lats', 'quads', 'hamstrings', 'biceps', 'triceps', 'side_delts'].map((m) => ml(m, 0.3));
+  it('a muscle small on the tape lags even at a typical strength', () => {
+    const b = strengthBalance(even, '2026-12-31', [sz('chest', 0), sz('shoulders', 1), sz('quad', 2), sz('biceps_flexed', -9)])!;
+    expect(b.lagging.map((l) => [l.muscle, l.why])).toEqual([['biceps', 'size'], ['triceps', 'size']]);
+    expect(b.sizeScore).toBeLessThan(100);
+  });
+  it('ahead on both strength and size', () => {
+    const ms = even.map((m) => (m.muscle === 'chest' ? ml('chest', 1) : m));
+    const b = strengthBalance(ms, '2026-12-31', [sz('chest', 7), sz('shoulders', 0), sz('quad', 0), sz('biceps_flexed', -1)])!;
+    expect(b.ahead.map((a) => a.muscle)).toEqual(['chest']);
+  });
 });
 
 describe('program change for a lagging muscle', () => {
@@ -100,33 +134,13 @@ describe('adaptive rest', () => {
   });
 });
 
-describe('size from the tape', () => {
-  const tape = (site: string, start: number, cmPerMonth: number) => [0, 14, 28, 42, 56].map((d) => ({ date: addDays('2026-10-01', d), site, value: start + (cmPerMonth * d) / 30.44 }));
-  it('trends per site, biceps relaxed stands in for flexed, waist ignored', () => {
-    const t = siteTrends([...tape('biceps_relaxed', 38, 0.4), ...tape('waist', 84, 1), ...tape('calf', 39, 0).slice(0, 2)], '2026-09-01', '2026-12-31');
-    expect(t.map((x) => x.site)).toEqual(['biceps_flexed']);
-    expect(t[0].cmPerMonth).toBeCloseTo(0.4, 2);
-  });
-  const st = (site: string, pct: number): SiteTrend => ({ site, pctPerMonth: pct, cmPerMonth: 0, tapes: 5 });
-  const strength = ['chest', 'lats', 'quads', 'hamstrings', 'biceps', 'triceps', 'side_delts'].map((m) => mt(m, 3));
-  it('flags a muscle behind on size even when its strength is typical', () => {
-    const b = strengthBalance(strength, '2026-12-31', 1, 12, [st('chest', 0.8), st('shoulders', 0.7), st('quad', 0.9), st('biceps_flexed', -0.6), st('calf', 0.6)])!;
-    expect(b.size!.median).toBe(0.7);
-    expect(b.lagging.map((l) => [l.muscle, l.why])).toEqual([['biceps', 'size'], ['triceps', 'size']]);
-    expect(b.score).toBeLessThan(100);
-  });
-  it('does not flag strength-behind when the tape says it is growing fast', () => {
-    const ms = strength.map((m) => (m.muscle === 'hamstrings' ? mt('hamstrings', 0) : m));
-    const b = strengthBalance(ms, '2026-12-31', 1, 12, [st('chest', 0.5), st('shoulders', 0.5), st('quad', 2), st('biceps_flexed', 0.5)])!;
-    expect(b.lagging).toEqual([]);
-  });
-  it('ahead on both gets a set less, keeping 10+ a week', () => {
-    const ms = strength.map((m) => (m.muscle === 'chest' ? mt('chest', 6) : m));
-    const b = strengthBalance(ms, '2026-12-31', 1, 12, [st('chest', 2), st('shoulders', 0.5), st('quad', 0.5), st('biceps_flexed', 0.5)])!;
-    expect(b.ahead.map((a) => a.muscle)).toEqual(['chest']);
+
+describe('set less for a muscle ahead', () => {
+  it('keeps 10+ a week', () => {
     const exs = [ex('press', 'chest'), ex('fly', 'chest')];
     const slots = [{ id: 'a', day_type: 'push', position: 1, exercise_id: 'press', sets: 4, backup_for: null, abs_rotation: false }, { id: 'b', day_type: 'push', position: 2, exercise_id: 'fly', sets: 3, backup_for: null, abs_rotation: false }];
     expect(planTrim('chest', 14, 2, slots, (id) => exs.find((e) => e.id === id), 10)).toMatchObject({ kind: 'less', slotId: 'a', from: 4, to: 3 });
     expect(planTrim('chest', 11, 2, slots, (id) => exs.find((e) => e.id === id), 10)).toBeNull();
   });
 });
+
