@@ -275,10 +275,12 @@ export function reviewWindow(today: string): { month: string; to: string } | nul
 
 export type PlanChange =
   | { kind: 'sets'; muscle: string; slotId: string; exercise: string; from: number; to: number; perWeek: number; setsPerWeek: number }
-  | { kind: 'first'; muscle: string; slotId: string; exercise: string; day: string; setsPerWeek: number }
-  | { kind: 'swap'; muscle: string; from: string; exercise: string; to: string; toName: string; lib: boolean; setsPerWeek: number }
+  | { kind: 'first'; muscle: string; slotId: string; exercise: string; day: string; setsPerWeek: number; noSpare?: boolean }
+  | { kind: 'swap'; muscle: string; from: string; exercise: string; to: string; toName: string; lib: boolean; setsPerWeek: number; noSpare?: boolean }
   | { kind: 'none'; muscle: string; setsPerWeek: number; why: string }
-  | { kind: 'less'; muscle: string; slotId: string; exercise: string; from: number; to: number; perWeek: number; setsPerWeek: number };
+  | { kind: 'less'; muscle: string; slotId: string; exercise: string; from: number; to: number; perWeek: number; setsPerWeek: number }
+  | { kind: 'move'; muscle: string; slotId: string; exercise: string; from: number; to: number; perWeek: number; setsPerWeek: number;
+      donor: { muscle: string; slotId: string; exercise: string; from: number; to: number; setsPerWeek: number; keep: number; day: string }; day: string; sameDay: boolean };
 
 export interface SlotLite { id: string; day_type: string; position: number; exercise_id: string; sets: number; backup_for: string | null; abs_rotation: boolean }
 
@@ -329,4 +331,29 @@ export function planTrim(muscle: string, setsPerWeek: number, timesPerWeek: numb
   const slot = slots.filter((s) => !s.backup_for && !s.abs_rotation && exOf(s.exercise_id)?.muscle === muscle && s.sets > 2).sort((a, b) => b.sets - a.sets || b.position - a.position)[0];
   if (!slot) return null;
   return { kind: 'less', muscle, slotId: slot.id, exercise: exOf(slot.exercise_id)?.name ?? '?', from: slot.sets, to: slot.sets - 1, perWeek: r1(days), setsPerWeek };
+}
+
+/**
+ * Where the set for a lagging muscle comes from, so sessions keep their length: a muscle at or above the typical
+ * level, not behind, from an exercise with 3+ sets, that still keeps `minSets` hard sets a week after giving one
+ * (muscle and strength hold on far less volume than it takes to build them: Spiering 2021, Bickel 2011). The same
+ * day as the set it pays for comes first (that session keeps its length), then the strongest muscle.
+ */
+export function pickDonor(day: string, muscles: { muscle: string; z: number }[], median: number, exclude: Set<string>,
+  loads: Map<string, { setsPerWeek: number; timesPerWeek: number }>, slots: SlotLite[], exOf: (id: string) => Exercise | undefined, minSets: number) {
+  const zOf = new Map(muscles.map((m) => [m.muscle, m.z]));
+  const main = slots.filter((x) => !x.backup_for && !x.abs_rotation);
+  // Hard sets a week that one programmed set stands for (how often its day is really done).
+  const planned = new Map<string, number>();
+  for (const x of main) { const m = exOf(x.exercise_id)?.muscle; if (m) planned.set(m, (planned.get(m) ?? 0) + x.sets); }
+  const cands = main.filter((x) => x.sets > 2).map((x) => {
+    const m = exOf(x.exercise_id)?.muscle ?? null;
+    const z = m ? zOf.get(m) : undefined;
+    const l = m ? loads.get(m) : undefined;
+    const per = m && l ? l.setsPerWeek / (planned.get(m) || 1) : 1;
+    return { x, m, z, l, keep: l ? Math.round((l.setsPerWeek - per) * 10) / 10 : 0 };
+  }).filter((c) => c.m && c.z !== undefined && c.l && !exclude.has(c.m) && c.z >= median && c.keep >= minSets);
+  cands.sort((a, b) => Number(b.x.day_type === day) - Number(a.x.day_type === day) || b.z! - a.z! || b.x.sets - a.x.sets);
+  const c = cands[0];
+  return c ? { muscle: c.m!, slotId: c.x.id, exercise: exOf(c.x.exercise_id)?.name ?? '?', from: c.x.sets, to: c.x.sets - 1, setsPerWeek: c.l!.setsPerWeek, keep: c.keep, day: c.x.day_type } : null;
 }

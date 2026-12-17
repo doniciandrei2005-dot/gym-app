@@ -50,6 +50,7 @@ export const SOURCES = {
   hrr: { label: 'Cole et al. 1999, N Engl J Med (heart rate recovery)', url: 'https://pubmed.ncbi.nlm.nih.gov/10536127/' },
   daylight: { label: 'Burns et al. 2023, J Affect Disord (outdoor light, UK Biobank)', url: 'https://www.ukbiobank.ac.uk/publications/time-spent-in-outdoor-light-is-associated-with-mood-sleep-and-circadian-rhythm-related-outcomes-a-cross-sectional-and-longitudinal-study-in-over-400000-uk-biobank-participants/' },
   wearableEnergy: { label: 'Wearable energy accuracy review 2023', url: 'https://pubmed.ncbi.nlm.nih.gov/37517888/' },
+  maintain: { label: 'Spiering et al. 2021, J Strength Cond Res (minimal dose to keep strength and size)', url: 'https://pubmed.ncbi.nlm.nih.gov/33629972/' },
   volumeDose: { label: 'Schoenfeld et al. 2017, J Sports Sci (weekly sets dose-response)', url: 'https://pubmed.ncbi.nlm.nih.gov/27433992/' },
   order: { label: 'Nunes et al. 2021, Eur J Sport Sci (exercise order)', url: 'https://pubmed.ncbi.nlm.nih.gov/32077380/' },
   hq: { label: 'Ruas et al. 2019, Sports Med Open (hamstring-to-quadriceps ratios)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6434009/' },
