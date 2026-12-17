@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.53.3 (2026-12-17)
+Month-end muscle changes keep your sessions the same length (no migration).
+- A set added to a muscle that is behind now comes from a muscle that is ahead of the rest, on the same day first: that day's session keeps its length, the week keeps its number of sets. One tap ("Move the set") changes both exercises.
+- The giving muscle must still keep at least 4 hard sets a week (tips.balance.donorMinSets): muscle and strength hold on far less volume than it takes to build them (Spiering 2021). It is never a muscle that is itself behind.
+- With no muscle that can spare a set, only changes that cost no time are suggested: do the exercise first, or try a different one.
+- On the import data the pull day would move a lateral raise set to the archer pull (rear delts) and a one-hand row set to the one-arm pulldown (lats): same pull session length.
+
 ## 0.53.2 (2026-12-17)
 Muscle balance now measures how developed each muscle is today against the others, not how fast it changed (no migration).
 - Strength: each lift's best estimated 1-rep max of the last 6 weeks is placed on Strength Level's standards for men (Beginner to Elite = 5th to 95th percentile), scaled to your bodyweight. One-arm or one-leg lifts count × 1.7 (bilateral deficit) at half weight; plate-loaded per side × 2; Smith squat plates + 20 kg bar. Cable adductor and a machine hyperextension have no fair standard and are left out. A muscle's level is the average of its lifts.

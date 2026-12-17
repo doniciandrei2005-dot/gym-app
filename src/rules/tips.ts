@@ -44,7 +44,8 @@ export interface Tip {
     | { kind: 'kcalUp'; kcal: number } | { kind: 'kcalPerKg'; value: number }
     | { kind: 'sets'; slotId: string; sets: number; label: string }
     | { kind: 'swap'; from: string; to: string; lib: boolean; label: string }
-    | { kind: 'first'; slotId: string; label: string };
+    | { kind: 'first'; slotId: string; label: string }
+    | { kind: 'moveSet'; fromSlotId: string; fromSets: number; toSlotId: string; toSets: number; label: string };
 }
 
 export interface TipsInput {
@@ -445,18 +446,26 @@ export function buildTips(x: TipsInput): Tip[] {
       const numbers = [`${name} ${pctTxt(m.pct)} vs typical ${b.medianPct}th`, ...(m.sizeDev !== null ? [`Tape ${dv(m.sizeDev)} vs proportion`] : []),
         `${c.setsPerWeek} hard sets a week`, ...m.lifts.slice(0, 3).map((l) => `${l.name} ${l.oneRm} kg 1RM: ${pctTxt(l.pct)} (${l.standard})`)];
       const lagWord = m.why === 'size' ? 'is behind on size' : 'is behind';
-      if (c.kind === 'sets') {
+      if (c.kind === 'move') {
+        const d = c.donor;
+        const dm = b.muscles.find((z) => z.muscle === d.muscle);
+        const where = c.sameDay ? `both on ${c.day} day, so that session stays the same length` : `${d.exercise} is on ${d.day} day, so the week keeps the same number of sets`;
+        add({ ...base, numbers: [...numbers, `${muscleName(d.muscle)} ${dm ? pctTxt(dm.pct) : ''}, ${d.setsPerWeek} sets a week`.replace(' ,', ','), `${d.exercise}: ${d.from} to ${d.to} sets`, `${c.exercise}: ${c.from} to ${c.to} sets`],
+          title: `${name} ${lagWord}: move a set from ${d.exercise} to ${c.exercise}`,
+          body: `${why} It gets ${c.setsPerWeek} hard sets a week, and weekly sets are the best-supported lever for a muscle that falls behind. To keep your sessions the same length, the set comes from ${muscleName(d.muscle).toLowerCase()}${dm ? ` (${pctTxt(dm.pct)})` : ''}, which is ahead of the rest and keeps about ${d.keep} sets a week. Muscle and strength hold on much less volume than it takes to build them (${where}). Check again at the end of next month.`,
+          sources: ['volumeDose', 'maintain', 'volume'], apply: { kind: 'moveSet', fromSlotId: d.slotId, fromSets: d.to, toSlotId: c.slotId, toSets: c.to, label: `Move the set` } });
+      } else if (c.kind === 'sets') {
         if (byResponse.has(c.muscle)) continue; // the sets-by-response tip already adds one
         add({ ...base, numbers, title: `${name} ${lagWord}: one more set of ${c.exercise}`,
           body: `${why} It gets ${c.setsPerWeek} hard sets a week, and weekly sets are the best-supported lever for a muscle that falls behind. One more set on ${c.exercise} adds about ${c.perWeek} set${c.perWeek === 1 ? '' : 's'} a week. Check again at the end of next month.`,
           sources: ['volumeDose', 'volume'], apply: { kind: 'sets', slotId: c.slotId, sets: c.to, label: `${c.exercise}: ${c.to} sets` } });
       } else if (c.kind === 'first') {
         add({ ...base, numbers, title: `${name} ${lagWord}: start ${c.day} with ${c.exercise}`,
-          body: `${why} It already gets ${c.setsPerWeek} hard sets a week, so more sets would add little. Exercises done first in a session gained more strength than the same ones done later, so put it first.`,
+          body: `${why} ${c.noSpare ? `It gets ${c.setsPerWeek} hard sets a week, but no muscle ahead of the rest can spare one and another set would make the session longer.` : `It already gets ${c.setsPerWeek} hard sets a week, so more sets would add little.`} Exercises done first in a session gained more strength than the same ones done later, so put it first.`,
           sources: ['order'], apply: { kind: 'first', slotId: c.slotId, label: `Move ${c.exercise} first` } });
       } else if (c.kind === 'swap') {
         add({ ...base, numbers, title: `${name} ${lagWord}: try ${c.toName}`,
-          body: `${why} It has plenty of sets and already goes first, so the exercise itself may have stopped working for you. ${c.toName} trains it through the same movement with a different machine or angle. You can swap back any time.`,
+          body: `${why} ${c.noSpare ? 'No muscle ahead of the rest can spare a set and it already goes first, so a different exercise is the change that costs no time.' : 'It has plenty of sets and already goes first, so the exercise itself may have stopped working for you.'} ${c.toName} trains it through the same movement with a different machine or angle. You can swap back any time.`,
           sources: ['volume'], apply: { kind: 'swap', from: c.from, to: c.to, lib: c.lib, label: c.toName } });
       } else {
         add({ ...base, numbers, title: `${name} ${lagWord} your other muscles`, body: `${why} ${c.why}`, sources: ['volume'] });

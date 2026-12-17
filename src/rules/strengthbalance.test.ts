@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { standardFor, liftZ, pctOf, muscleLevels, siteSizes, strengthBalance, planChange, planTrim, moveFirst, reviewWindow, monthEnd, levelWord, type MuscleLevel, type SiteSize } from './strengthbalance';
+import { standardFor, liftZ, pctOf, muscleLevels, siteSizes, strengthBalance, planChange, planTrim, pickDonor, moveFirst, reviewWindow, monthEnd, levelWord, type MuscleLevel, type SiteSize } from './strengthbalance';
 import { adaptiveRest, usualKept } from './rest';
 import type { Exercise } from './types';
 
@@ -144,3 +144,25 @@ describe('set less for a muscle ahead', () => {
   });
 });
 
+
+describe('set moved from a muscle ahead (same session length)', () => {
+  const exs = [ex('row', 'lats'), ex('press', 'chest'), ex('lat', 'side_delts'), ex('fly', 'chest'), ex('legext', 'quads')];
+  const exOf = (id: string) => exs.find((e) => e.id === id);
+  const slots = [
+    { id: 'p1', day_type: 'push', position: 1, exercise_id: 'press', sets: 4, backup_for: null, abs_rotation: false },
+    { id: 'p2', day_type: 'push', position: 2, exercise_id: 'lat', sets: 3, backup_for: null, abs_rotation: false },
+    { id: 'l1', day_type: 'pull', position: 1, exercise_id: 'row', sets: 3, backup_for: null, abs_rotation: false },
+    { id: 'l2', day_type: 'pull', position: 2, exercise_id: 'fly', sets: 3, backup_for: null, abs_rotation: false },
+    { id: 'g1', day_type: 'legs', position: 1, exercise_id: 'legext', sets: 3, backup_for: null, abs_rotation: false },
+  ];
+  const muscles = [{ muscle: 'lats', z: -0.8 }, { muscle: 'chest', z: 0.9 }, { muscle: 'side_delts', z: 1.2 }, { muscle: 'quads', z: 0.1 }];
+  const loads = new Map([['chest', { setsPerWeek: 14, timesPerWeek: 2 }], ['side_delts', { setsPerWeek: 12, timesPerWeek: 2 }], ['quads', { setsPerWeek: 12, timesPerWeek: 2 }]]);
+  it('prefers a donor on the same day, then the strongest', () => {
+    expect(pickDonor('pull', muscles, 0.1, new Set(['lats']), loads, slots, exOf, 10)).toMatchObject({ muscle: 'chest', slotId: 'l2', from: 3, to: 2, day: 'pull' });
+    expect(pickDonor('arms', muscles, 0.1, new Set(['lats']), loads, slots, exOf, 4)).toMatchObject({ muscle: 'side_delts', slotId: 'p2', keep: 8 });
+  });
+  it('never takes a muscle below the weekly minimum or one already used', () => {
+    expect(pickDonor('pull', muscles, 0.1, new Set(['lats', 'chest', 'side_delts']), loads, slots, exOf, 4)).toMatchObject({ muscle: 'quads', keep: 8 });
+    expect(pickDonor('pull', muscles, 0.1, new Set(['lats', 'chest', 'side_delts']), loads, slots, exOf, 9)).toBeNull();
+  });
+});

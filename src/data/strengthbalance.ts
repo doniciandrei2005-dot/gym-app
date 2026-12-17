@@ -7,7 +7,7 @@ import { sessionE1rm } from '../rules/stats';
 import { addDays } from '../lib/dates';
 import { muscleLoad, fullWeeks, programMuscles } from '../rules/links';
 import { swapOptions, libraryFor } from './library';
-import { muscleLevels, strengthBalance, planChange, planTrim, siteSizes, monthEnd, type Balance, type PlanChange } from '../rules/strengthbalance';
+import { muscleLevels, strengthBalance, planChange, planTrim, pickDonor, siteSizes, monthEnd, type Balance, type PlanChange } from '../rules/strengthbalance';
 import { siteValues, type BodyLog } from './bodylog';
 import { shiftMonth } from '../rules/report';
 
@@ -82,15 +82,37 @@ export function balanceReview(t: TrainingData, s: Settings, month: string, to: s
     const mine = o.sameMine[0], l = o.sameLib[0];
     return mine ? { to: mine.id, name: mine.name, lib: false } : l ? { to: l.key, name: l.name, lib: true } : null;
   };
-  const changes = balance.lagging.slice(0, s.tips.balance?.maxMuscles ?? 2).map((m) => {
+  // Keep the week's sets the same (0.53.3): every set added to a lagging muscle is taken from a muscle that is
+  // not behind, on the same day where possible. With no donor, the change that costs no time (put it first) is used.
+  const lagSet = new Set(balance.lagging.map((m) => m.muscle));
+  const used = new Set<string>(lagSet);
+  const minSets = s.tips.setsPerMuscle.min;
+  const donorMin = s.tips.balance?.donorMinSets ?? 4;
+  const changes: PlanChange[] = [];
+  for (const m of balance.lagging.slice(0, s.tips.balance?.maxMuscles ?? 2)) {
     const l = loads.get(m.muscle);
-    return planChange(m.muscle, l?.setsPerWeek ?? 0, l?.timesPerWeek ?? 0, t.slots, exOf, s.tips.setsPerMuscle.max, swap);
-  });
-  const top = balance.ahead[0];
+    let c = planChange(m.muscle, l?.setsPerWeek ?? 0, l?.timesPerWeek ?? 0, t.slots, exOf, s.tips.setsPerMuscle.max, swap);
+    if (c.kind === 'sets') {
+      const day = t.slots.find((x) => x.id === (c as { slotId: string }).slotId)?.day_type ?? '';
+      const d = pickDonor(day, balance.muscles, balance.median, used, loads, t.slots, exOf, donorMin);
+      if (d) {
+        used.add(d.muscle);
+        c = { ...c, kind: 'move', donor: d, day, sameDay: d.day === day };
+      } else {
+        // No muscle can spare a set: the no-time levers instead (first on its day, else a swap).
+        const f = planChange(m.muscle, Infinity, l?.timesPerWeek ?? 0, t.slots, exOf, s.tips.setsPerMuscle.max, swap);
+        c = f.kind === 'none' ? { ...f, setsPerWeek: l?.setsPerWeek ?? 0, why: 'No muscle ahead of the rest can spare a set, and another set would make a session longer. Give it another month.' }
+          : { ...f, setsPerWeek: l?.setsPerWeek ?? 0, noSpare: true } as PlanChange;
+      }
+    }
+    changes.push(c);
+  }
+  // A muscle ahead on both and over the weekly max still gets a set less (that shortens a session).
+  const top = balance.ahead.find((a) => !used.has(a.muscle));
   if (top) {
     const l = loads.get(top.muscle);
-    if (l && (changes.length || l.setsPerWeek > s.tips.setsPerMuscle.max)) {
-      const c = planTrim(top.muscle, l.setsPerWeek, l.timesPerWeek, t.slots, exOf, s.tips.setsPerMuscle.min);
+    if (l && l.setsPerWeek > s.tips.setsPerMuscle.max) {
+      const c = planTrim(top.muscle, l.setsPerWeek, l.timesPerWeek, t.slots, exOf, minSets);
       if (c) changes.push(c);
     }
   }

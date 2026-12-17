@@ -153,7 +153,7 @@ export interface Settings {
     setsPerMuscle: { min: number; max: number };
     minTimesPerWeek: number;
     /** Strength balance: a muscle lags when this many % a month (and 1 robust SD) under the median muscle; changes for at most maxMuscles. */
-    balance?: { minBehindPct: number; maxMuscles: number };
+    balance?: { minBehindPct: number; maxMuscles: number; /** A muscle giving a set to one behind keeps at least this many hard sets a week. */ donorMinSets?: number };
     /** Waist ÷ height kept under this (Ashwell 2012). */
     whtrMax: number;
     /** Weekly cardio, moderate-equivalent minutes (vigorous counts double, WHO 2020). */
@@ -377,7 +377,7 @@ export const DEFAULTS: Settings = {
     sleepMinH: 7,
     setsPerMuscle: { min: 10, max: 20 },
     minTimesPerWeek: 2,
-    balance: { minBehindPct: 1, maxMuscles: 2 },
+    balance: { minBehindPct: 1, maxMuscles: 2, donorMinSets: 4 },
     whtrMax: 0.5,
     cardioMinutesPerWeek: 150,
     breakDays: 7,

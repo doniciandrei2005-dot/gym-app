@@ -51,6 +51,17 @@ export function Tips() {
       storeCache(t);
       return;
     }
+    if (a?.kind === 'moveSet' && t) {
+      // One set from a muscle that is ahead to one behind: the week keeps its number of sets.
+      for (const [id, sets] of [[a.fromSlotId, a.fromSets], [a.toSlotId, a.toSets]] as const) {
+        const slot = t.slots.find((x) => x.id === id);
+        if (!slot) continue;
+        slot.sets = sets;
+        save('template_slots', { ...slot, program_version_id: t.programVersionId });
+      }
+      storeCache(t);
+      return;
+    }
     if (a?.kind === 'first' && t) {
       for (const x of moveFirst(t.slots, a.slotId)) {
         const slot = t.slots.find((z) => z.id === x.id)!;
@@ -166,5 +177,6 @@ function applyLabel(a: NonNullable<Tip['apply']>): string {
     case 'sets': return a.label;
     case 'swap': return `Swap to ${a.label}`;
     case 'first': return a.label;
+    case 'moveSet': return a.label;
   }
 }

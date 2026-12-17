@@ -253,6 +253,7 @@ function BalanceCard({ v, partial }: { v: BalanceReview; partial: boolean }) {
     const n = mName(c.muscle);
     switch (c.kind) {
       case 'sets': return `${n}: one more set of ${c.exercise} (${c.from} to ${c.to}), about ${c.perWeek} more set${c.perWeek === 1 ? '' : 's'} a week.`;
+      case 'move': return `${n}: one set moved from ${c.donor.exercise} (${mName(c.donor.muscle).toLowerCase()}, ${c.donor.from} to ${c.donor.to}) to ${c.exercise} (${c.from} to ${c.to})${c.sameDay ? `, both on ${c.day} day, same session length` : ', same sets a week'}.`;
       case 'less': return `${n} (ahead on strength and size): one set less of ${c.exercise} (${c.from} to ${c.to}).`;
       case 'first': return `${n}: do ${c.exercise} first on ${c.day} day.`;
       case 'swap': return `${n}: swap ${c.exercise} for ${c.toName}.`;
