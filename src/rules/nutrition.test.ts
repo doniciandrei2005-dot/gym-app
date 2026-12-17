@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import {
-  scale, gramsFor, defaultMeal, targetFor, dayTotals, onTarget, weekAverage, creatineStreak, recentFoods, searchFoods,
+  scale, gramsFor, defaultMeal, targetFor, dayTotals, onTarget, weekAverage, intakeSeries, creatineStreak, recentFoods, searchFoods,
   kcalFromMacros, recipePer100, batchLeft, rawWeight, copyEntries, copySources, whatFits, macrosLeft, fitScore, partyFromEntries, type Entry, type NutritionDay, type Target, type Food, type Nutrients,
 } from './nutrition';
 
@@ -80,6 +80,25 @@ describe('nutrition rules', () => {
     // An estimated day counts for calories and protein, not for carbs and fat.
     const est = [day('2026-12-11', { status: 'estimated', kcal: 3000, protein: 100 })];
     expect(weekAverage('2026-12-14', '2026-12-14', es, est, N)).toEqual({ n: 3, kcal: 2800, protein: 157, carbs: 320, fat: 75 });
+  });
+  it('averages leave out partly logged and never-finished tiny days (17 Dec bug)', () => {
+    const days = [
+      day('2026-12-09', { status: 'logged', kcal: 2840.8, protein: 129.7, source: 'import' }),
+      day('2026-12-10', { status: 'partly', kcal: 1065.6, protein: 73.3, source: 'import' }),
+      day('2026-12-11', { status: 'partly', kcal: 1427.4, protein: 70.5, source: 'import' }),
+      day('2026-12-16', { status: 'logged' }),
+    ];
+    const es = [entry('2026-12-14', 200, 40), entry('2026-12-14', 176, 28), entry('2026-12-15', 2687, 200), entry('2026-12-16', 2695, 210)];
+    // 14 Dec: 2 entries, 376 kcal, never finished -> meals missing.
+    expect(dayTotals('2026-12-14', '2026-12-17', es, null, N).status).toBe('partly');
+    // ...unless it was finished.
+    expect(dayTotals('2026-12-14', '2026-12-17', es, day('2026-12-14', { status: 'logged' }), N).status).toBe('logged');
+    expect(intakeSeries('2026-12-17', es, days, N).map((r) => r.date)).toEqual(['2026-12-09', '2026-12-15', '2026-12-16']);
+    expect(weekAverage('2026-12-17', '2026-12-17', es, days, N)).toMatchObject({ n: 2, kcal: 2691, protein: 205 });
+    // Today counts once finished, not before.
+    const today = [entry('2026-12-17', 2500, 190)];
+    expect(intakeSeries('2026-12-17', today, [], N)).toEqual([]);
+    expect(intakeSeries('2026-12-17', today, [day('2026-12-17', { status: 'logged' })], N)).toEqual([{ date: '2026-12-17', kcal: 2500, protein: 190 }]);
   });
   it('creatine streak counts back from today or yesterday', () => {
     const ds = ['2026-12-11', '2026-12-12', '2026-12-13'].map((d) => day(d, { creatine: true }));

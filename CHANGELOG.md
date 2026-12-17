@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50.1 (2026-12-17)
+Calorie and protein averages no longer count incomplete days.
+- The Calories and Protein 7-day average charts (Progress > Trends) counted days marked "Meals missing" (10-11 Dec) and a never-finished day with two entries (14 Dec, 376 kcal), so the average fell to 1,650 kcal. They now use complete days only, like the Food tab's week average.
+- A past day that was never finished and has under 1,200 kcal logged now counts as meals missing everywhere (averages, on/off target, targets, report). The day's page says so, with "It was a complete day" to count it anyway. The limit is the new per-user setting nutrition.unfinishedMinKcal.
+- Stalled-lift factors (calories and protein in the 3 days before) also skip incomplete days. No migration needed.
+
 ## 0.50.0 (2026-12-16)
 Finish logging button on the Food tab.
 - Today, once you have logged food, "Finish logging today" marks the day complete: the badge turns to Logged and the day counts for on/off target, the weekly numbers and the maintenance estimate straight away, instead of waiting for midnight.

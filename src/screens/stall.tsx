@@ -5,7 +5,7 @@ import type { TrainingData } from '../data/training';
 import { useBody } from '../data/body';
 import { useFood } from '../data/food';
 import { verdictFor } from '../rules/recovery';
-import { dayTotals } from '../rules/nutrition';
+import { dayTotals, completeDay } from '../rules/nutrition';
 import { whyStalled, stallSplit, trendPerWeek, whenHit } from '../rules/stall5';
 import { addDays, localDate, fmtDay } from '../lib/dates';
 
@@ -27,11 +27,11 @@ export function StallBox({ d, s, exerciseId, pts }: { d: TrainingData; s: Settin
     if (!stalled) return [];
     const { stall, progress } = stallSplit(counted.map((p) => ({ date: p.date, e1rm: p.value })), stallCount);
     const ctx = body ? { trips: body.trips, partyDates: body.partyDates } : null;
-    const kcal = new Map<string, { k: number; p: number }>();
+    const kcal = new Map<string, { k: number; p: number } | null>();
     const totals = (date: string) => {
       if (!food) return null;
-      if (!kcal.has(date)) { const x = dayTotals(date, today, food.entries, food.days.find((q) => q.date === date) ?? null, s.nutrition); kcal.set(date, { k: x.kcal, p: x.protein }); }
-      const v = kcal.get(date)!; return v.k > 300 ? v : null;
+      if (!kcal.has(date)) { const x = dayTotals(date, today, food.entries, food.days.find((q) => q.date === date) ?? null, s.nutrition); kcal.set(date, completeDay(x) && x.kcal > 0 ? { k: x.kcal, p: x.protein } : null); }
+      return kcal.get(date) ?? null;
     };
     // Food: mean of the 3 days before; sleep and score: that morning; sets: the 7 days before; gap: days since the last outing.
     const prior = (date: string, f: (x: string) => number | null) => { const v = [1, 2, 3].map((k) => f(addDays(date, -k))).filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };

@@ -10,7 +10,7 @@ import { byExercise } from '../../data/stats';
 import { series, weekStart } from '../../rules/stats';
 import { flagWeighIns, cleanAverage } from '../../rules/weight';
 import { verdictFor } from '../../rules/recovery';
-import { dayTotals } from '../../rules/nutrition';
+import { intakeSeries } from '../../rules/nutrition';
 import { linFit, trendText } from '../../rules/trendline';
 import { addDays, localDate } from '../../lib/dates';
 import { LineChart, BarChart } from './charts';
@@ -19,10 +19,10 @@ import { Sheet } from '../ui';
 interface Metric { key: string; group: string; label: string; unit: string; pts: { date: string; y: number }[]; fmt: (v: number) => string; bars?: boolean; good: 1 | -1 | 0; hint: string }
 
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-/** Rolling mean over the `n` days up to each date that has a value (needs 3 values in the window). */
-function rolling(daily: { date: string; y: number }[], n = 7) {
+/** Rolling mean over the `n` days up to each date that has a value (needs `min` values in the window). */
+function rolling(daily: { date: string; y: number }[], n = 7, min = 3) {
   const s = [...daily].sort((a, b) => a.date.localeCompare(b.date));
-  return s.map((p) => { const w = s.filter((q) => q.date <= p.date && q.date > addDays(p.date, -n)).map((q) => q.y); return w.length >= 3 ? { date: p.date, y: avg(w) } : null; })
+  return s.map((p) => { const w = s.filter((q) => q.date <= p.date && q.date > addDays(p.date, -n)).map((q) => q.y); return w.length >= min ? { date: p.date, y: avg(w) } : null; })
     .filter((x): x is { date: string; y: number } => !!x);
 }
 const r1 = (v: number) => v.toFixed(1), r0 = (v: number) => Math.round(v).toLocaleString('en-GB');
@@ -69,12 +69,12 @@ export function Trends({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData 
       pts: weeks.map((w) => ({ date: w, y: sessWeek(w).length })) });
     // Food
     if (f) {
-      const dates = [...new Set([...f.entries.map((e) => e.date), ...f.days.map((d) => d.date)])].filter((d) => d < today).sort();
-      const tot = dates.map((d) => ({ d, x: dayTotals(d, today, f.entries, f.days.find((q) => q.date === d) ?? null, s.nutrition) })).filter((r) => r.x.kcal > 300);
-      add({ key: 'kcal', group: 'Food', label: 'Calories, 7-day average', unit: 'kcal', fmt: r0, good: 0, hint: 'Logged and estimated days (today left out until it is over).',
-        pts: rolling(tot.map((r) => ({ date: r.d, y: r.x.kcal }))) });
-      add({ key: 'protein', group: 'Food', label: 'Protein, 7-day average', unit: 'g', fmt: r0, good: 1, hint: 'Grams a day.',
-        pts: rolling(tot.map((r) => ({ date: r.d, y: r.x.protein }))) });
+      // Complete days only: a day marked "Meals missing", or today before it is finished, would drag the average down.
+      const tot = intakeSeries(today, f.entries, f.days, s.nutrition);
+      add({ key: 'kcal', group: 'Food', label: 'Calories, 7-day average', unit: 'kcal', fmt: r0, good: 0, hint: 'Complete days only: days marked "Meals missing" are left out, and today counts once you finish logging it.',
+        pts: rolling(tot.map((r) => ({ date: r.date, y: r.kcal }))) });
+      add({ key: 'protein', group: 'Food', label: 'Protein, 7-day average', unit: 'g', fmt: r0, good: 1, hint: 'Grams a day, complete days only.',
+        pts: rolling(tot.map((r) => ({ date: r.date, y: r.protein }))) });
     }
     // Recovery
     if (b) {
