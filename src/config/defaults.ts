@@ -130,6 +130,8 @@ export interface Settings {
     restSleepBelowH: number | null;
   };
   lifestyle: { partyDaysPerMonth: number };
+  /** Today's cards (idea 84): your order and the ones you hid. Empty = the default order, all shown. */
+  today?: { order?: string[]; hidden?: string[] };
   /** About you, for age- and sex-based norms (VO2max). Filled per user. */
   profile: { birthYear: number | null; sex: 'male' | 'female' };
   /** Tips tab: thresholds of the science-based links (src/rules/links.ts). Sources are named there. */
@@ -138,6 +140,8 @@ export interface Settings {
     protein: { floorPerKg: number; topPerKg: number; deficitPerKgLean: number; perMealPerKg: number; meals: number };
     /** Fibre g per 1000 kcal (Dietary Guidelines) and fat as % of kcal (DRI range starts at 20). */
     fibrePer1000Kcal: number;
+    /** Salt a day at most, g (WHO: under 5 g). */
+    saltMaxG?: number;
     fatMinPct: number;
     /** Health range floor (Paluch 2022), a change that counts, and walking cost (kcal per kg per 1000 steps). */
     steps: { healthMin: number; shiftSteps: number; kcalPerKgPer1000: number };
@@ -362,6 +366,7 @@ export const DEFAULTS: Settings = {
   tips: {
     protein: { floorPerKg: 1.6, topPerKg: 2.2, deficitPerKgLean: 2.3, perMealPerKg: 0.4, meals: 4 },
     fibrePer1000Kcal: 14,
+    saltMaxG: 5,
     fatMinPct: 20,
     steps: { healthMin: 8000, shiftSteps: 2000, kcalPerKgPer1000: 0.4 },
     sleepMinH: 7,

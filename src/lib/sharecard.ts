@@ -2,12 +2,14 @@
 
 export interface ShareData {
   title: string; date: string; minutes: number | null; sets: number; volume: number; bests: number; xp: number | null;
+  /** The session story's first line (idea 74), under the title. */
+  story?: string | null;
   exercises: { name: string; best: string; up: boolean }[];
 }
 
 /** Numbers for the card from the logged sets (volume = kg × reps of every working set). */
 export function shareData(input: {
-  title: string; date: string; startedAt: string; finishedAt?: string | null; xp?: number | null;
+  title: string; date: string; startedAt: string; finishedAt?: string | null; xp?: number | null; story?: string | null;
   items: { name: string; logged: { weight: number; reps: number; newBest?: boolean }[]; trend?: string }[];
 }): ShareData {
   const done = input.items.filter((i) => i.logged.length);
@@ -19,7 +21,7 @@ export function shareData(input: {
     sets: done.reduce((n, i) => n + i.logged.length, 0),
     volume: Math.round(done.reduce((n, i) => n + i.logged.reduce((m, x) => m + x.weight * x.reps, 0), 0)),
     bests: done.reduce((n, i) => n + i.logged.filter((x) => x.newBest).length, 0),
-    xp: input.xp ?? null,
+    xp: input.xp ?? null, story: input.story ?? null,
     exercises: done.map((i) => {
       const top = [...i.logged].sort((a, b) => b.weight - a.weight || b.reps - a.reps)[0];
       return { name: i.name, best: `${fmt(top.weight)} kg × ${top.reps}`, up: i.trend === '↑' };
@@ -41,6 +43,12 @@ export async function drawShareCard(d: ShareData): Promise<Blob | null> {
   g.fillStyle = '#6e8eff'; g.fillRect(80, 96, 120, 10);
   g.fillStyle = '#9aa3af'; g.font = font(500, 40); g.fillText(d.date, 80, 180);
   g.fillStyle = '#ffffff'; g.font = font(800, 110); g.fillText(d.title, 80, 300);
+  if (d.story) {
+    g.fillStyle = '#a9b8ff'; g.font = font(600, 34);
+    let line = d.story;
+    while (g.measureText(line).width > W - 160 && line.length > 8) line = line.slice(0, -2);
+    g.fillText(line === d.story ? line : line.trimEnd() + '…', 80, 360);
+  }
   // Headline numbers.
   const stats: [string, string][] = [
     [d.minutes !== null ? `${d.minutes}` : '–', 'minutes'], [String(d.sets), 'sets'],

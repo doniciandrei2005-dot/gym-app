@@ -73,7 +73,7 @@ export interface GapPlan {
   miss: { kcal: number; protein: number; carbs: number | null; fat: number | null };
   loss: number;
 }
-export interface Goal { kcal: number; protein: number; proteinFloor: number; carbs: number | null; fat: number | null; fatMax: number | null }
+export interface Goal { kcal: number; protein: number; proteinFloor: number; carbs: number | null; fat: number | null; fatMax: number | null; /** Fibre still to eat (idea 79). */ fibre?: number | null }
 
 /** Amounts to try for a food: servings you use (1, 1.5, 2...) or grams across the range you eat, rounded. */
 export function amounts(st: { median: number; lo: number; hi: number; serving: { name: string; grams: number } | null }): { grams: number; serving_name: string | null; serving_qty: number | null }[] {
@@ -91,7 +91,7 @@ export function amounts(st: { median: number; lo: number; hi: number; serving: {
 }
 
 /** How far a set of totals is from the goal: squared relative misses, protein short and fat or kcal over weigh more. */
-export function gapLoss(t: { kcal: number; protein: number; net_carbs: number; fat: number }, g: Goal): number {
+export function gapLoss(t: { kcal: number; protein: number; net_carbs: number; fat: number; fibre?: number }, g: Goal): number {
   const rel = (x: number, goal: number) => (x - goal) / Math.max(goal, 1);
   const k = rel(t.kcal, g.kcal);
   let loss = (k > 0 ? 1.6 : 1) * k * k * 2;
@@ -101,6 +101,8 @@ export function gapLoss(t: { kcal: number; protein: number; net_carbs: number; f
   if (g.fat != null && g.fat > 0) { const f = rel(t.fat, g.fat); loss += (f > 0 ? 0.8 : 0.4) * f * f; }
   if (g.fatMax != null && t.fat > Math.max(0, g.fatMax)) loss += 2 + (t.fat - g.fatMax) / 10;
   if (t.kcal > g.kcal * 1.1) loss += 1;
+  // Fibre short (idea 79): a light pull towards foods with fibre, only when the day is behind on it.
+  if (g.fibre != null && g.fibre > 0 && t.fibre !== undefined && t.fibre < g.fibre) { const fb = rel(t.fibre, g.fibre); loss += 0.3 * fb * fb; }
   return loss;
 }
 
@@ -119,12 +121,12 @@ export function closeGap(foods: Food[], st: Style, goal: Goal, meal: string, opt
     .map((x) => ({ ...x, fit: ((x.s.meals[meal] ?? 0) + 0.5) / (totalMeal(x.s.meals) + 1), never: !x.s.meals[meal], often: Math.log2(1 + x.s.days) }))
     .sort((a, b) => b.fit * b.often - a.fit * a.often)
     .slice(0, opts.candidates ?? 24);
-  type Opt = { id: string; style: number; never: boolean; a: ReturnType<typeof amounts>[number]; t: { kcal: number; protein: number; net_carbs: number; fat: number }; dev: number };
+  type Opt = { id: string; style: number; never: boolean; a: ReturnType<typeof amounts>[number]; t: { kcal: number; protein: number; net_carbs: number; fat: number; fibre: number }; dev: number };
   const options: Opt[][] = cands.map((c) => amounts(c.s).map((a) => {
     const t = scale(c.f!, a.grams);
-    return { id: c.id, style: 1 - c.fit, never: c.never, a, t: { kcal: t.kcal, protein: t.protein, net_carbs: t.net_carbs, fat: t.fat }, dev: Math.abs(Math.log(a.grams / Math.max(1, c.s.median))) };
+    return { id: c.id, style: 1 - c.fit, never: c.never, a, t: { kcal: t.kcal, protein: t.protein, net_carbs: t.net_carbs, fat: t.fat, fibre: Number(t.fibre) || 0 }, dev: Math.abs(Math.log(a.grams / Math.max(1, c.s.median))) };
   }).filter((o) => o.t.kcal > 0 && o.t.kcal <= goal.kcal * 1.15));
-  const sum = (os: Opt[]) => os.reduce((s, o) => ({ kcal: s.kcal + o.t.kcal, protein: s.protein + o.t.protein, net_carbs: s.net_carbs + o.t.net_carbs, fat: s.fat + o.t.fat }), { kcal: 0, protein: 0, net_carbs: 0, fat: 0 });
+  const sum = (os: Opt[]) => os.reduce((s, o) => ({ kcal: s.kcal + o.t.kcal, protein: s.protein + o.t.protein, net_carbs: s.net_carbs + o.t.net_carbs, fat: s.fat + o.t.fat, fibre: s.fibre + o.t.fibre }), { kcal: 0, protein: 0, net_carbs: 0, fat: 0, fibre: 0 });
   // Style: each food off this meal and each portion away from your usual costs a little; foods you eat together save a little.
   const styleCost = (os: Opt[]) => {
     let c = os.reduce((s, o) => s + 0.35 * o.style + (o.never ? 0.4 : 0) + 0.1 * o.dev, 0) + 0.05 * (os.length - 1);
@@ -169,7 +171,7 @@ export function closeGap(foods: Food[], st: Style, goal: Goal, meal: string, opt
 /** The goal for this meal or the rest of the day: what's left, times the part (1 = all of it). */
 export function goalFrom(left: MacrosLeft, part: number): Goal {
   const p = (x: number | null) => (x == null ? null : Math.max(0, x * part));
-  return { kcal: Math.max(0, left.kcal * part), protein: Math.max(0, left.protein * part), proteinFloor: left.proteinFloor, carbs: p(left.carbs), fat: p(left.fat), fatMax: left.fatMax };
+  return { kcal: Math.max(0, left.kcal * part), protein: Math.max(0, left.protein * part), proteinFloor: left.proteinFloor, carbs: p(left.carbs), fat: p(left.fat), fatMax: left.fatMax, fibre: p(left.fibre ?? null) };
 }
 
 /**

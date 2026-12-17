@@ -19,6 +19,7 @@ import {
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { weekBudget } from '../rules/balance';
 import { eatingStyle, mealPart, closeGap, goalFrom, dayPlan, type GapItem, type GapPlan } from '../rules/gap';
+import { fibreSaltDay, fibreTarget } from '../rules/fibresalt';
 import { Sheet, Switch, Loading, primeKeyboard } from './ui';
 import type { Settings } from '../config/defaults';
 
@@ -156,6 +157,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             <p class="hint">Week from Monday at {fmt(budget.weekKcal / 7)} kcal a day. A day you didn't log counts at the target, so it doesn't free up calories.</p>
           </div>
         ) : target && <Bars t={t} target={target} week={week} />}
+        {!weekView && target && <FibreSalt entries={entries} kcalTarget={target.kcal} s={s} />}
         {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
         {target?.cycled && <p class="hint">{target.cycled === 'up' ? `Training day: +${s.nutrition.cycling!.plus} kcal, as carbs.` : 'Rest day: a little less, as carbs; the week adds up the same.'}</p>}
         {spread && entries.length > 0 && (
@@ -250,7 +252,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         }} />
       )}
       {open?.kind === 'fits' && target && (
-        <FitsSheet d={d} s={s} fits={whatFits(d.foods, d.entries, macrosLeft(t, target))} left={macrosLeft(t, target)} onClose={close}
+        <FitsSheet d={d} s={s} fits={whatFits(d.foods, d.entries, macrosLeft(t, target))} onClose={close}
+          left={{ ...macrosLeft(t, target), fibre: t.fibre !== null ? fibreTarget(target.kcal, s.tips.fibrePer1000Kcal) - t.fibre : null }}
           onAddAll={(es) => { update(copyInto(d, es)); close(); }}
           onPick={(x) => setOpen({ kind: 'amount', meal: defaultMeal(new Date().getHours(), s.nutrition.meals), food: x.food, preset: x.serving_name && x.serving_qty ? { unit: x.serving_name, qty: x.serving_qty } : { unit: 'g', qty: x.grams } })} />
       )}
@@ -408,6 +411,23 @@ function Bars({ t, target, week, add }: { t: DayTotals; target: Target; week: We
         );
       })}
     </div>
+  );
+}
+
+/** Fibre and salt for the day (idea 79), with how much of the day's food lists them. */
+function FibreSalt({ entries, kcalTarget, s }: { entries: Entry[]; kcalTarget: number; s: Settings }) {
+  if (!entries.length) return null;
+  const x = fibreSaltDay(entries);
+  if (x.fibre === null && x.salt === null) return null;
+  const goal = fibreTarget(kcalTarget, s.tips.fibrePer1000Kcal);
+  const saltMax = s.tips.saltMaxG ?? 5;
+  const known = Math.min(x.fibre !== null ? x.fibreKnown : 1, x.salt !== null ? x.saltKnown : 1);
+  return (
+    <p class="fibre-salt small">
+      {x.fibre !== null && <span>Fibre <strong class={x.fibre >= goal ? 'ok-text' : ''}>{fmt(x.fibre)}</strong> / {goal} g</span>}
+      {x.salt !== null && <span>Salt <strong class={x.salt > saltMax ? 'warn-text' : ''}>{x.salt.toFixed(1)}</strong> g{x.salt > saltMax ? ` (over ${saltMax})` : ` (under ${saltMax})`}</span>}
+      {known < 0.9 && <span class="muted">from {Math.round(known * 100)}% of calories</span>}
+    </p>
   );
 }
 

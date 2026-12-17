@@ -258,6 +258,8 @@ export interface Fit {
 export interface MacrosLeft {
   kcal: number; protein: number; proteinFloor: number;
   carbs: number | null; fat: number | null;
+  /** Fibre still to eat to reach the day's fibre target (idea 79); null or absent when unknown. */
+  fibre?: number | null;
   /** Room under the fat ceiling (fat_high), null when there is none. */
   fatMax: number | null;
 }

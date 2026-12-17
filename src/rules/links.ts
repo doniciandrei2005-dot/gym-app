@@ -19,6 +19,7 @@ export const SOURCES = {
   helms: { label: 'Helms et al. 2014, Int J Sport Nutr Exerc Metab', url: 'https://pubmed.ncbi.nlm.nih.gov/24092765/' },
   perMeal: { label: 'Schoenfeld & Aragon 2018, J Int Soc Sports Nutr', url: 'https://pubmed.ncbi.nlm.nih.gov/29497353/' },
   fibre: { label: 'Dietary Guidelines for Americans 2020-2025', url: 'https://www.dietaryguidelines.gov/' },
+  salt: { label: 'WHO 2012, sodium intake for adults (under 5 g salt a day)', url: 'https://www.who.int/publications/i/item/9789241504836' },
   fat: { label: 'Institute of Medicine, Dietary Reference Intakes (AMDR) 2005', url: 'https://nap.nationalacademies.org/catalog/10490' },
   steps: { label: 'Paluch et al. 2022, Lancet Public Health', url: 'https://pubmed.ncbi.nlm.nih.gov/35247352/' },
   sleep: { label: 'Watson et al. 2015, Sleep (AASM/SRS consensus)', url: 'https://pubmed.ncbi.nlm.nih.gov/26039963/' },

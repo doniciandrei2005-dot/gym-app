@@ -939,3 +939,28 @@ img.blur { filter: blur(18px); }
 .rpe-row { display: grid; grid-template-columns: repeat(11, 1fr); gap: 0.25rem; margin: 0.5rem 0 0.25rem; }
 .rpe-btn { padding: 0.55rem 0; border-radius: 0.5rem; border: 1px solid var(--line, #ccc); background: transparent; color: inherit; font-weight: 600; min-width: 0; }
 .rpe-btn.on { background: var(--accent, #2b7); color: #fff; border-color: transparent; }
+
+/* Year in review (0.52.0) */
+.month-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 7.5rem; align-items: end; margin: 0.6rem 0 0.2rem; }
+.month-bars .mb { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.month-bars .mb i { display: block; width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--line); }
+.month-bars .mb.best i { background: var(--accent); }
+.month-bars .mb-n { font-size: 0.6875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.month-bars .mb-l { font-size: 0.6875rem; color: var(--muted); margin-top: 0.2rem; }
+/* Session story (0.52.0) */
+.story { margin: 0.6rem 0 0; padding: 0; list-style: none; text-align: left; }
+.story li { padding: 0.35rem 0 0.35rem 1.1rem; position: relative; font-size: 0.9375rem; border-top: 1px solid var(--line); }
+.story li::before { content: '•'; position: absolute; left: 0.2rem; color: var(--accent); }
+/* Pump and joints after an exercise (0.52.0) */
+.fb-row { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.15rem 0 0.25rem 2.4rem; }
+.fb-group { display: inline-flex; align-items: center; gap: 0.3rem; }
+.fb-label { font-size: 0.75rem; color: var(--muted); margin-right: 0.1rem; }
+.fb-row .chip { min-height: 2rem; padding: 0.2rem 0.65rem; }
+/* Fibre and salt (0.52.0) */
+.fibre-salt { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0.5rem 0 0; font-variant-numeric: tabular-nums; }
+/* Today's cards (0.52.0) */
+.edit-today { display: block; margin: 0.25rem auto 1rem; font-size: 0.875rem; }
+.card-order { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }
+.card-order li { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.card-order-name { flex: 1; display: flex; align-items: center; gap: 0.6rem; font-size: 0.9375rem; }
+.card-order-name input { width: 1.2rem; height: 1.2rem; }

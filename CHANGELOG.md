@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.52.0 (2026-12-17)
+Round 6 ideas from other apps (71, 74, 76, 79, 83, 84). Needs migration 0033.
+- Progress > Report > Year in review: the whole year on one page and one picture (sessions, kg lifted, new bests, your 15 most trained lifts, weight, waist, food, sleep), sessions month by month and the best month. Weigh-ins, sleep and food older than the phone keeps are fetched for it (Oura, Alpha Progression and Strava yearly reports).
+- Session story: after a session, two or three plain lines on what stood out (a new best, best in N weeks, strength held on a low score, reps against last time, a lift clearly down, pace). The first line also goes on the share picture (Strava-style).
+- How do you feel: when the numbers look off (lighter or rest day, low score, short night, illness signs), Today asks Off / Low / Okay / Good / Great. Good or great turns a "go lighter" day into a normal one (your call; rest rules stay); low or off makes a normal day lighter. Once 8 sessions have an answer, a tip says whether your feeling or the score tracks your strength better (Gentler Streak 6.0).
+- Pump and joints: a finished exercise asks for pump (low, OK, great) and joints (fine, achy). A mostly low pump on a stuck, recovered muscle suggests a set more; a great pump holds that back. Achy joints 3 of the last 4 times on a lift suggest a swap (RP Hypertrophy).
+- Fibre and salt on the Food tab, against 14 g fibre per 1,000 kcal and under 5 g salt (WHO), with how much of the day's food lists them. Close the gap leans to foods with fibre when the day is short. A tip when salt averages over the limit for the week. Salt limit in Settings > Your numbers.
+- Today: "Edit Today's cards" at the bottom: hide cards and change their order. The score card stays at the top; the morning check-in comes back while it needs you.
+
 ## 0.51.1 (2026-12-17)
 Watch workouts, first real data. Needs migration 0032.
 - Caliber saves most gym sessions as a second workout (some left open for a day): session strain now takes the copy with the most heart-rate readings inside the session, and only those readings.

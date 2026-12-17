@@ -32,6 +32,9 @@ import { useStrains } from '../data/strain';
 import { planForToday, STRENGTH_LABEL, type StrengthKey } from '../rules/model';
 import { localDate, addDays } from '../lib/dates';
 import { parseSpoken } from '../rules/voice';
+import { sessionStory } from '../rules/story';
+import { PUMP_WORD, feedbackOf, type Pump, type Joints } from '../rules/feedback';
+import { cachedBody } from '../data/body';
 import { trimToTime, rampBack, scaleSets, missedDays, tripDates } from '../rules/plan5';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
@@ -566,7 +569,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         // The copy may already hold this session (a reload during it, or unsent rows laid on top): replace, don't add twice.
         c.sessions = c.sessions.filter((x) => x.id !== done.id);
         c.sets = c.sets.filter((x) => x.session_id !== done.id);
-        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason, readiness: done.readiness });
+        c.sessions.push({ id: done.id, date: done.date, day_type: done.dayType, started_at: done.startedAt, ended_at: done.finishedAt ?? null, exclude_reason: done.stopped ? 'Stop rule' : done.excludedReason, readiness: done.readiness, feedback: feedbackOf(done.items) });
         for (const i of done.items) for (const x of i.logged) c.sets.push({ id: x.id, session_id: done.id, exercise_id: i.exerciseId, set_number: x.set_number, weight: x.weight, reps: x.reps, bodyweight: done.bodyweight });
         storeCache(c);
       }
@@ -671,7 +674,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })}
           onHistory={() => setHistoryOf(it.exerciseId)} onMove={(dir) => move(it, dir)} first={idx === 0} lastItem={idx === a.items.length - 1}
           pairedAbove={!!a.items[idx - 1]?.superset} onSuperset={() => toggleSuperset(it)}
-          onNote={(note) => { const ex = exOf(it.exerciseId); ex.note = note; save('exercises', { ...ex }); storeCache(d); update({ ...a }); }} />
+          onNote={(note) => { const ex = exOf(it.exerciseId); ex.note = note; save('exercises', { ...ex }); storeCache(d); update({ ...a }); }}
+          onFeedback={(fb) => { const next = { ...a, items: a.items.map((x) => (x.key === it.key ? { ...x, ...fb } : x)) }; update(next); saveSessionRow(next); }} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
       <button id="finish-session" class="primary big" onClick={() => finish()}>{anyLogged ? (currentKey ? 'Finish session' : 'All done: finish session') : 'Cancel session'}</button>
@@ -774,11 +778,12 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote }: {
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote, onFeedback }: {
   item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean; last?: string | null;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
   onHistory: () => void; onMove: (dir: -1 | 1) => void; first: boolean; lastItem: boolean; pairedAbove: boolean; onSuperset: () => void;
   onNote: (note: string | null) => void;
+  onFeedback: (f: { pump?: Pump; joints?: Joints }) => void;
 }) {
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
@@ -807,9 +812,19 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
         <span style="flex:1;min-width:0">
           <span class="ex-name" style="display:block">{ex.name}</span>
           <span class="summary">{item.logged.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}{item.stoppedForPain ? '   stopped: pain' : ''}</span>
+          {(item.pump !== undefined || item.joints !== undefined) && <span class="summary muted">{[item.pump !== undefined ? `pump ${PUMP_WORD[item.pump].toLowerCase()}` : '', item.joints ? `joints ${item.joints === 'ok' ? 'fine' : 'achy'}` : ''].filter(Boolean).join(' · ')}</span>}
         </span>
         <span class="chev muted">›</span>
       </button>
+      {!item.stoppedForPain && (item.pump === undefined || item.joints === undefined) && (
+        <div class="fb-row" role="group" aria-label={`How ${ex.name} felt`}>
+          {item.pump === undefined && <span class="fb-group"><span class="fb-label">Pump</span>
+            {([0, 1, 2] as Pump[]).map((p) => <button class="chip" onClick={() => onFeedback({ pump: p })}>{PUMP_WORD[p]}</button>)}</span>}
+          {item.joints === undefined && <span class="fb-group"><span class="fb-label">Joints</span>
+            <button class="chip" onClick={() => onFeedback({ joints: 'ok' })}>Fine</button>
+            <button class="chip" onClick={() => onFeedback({ joints: 'achy' })}>Achy</button></span>}
+        </div>
+      )}
     </section>
   );
   return (
@@ -989,6 +1004,25 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
   });
   const ups = rows.filter((r) => r.trend === '↑').length;
   const xp = useSessionXp(s, d);
+  const st = useSettings();
+  // Session story (idea 74): a few plain lines on what stood out.
+  const story = useMemo(() => {
+    const bestOf = (ex: Exercise, sets: { weight: number; reps: number }[]) => Math.max(0, ...sets.map((x) => e1rm(effectiveLoad(ex, { weight: x.weight, bodyweight: s.bodyweight }, s.bodyweight), x.reps)));
+    const prevSame = [...d.sessions].reverse().find((x) => x.day_type === s.dayType && x.date < s.date && x.id !== s.id);
+    const prevReps = prevSame ? d.sets.filter((x) => x.session_id === prevSame.id).reduce((n, x) => n + x.reps, 0) : null;
+    const nSets = rows.reduce((n, r) => n + r.i.logged.length, 0);
+    const pace = minutesPerSet(d.sessions, d.sets);
+    const mins = s.finishedAt ? Math.round((Date.parse(s.finishedAt) - Date.parse(s.startedAt)) / 60000) : null;
+    const b = cachedBody();
+    const score = b && st ? verdictFor(b.recovery, s.date, { trips: b.trips, partyDates: b.partyDates }, st.recovery).score : null;
+    return sessionStory({
+      date: s.date, dayLabel: DAY_LABEL[s.dayType] ?? s.dayType,
+      exercises: rows.map(({ ex, i }) => ({ name: ex.name, now: bestOf(ex, i.logged), before: historyFor(d, ex.id).filter((h) => h.date < s.date).map((h) => ({ date: h.date, best: bestOf(ex, h.sets) })) })),
+      reps: rows.reduce((n, r) => n + r.i.logged.reduce((m, x) => m + x.reps, 0), 0), prevReps: prevReps || null,
+      minutes: mins !== null && mins > 0 && mins < 400 ? mins : null, usualMinutes: pace !== null ? Math.round(pace * nSets) : null,
+      score, lowScore: st?.recovery.restScoreBelow ?? 40,
+    });
+  }, [s, d, st]);
   const [shared, setShared] = useState<string | null>(null);
   // Open at the top, so the exercise bars fill as you scroll down to them.
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -998,6 +1032,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
         <div class="big" aria-hidden="true">{s.stopped ? '■' : '✓'}</div>
         <h2 class="hero-title" style="margin-top:0.5rem">{s.stopped ? 'Session saved as stopped' : 'Session saved'}</h2>
         <p class="muted">{ups ? `Stronger than your last ${DAY_LABEL[s.dayType] ?? s.dayType} session on ${ups} of ${rows.length} exercises.` : `Compared with your last ${DAY_LABEL[s.dayType] ?? s.dayType} session.`}</p>
+        {story.length > 0 && <ul class="story">{story.map((l) => <li>{l}</li>)}</ul>}
       </section>
       {xp && xp.on && (
         <section class="card">
@@ -1019,7 +1054,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
       <SprintFinisher a={s} />
       <button class="secondary share-btn" onClick={async () => {
         const r = await shareCard(shareData({ title: DAY_LABEL[s.dayType] ?? s.dayType, date: fmtDay(s.date, false), startedAt: s.startedAt, finishedAt: s.finishedAt,
-          xp: xp?.on ? xp.gained : null, items: rows.map(({ ex, i, trend }) => ({ name: ex.name, logged: i.logged, trend })) }));
+          xp: xp?.on ? xp.gained : null, story: story[0] ?? null, items: rows.map(({ ex, i, trend }) => ({ name: ex.name, logged: i.logged, trend })) }));
         setShared(r);
       }}>{shared === 'saved' ? 'Picture saved' : 'Share a picture of this session'}</button>
       <button class="primary big" onClick={onClose}>Done</button>

@@ -36,7 +36,7 @@ export async function loadBody(): Promise<BodyData> {
     sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
     sb.from('party_days').select('id,date').is('deleted_at', null).gte('date', since).limit(1000),
-    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,hrv_samples,resting_hr,rhr_samples,alcohol,away,illness,soreness,tags').is('deleted_at', null).gte('date', since).order('date').limit(1000),
+    sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,hrv_samples,resting_hr,rhr_samples,alcohol,away,illness,soreness,tags,feel').is('deleted_at', null).gte('date', since).order('date').limit(1000),
     sb.from('health_daily').select('date,metric,value').gte('date', since).order('date').limit(5000),
   ]);
   for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
@@ -50,7 +50,7 @@ export async function loadBody(): Promise<BodyData> {
       .sort((a, b) => a.measured_at.localeCompare(b.measured_at)),
     trips: withPending('trips', t.data ?? []).sort((a, b) => a.start_date.localeCompare(b.start_date)),
     partyDates: [...new Set(withPending('party_days', (p.data ?? []) as { id: string; date: string }[]).map((x) => x.date))],
-    recovery: withPending('recovery_days', (r.data ?? []).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness) })) as RecoveryRow[],
+    recovery: withPending('recovery_days', (r.data ?? []).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness), feel: num(x.feel) })) as RecoveryRow[],
       (x) => ({ sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null, ...x }) as RecoveryRow)
       .sort((a, b) => a.date.localeCompare(b.date)),
     daily,

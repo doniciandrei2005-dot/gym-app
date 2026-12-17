@@ -2,6 +2,7 @@ import { stepsSummary } from '../rules/cardio';
 import { checkSchedule } from '../rules/target';
 import { dayLoad, effortTarget, effortText, unloggedMinutes } from '../rules/effort';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { Fragment } from 'preact';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
 import { useTraining, cached as cachedTraining } from '../data/training';
@@ -10,14 +11,16 @@ import { Outlook } from './today/Outlook';
 import { useActive } from '../data/session';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
-import { verdictFor, type Verdict } from '../rules/recovery';
+import { verdictFor, askFeel, FEEL_WORD, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
 import { localDate, fmtDay } from '../lib/dates';
 import { go } from '../lib/route';
 import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
-import { Loading } from './ui';
+import { Loading, Sheet } from './ui';
+import { saveSettings } from '../lib/settings';
+import { todayLayout, moveCard, TODAY_CARDS, TODAY_LABEL, type TodayCard } from '../rules/todaycards';
 import { useFood, saveDay, type FoodData } from '../data/food';
 import { dayTotals, creatineStreak } from '../rules/nutrition';
 import { useBodyLog, type BodyLog } from '../data/bodylog';
@@ -57,7 +60,9 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const [t] = useTraining(10 * 60_000);
   const active = useActive();
   const next = t ? suggestedDay(t, s) : null;
-  const headline = v.verdict === 'train' && v.score !== null && v.score < s.recovery.restScoreBelow ? 'Train, but go easy' : HEADLINE[v.verdict];
+  const headline = v.feelOverride === 'up' ? 'Train normally (your call)'
+    : v.verdict === 'train' && v.score !== null && v.score < s.recovery.restScoreBelow ? 'Train, but go easy' : HEADLINE[v.verdict];
+  const feelAsk = askFeel(v, row?.sleep_h ?? null, s.recovery);
   const doneToday = t ? t.sessions.filter((x) => x.date === today) : [];
   const setsToday = t ? t.sets.filter((x) => doneToday.some((y) => y.id === x.session_id)).length : 0;
   const plannedSets = t && next ? t.slots.filter((x) => x.day_type === next.dayType && !x.backup_for).reduce((n, x) => n + x.sets, 0) : 0;
@@ -88,10 +93,62 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   }, [v, setsToday, log, s, extraMin]);
   const rhrUp = useMemo(() => rhrRising(d.recovery, today, v.normal.restingHr, s.tips), [d, v, s]);
 
+  const rhrAsk = rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null;
+  // Pick your Today cards (idea 84): your order and hidden cards, kept here so a change shows at once.
+  const [layout, setLayout] = useState(() => ({ order: s.today?.order, hidden: s.today?.hidden ?? [] }));
+  const [editing, setEditing] = useState(false);
+  const needed: TodayCard[] = (feelAsk && row?.feel == null) || rhrAsk ? ['checkin'] : [];
+  const shown = todayLayout(layout.order, layout.hidden, needed);
+  const card = (k: TodayCard) => {
+    switch (k) {
+      case 'game': return game && s.game.enabled ? <GameCard g={game} /> : null;
+      case 'sleep': return <SleepCard d={d} s={s} />;
+      case 'next': return (
+          active ? (
+          <section class="card next train-card" onClick={() => go('train')}>
+            <div>
+              <div class="muted small">Session in progress</div>
+              <div class="next-day">{DAY_LABEL[active.dayType] ?? active.dayType}</div>
+              <div class="muted small">{active.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length} of {active.items.length} exercises done</div>
+            </div>
+            <button class="primary pill">Continue</button>
+          </section>
+        ) : doneToday.length > 0 ? (
+          <section class="card next" onClick={() => go('train')}>
+            <div>
+              <div class="muted small">Trained today</div>
+              <div class="next-day">{doneToday.map((x) => DAY_LABEL[x.day_type] ?? x.day_type).join(' + ')} done</div>
+              <div class="muted small">{setsToday} working sets{next ? `. Next: ${DAY_LABEL[next.dayType] ?? next.dayType}` : ''}</div>
+            </div>
+            <span class="ok-text" aria-hidden="true">✓</span>
+          </section>
+        ) : next && (
+          <section class="card next train-card" onClick={() => go('train')}>
+            <div>
+              <div class="muted small">{v.verdict === 'rest' ? 'Next session (rest is advised)' : 'Next session'}</div>
+              <div class="next-day">{DAY_LABEL[next.dayType] ?? next.dayType}</div>
+              <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
+            </div>
+            <button class="primary pill">{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
+          </section>
+        ));
+      case 'glance': return <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
+      case 'outlook': return <Outlook s={s} t={t} b={d} log={log} />;
+      case 'drinks': return <DrinksCard d={d} s={s} weight={avg.avg} update={update}
+        trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
+      case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} />;
+      case 'due': return <CheckinDue s={s} log={log} />;
+      case 'movement': return <MovementCard d={d} />;
+      case 'cardio': return <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />;
+    }
+  };
+  // The level card sits above the headline while it is first in your order (as before); anywhere else, below it.
+  const gameOnTop = shown[0] === 'game';
+
   return (
     <>
       {err && <p class="muted small-left">{err}</p>}
-      {game && s.game.enabled && <GameCard g={game} />}
+      {gameOnTop && card('game')}
       <CheckinReveal s={s} log={log} />
       <section class={'card hero v-' + v.verdict}>
         <div class="hero-top">
@@ -128,46 +185,33 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         )}
       </section>
 
-      <SleepCard d={d} s={s} />
-
-      {active ? (
-        <section class="card next train-card" onClick={() => go('train')}>
-          <div>
-            <div class="muted small">Session in progress</div>
-            <div class="next-day">{DAY_LABEL[active.dayType] ?? active.dayType}</div>
-            <div class="muted small">{active.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length} of {active.items.length} exercises done</div>
-          </div>
-          <button class="primary pill">Continue</button>
-        </section>
-      ) : doneToday.length > 0 ? (
-        <section class="card next" onClick={() => go('train')}>
-          <div>
-            <div class="muted small">Trained today</div>
-            <div class="next-day">{doneToday.map((x) => DAY_LABEL[x.day_type] ?? x.day_type).join(' + ')} done</div>
-            <div class="muted small">{setsToday} working sets{next ? `. Next: ${DAY_LABEL[next.dayType] ?? next.dayType}` : ''}</div>
-          </div>
-          <span class="ok-text" aria-hidden="true">✓</span>
-        </section>
-      ) : next && (
-        <section class="card next train-card" onClick={() => go('train')}>
-          <div>
-            <div class="muted small">{v.verdict === 'rest' ? 'Next session (rest is advised)' : 'Next session'}</div>
-            <div class="next-day">{DAY_LABEL[next.dayType] ?? next.dayType}</div>
-            <div class="muted small">{pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : ''}{tooMany ? `${pace !== null ? '. ' : ''}${next.inARow} days in a row, a rest day is due` : ''}</div>
-          </div>
-          <button class="primary pill">{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
-        </section>
-      )}
-
-      <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />
-      <Outlook s={s} t={t} b={d} log={log} />
-      <DrinksCard d={d} s={s} weight={avg.avg} update={update}
-        trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />
-      <CheckIn d={d} row={row} update={update} tagList={s.recovery.dayTags ?? []} ask={rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null} normal={v.normal.restingHr} />
-      <CheckinDue s={s} log={log} />
-      <MovementCard d={d} />
-      <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />
+      {shown.filter((k) => !(gameOnTop && k === 'game')).map((k) => <Fragment key={k}>{card(k)}</Fragment>)}
+      <button class="link edit-today" onClick={() => setEditing(true)}>Edit Today's cards</button>
+      {editing && <EditCards layout={layout} onClose={() => setEditing(false)} onChange={(l) => { setLayout(l); saveSettings({ today: l }).catch(() => {}); }} />}
     </>
+  );
+}
+
+/** Edit sheet (idea 84): move cards up and down and switch them on or off. */
+function EditCards({ layout, onChange, onClose }: { layout: { order?: string[]; hidden: string[] }; onChange: (l: { order: string[]; hidden: string[] }) => void; onClose: () => void }) {
+  const order = todayLayout(layout.order, []);
+  const hidden = new Set(layout.hidden);
+  return (
+    <Sheet title="Today's cards" onClose={onClose} closeLabel="Done">
+      <p class="hint">The score card stays at the top. Hidden cards still come back while they need you (the morning check-in when the numbers look off).</p>
+      <ul class="card-order">
+        {order.map((k, i) => (
+          <li>
+            <label class="card-order-name"><input type="checkbox" checked={!hidden.has(k)}
+              onChange={(e) => { const on = (e.target as HTMLInputElement).checked; onChange({ order, hidden: on ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] }); }} />
+              {TODAY_LABEL[k]}</label>
+            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} up`} disabled={i === 0} onClick={() => onChange({ order: moveCard(order, k, -1), hidden: layout.hidden })}>↑</button>
+            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} down`} disabled={i === order.length - 1} onClick={() => onChange({ order: moveCard(order, k, 1), hidden: layout.hidden })}>↓</button>
+          </li>
+        ))}
+      </ul>
+      <button class="link" onClick={() => onChange({ order: [...TODAY_CARDS], hidden: [] })}>Back to the default</button>
+    </Sheet>
   );
 }
 
@@ -184,12 +228,12 @@ function Tile({ label, value, unit, hint, good }: { label: string; value: string
 const ILL = [['none', 'Fine'], ['cold_above_neck', 'Cold'], ['fever_aches_chest', 'Fever']] as const;
 
 /** One-tap morning check-in: every tap saves straight away. */
-function CheckIn({ d, row, update, ask, normal, tagList }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[] }) {
+function CheckIn({ d, row, update, ask, normal, tagList, feelAsk }: { d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[]; feelAsk: boolean }) {
   // Once you've said how you feel, the card folds into one line (tap to change).
   const [open, setOpen] = useState(false);
-  const answered = !!row?.illness;
+  const answered = !!row?.illness && (!feelAsk || row.feel != null);
   if (answered && !open && !ask) {
-    const bits = [ILL.find(([k]) => k === row!.illness)?.[1] ?? 'Fine', row!.alcohol ? 'drank last night' : null, row!.away ? 'slept away' : null,
+    const bits = [row!.feel != null ? `feeling ${FEEL_WORD[row!.feel].toLowerCase()}` : null, ILL.find(([k]) => k === row!.illness)?.[1] ?? 'Fine', row!.alcohol ? 'drank last night' : null, row!.away ? 'slept away' : null,
       row!.soreness !== null ? `soreness ${row!.soreness}` : null, ...(row!.tags ?? []).map((t) => t.toLowerCase())].filter(Boolean);
     return (
       <button class="card morning-line" onClick={() => setOpen(true)} aria-label="This morning's check-in. Tap to change">
@@ -202,7 +246,7 @@ function CheckIn({ d, row, update, ask, normal, tagList }: { d: BodyData; row: R
     const id = row?.id ?? (await dayId(d.userId, date));
     const base: RecoveryRow = row ?? { id, date, sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null };
     const next = { ...base, ...changes };
-    save('recovery_days', { id, date, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness, tags: next.tags ?? [] });
+    save('recovery_days', { id, date, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness, tags: next.tags ?? [], feel: next.feel ?? null });
     update({ ...d, recovery: [...d.recovery.filter((r) => r.date !== date), next].sort((a, b) => a.date.localeCompare(b.date)) });
   }
   const ill = row?.illness ?? 'none';
@@ -217,7 +261,15 @@ function CheckIn({ d, row, update, ask, normal, tagList }: { d: BodyData; row: R
         <button class={row?.alcohol ? 'toggle on' : 'toggle'} aria-pressed={!!row?.alcohol} onClick={() => set({ alcohol: !row?.alcohol })}>Drank last night</button>
         <button class={row?.away ? 'toggle on' : 'toggle'} aria-pressed={!!row?.away} onClick={() => set({ away: !row?.away })}>Slept away</button>
       </div>
-      <div class="segmented" role="group" aria-label="How do you feel">
+      {(feelAsk || row?.feel != null) && (
+        <>
+          <p class="note feel-q">The numbers look off this morning. How do you feel? Good or great keeps today's plan normal; low or off makes it lighter.</p>
+          <div class="segmented feel" role="group" aria-label="How you feel, off to great">
+            {[1, 2, 3, 4, 5].map((n) => <button class={row?.feel === n ? 'seg on' : 'seg'} aria-pressed={row?.feel === n} onClick={() => set({ feel: row?.feel === n ? null : n })}>{FEEL_WORD[n]}</button>)}
+          </div>
+        </>
+      )}
+      <div class="segmented" role="group" aria-label="Any illness">
         {ILL.map(([k, l]) => <button class={ill === k ? 'seg on' : 'seg'} aria-pressed={ill === k} onClick={() => set({ illness: k })}>{l}</button>)}
       </div>
       <div class="chips day-tags" role="group" aria-label="Yesterday">

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { SetPlan } from '../rules/types';
 import type { Readiness } from '../rules/gate';
 import { save } from './outbox';
+import { feedbackOf, type Pump, type Joints } from '../rules/feedback';
 
 export interface LoggedSet {
   id: string; set_number: number; weight: number; reps: number;
@@ -15,6 +16,7 @@ export interface SessionItem {
   stoppedForPain?: boolean; isAbs?: boolean;
   /** At the machine's max (plan adds reps only). */ maxed?: boolean;
   /** Paired with the next exercise: no rest after this one's set. */ superset?: boolean;
+  /** Pump and joints after the exercise (idea 71). */ pump?: Pump; joints?: Joints;
 }
 export interface ActiveSession {
   id: string; date: string; dayType: string; startedAt: string; programVersionId: string | null;
@@ -45,7 +47,7 @@ export function saveSessionRow(s: ActiveSession, extra: Record<string, unknown> 
     started_at: s.startedAt, ended_at: s.finishedAt ?? null, readiness: s.readiness,
     stopped: s.stopped, stop_reason: s.stopReason,
     excluded_from_stall: s.stopped || !!s.excludedReason, exclude_reason: s.stopped ? 'Stop rule' : s.excludedReason,
-    source: 'app', ...extra,
+    feedback: feedbackOf(s.items), source: 'app', ...extra,
   });
 }
 

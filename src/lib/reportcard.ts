@@ -28,7 +28,8 @@ export async function drawReportCard(r: MonthReport, hideBody: boolean): Promise
   bg.addColorStop(0, '#14121f'); bg.addColorStop(1, '#3a2466');
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.fillStyle = '#a98bff'; g.fillRect(80, 90, 120, 10);
-  g.fillStyle = '#a7a3b5'; g.font = font(500, 40); g.fillText(r.range.partial ? `Monthly report · so far` : 'Monthly report', 80, 170);
+  g.fillStyle = '#a7a3b5'; g.font = font(500, 40); const title = r.range.kind === 'year' ? 'Year in review' : 'Monthly report';
+  g.fillText(r.range.partial ? `${title} · so far` : title, 80, 170);
   g.fillStyle = '#ffffff'; g.font = font(800, 100); g.fillText(r.range.label, 80, 280);
 
   headline(r).forEach(([v, l], i) => {
@@ -70,7 +71,11 @@ export async function drawReportCard(r: MonthReport, hideBody: boolean): Promise
     g.fillStyle = '#ffffff'; g.font = font(700, 50); g.fillText(v, x, fy);
     g.fillStyle = '#a7a3b5'; g.font = font(500, 28); g.fillText(l, x, fy + 40);
   });
-  if (r.best) {
+  if (r.bestMonth) {
+    const m = new Date(`${r.bestMonth.month}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+    g.fillStyle = '#a98bff'; g.font = font(650, 34);
+    g.fillText(`Best month ${m}${r.bestMonth.formPct !== null ? `, ${pct(r.bestMonth.formPct / 100)} strength` : `, ${r.bestMonth.sessions} sessions`}`, 80, H - 90);
+  } else if (r.best) {
     g.fillStyle = '#a98bff'; g.font = font(650, 34);
     g.fillText(`Best week ${shortDay(r.best.start)}–${shortDay(r.best.end)}${r.best.formPct !== null ? `, ${pct(r.best.formPct / 100)} strength` : `, ${r.best.sessions} sessions`}`, 80, H - 90);
   }
