@@ -277,6 +277,7 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .rest-bar > *:not(.rest-fill) { position: relative; }
 .rest-bar .rest-time { font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .rest-bar .rest-label { font-size: 0.8125rem; opacity: 0.85; }
+.rest-bar .rest-note { display: block; font-size: 0.75rem; opacity: 0.85; }
 .rest-bar .link { color: var(--accent-text); font-weight: 600; }
 .rest-bar.over { background: var(--green); color: #fff; }
 .rest-bar.over .link { color: #fff; }
@@ -964,3 +965,16 @@ img.blur { filter: blur(18px); }
 .card-order li { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0; border-top: 1px solid var(--line); }
 .card-order-name { flex: 1; display: flex; align-items: center; gap: 0.6rem; font-size: 0.9375rem; }
 .card-order-name input { width: 1.2rem; height: 1.2rem; }
+
+/* Strength balance (0.53.0) */
+.balance-head { display: flex; align-items: baseline; gap: 0.6rem; margin-bottom: 0.4rem; }
+.balance-score { font-size: 2.2rem; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.balance-bars { display: grid; gap: 0.3rem; margin: 0.6rem 0 0.4rem; }
+.bb { display: grid; grid-template-columns: 6.5rem 1fr 3.6rem; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.bb.lag .bb-name { font-weight: 700; color: var(--red, #c0392b); }
+.bb-track { position: relative; height: 0.6rem; background: var(--line); border-radius: 999px; overflow: hidden; }
+.bb-track::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted, #888); }
+.bb-track i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 999px; }
+.bb-track i.neg { background: var(--red, #c0392b); }
+.bb.lag .bb-track i { background: var(--red, #c0392b); }
+.bb-val { text-align: right; font-variant-numeric: tabular-nums; }

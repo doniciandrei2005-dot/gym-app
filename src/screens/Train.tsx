@@ -38,6 +38,7 @@ import { cachedBody } from '../data/body';
 import { trimToTime, rampBack, scaleSets, missedDays, tripDates, restAdvisedDates } from '../rules/plan5';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
+import { adaptiveRest, restPairs, usualKept } from '../rules/rest';
 import { useBodyLog, type Cardio as CardioRow } from '../data/bodylog';
 import { sprintDue, sprintReps } from '../rules/cardio';
 import { gameFrom } from '../data/game';
@@ -454,8 +455,19 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     const idx = a.items.findIndex((i) => i.key === item.key);
     const partner = a.items[idx + 1];
     const skipRest = !!item.superset && !!partner && partner.logged.length < partner.plan.length && !partner.stoppedForPain;
-    const rest = restFor(ex.id);
+    // Adaptive rest: longer when the muscle tired more than usual (set 1: reps under plan; set 2 on: reps lost vs your usual).
+    const ar = s.training.adaptiveRest;
+    let rest = restFor(ex.id), restNote: string | null = null;
+    if (ar?.enabled) {
+      const prevSet = item.logged[n - 1];
+      const loadOf = (w: number) => effectiveLoad(ex, { weight: w, bodyweight: a.bodyweight }, a.bodyweight);
+      const r = adaptiveRest(rest, n + 1, { weight, reps, planned: planned?.reps ?? null, e1rm: val },
+        prevSet ? { weight: prevSet.weight, reps: prevSet.reps, e1rm: e1rm(loadOf(prevSet.weight), prevSet.reps) } : null,
+        usualKept(restPairs(d.sets, ex.id), rest), ar);
+      rest = r.seconds; restNote = r.note;
+    }
     let next: ActiveSession = { ...a, restEndsAt: skipRest ? null : s.training.autoRestTimer ? Date.now() + rest * 1000 : a.restEndsAt, restTotal: skipRest ? a.restTotal : rest,
+      restNote: skipRest ? a.restNote ?? null : restNote,
       items: a.items.map((i) => (i.key === item.key ? { ...i, plan, logged: [...i.logged, set] } : i)) };
     // Readiness gate and go-home check on set 1.
     const rule = s.training.gates[a.dayType];
@@ -655,7 +667,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         </div>
       )}
       {a.restEndsAt && (
-        <RestBar endsAt={a.restEndsAt} total={a.restTotal ?? s.training.restSeconds} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
+        <RestBar endsAt={a.restEndsAt} total={a.restTotal ?? s.training.restSeconds} note={a.restNote ?? null} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
       )}
       {a.recoveryMode === 'reduced' && a.readiness !== 'reduced' && <div class="banner warn">Recovery: {s.training.reducedSessionSets} sets per exercise today.</div>}
       {a.readiness === 'reduced' && <div class="banner warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</div>}
@@ -973,7 +985,7 @@ function LoggedRow({ set, ex, onSave }: { set: LoggedSet; ex: Exercise; onSave: 
   );
 }
 
-function RestBar({ endsAt, total, onDone, onAdd }: { endsAt: number; total: number; onDone: () => void; onAdd: () => void }) {
+function RestBar({ endsAt, total, note, onDone, onAdd }: { endsAt: number; total: number; note: string | null; onDone: () => void; onAdd: () => void }) {
   const [now, setNow] = useState(Date.now());
   const [beeped, setBeeped] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
@@ -986,6 +998,7 @@ function RestBar({ endsAt, total, onDone, onAdd }: { endsAt: number; total: numb
       <div>
         <span class="rest-label">{left === 0 ? 'Rest done' : 'Rest'}</span>
         <span class="rest-time">{left === 0 ? 'Go' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span>
+        {note && left > 0 && <span class="rest-note">{note}</span>}
       </div>
       <span>
         {left > 0 && <button class="link" onClick={onAdd}>+30 s</button>}

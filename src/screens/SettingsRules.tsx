@@ -23,6 +23,9 @@ export const GROUPS: Group[] = [
     fields: [
       { path: 'training.restSeconds', label: 'Rest between sets', kind: 'int', unit: 's' },
       { path: 'training.autoRestTimer', label: 'Start the rest timer by itself after each set', kind: 'bool' },
+      { path: 'training.adaptiveRest.enabled', label: 'Adapt rest to how tired the muscle is after each set', kind: 'bool' },
+      { path: 'training.adaptiveRest.minSeconds', label: 'Adaptive rest from', kind: 'int', unit: 's' },
+      { path: 'training.adaptiveRest.maxSeconds', label: 'Adaptive rest up to', kind: 'int', unit: 's' },
       { path: 'training.maxSessionsInARow', label: 'Sessions in a row before a rest day', kind: 'int' },
       { path: 'training.reducedSessionSets', label: 'Sets per exercise on a reduced day', kind: 'int' },
       { path: 'training.deloadUntil', label: 'Deload week until (fewer sets, not counted)', kind: 'date', nullable: true, placeholder: 'no deload' },

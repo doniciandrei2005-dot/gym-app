@@ -1,5 +1,6 @@
 // Tips: the app's links between training, recovery, food, body and cardio, as ranked cards with their sources.
 // Coded rules only; a tip changes nothing unless you tap its button.
+import { moveFirst } from '../rules/strengthbalance';
 import { LIBRARY, fromLibrary } from '../data/library';
 import { useMemo, useState } from 'preact/hooks';
 import { useSettings, saveSettings } from '../lib/settings';
@@ -47,6 +48,15 @@ export function Tips() {
       if (!slot) return;
       slot.sets = a.sets;
       save('template_slots', { ...slot, program_version_id: t.programVersionId });
+      storeCache(t);
+      return;
+    }
+    if (a?.kind === 'first' && t) {
+      for (const x of moveFirst(t.slots, a.slotId)) {
+        const slot = t.slots.find((z) => z.id === x.id)!;
+        slot.position = x.position;
+        save('template_slots', { ...slot, program_version_id: t.programVersionId });
+      }
       storeCache(t);
       return;
     }
@@ -155,5 +165,6 @@ function applyLabel(a: NonNullable<Tip['apply']>): string {
     case 'kcalPerKg': return `Use ${a.value.toLocaleString('en-GB')}`;
     case 'sets': return a.label;
     case 'swap': return `Swap to ${a.label}`;
+    case 'first': return a.label;
   }
 }

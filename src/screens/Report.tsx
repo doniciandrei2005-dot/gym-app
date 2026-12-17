@@ -13,6 +13,9 @@ import { drawReportCard, headline, hoursText } from '../lib/reportcard';
 import { shareImage } from '../lib/sharecard';
 import { localDate, fmtDay } from '../lib/dates';
 import { Loading, Switch } from './ui';
+import { go } from '../lib/route';
+import { balanceWord } from '../rules/strengthbalance';
+import type { BalanceReview } from '../data/strengthbalance';
 
 const HIDE_KEY = 'gym:report-hide-body';
 const MODE_KEY = 'gym:report-mode';
@@ -148,6 +151,8 @@ export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
         </section>
       )}
 
+      {r.balance && <BalanceCard v={r.balance} partial={r.range.partial} />}
+
       {!hide && (r.weight || r.waist) && (
         <section class="card">
           <h2 class="card-title">Body{late(from?.weight)}</h2>
@@ -227,6 +232,61 @@ function MonthBars({ r }: { r: MonthReport }) {
         ))}
       </div>
       <p class="muted small">Sessions a month{r.bestMonth ? `; ${longMonth(r.bestMonth.month)} is highlighted as your best` : ''}.</p>
+    </section>
+  );
+}
+
+const MUSCLE: Record<string, string> = {
+  chest: 'Chest', front_delts: 'Front delts', side_delts: 'Side delts', rear_delts: 'Rear delts', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms',
+  upper_back: 'Upper back', lats: 'Lats', lower_back: 'Lower back', quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', adductors: 'Adductors', calves: 'Calves',
+};
+const mName = (m: string) => MUSCLE[m] ?? m;
+const rate = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(1)}%`;
+
+/** Strength balance (0.53.0): score, its last 6 months, each muscle's monthly rate, opposing pairs, and the change for lagging muscles. */
+function BalanceCard({ v, partial }: { v: BalanceReview; partial: boolean }) {
+  const b = v.balance;
+  const top = Math.max(1, ...b.muscles.map((m) => Math.abs(m.pctPerMonth)));
+  const lag = new Set(b.lagging.map((l) => l.muscle));
+  const change = (c: BalanceReview['changes'][number]) => {
+    const n = mName(c.muscle);
+    switch (c.kind) {
+      case 'sets': return `${n}: one more set of ${c.exercise} (${c.from} to ${c.to}), about ${c.perWeek} more set${c.perWeek === 1 ? '' : 's'} a week.`;
+      case 'first': return `${n}: do ${c.exercise} first on ${c.day} day.`;
+      case 'swap': return `${n}: swap ${c.exercise} for ${c.toName}.`;
+      default: return `${n}: ${c.why}`;
+    }
+  };
+  return (
+    <section class="card">
+      <h2 class="card-title">Strength balance</h2>
+      <div class="balance-head">
+        <strong class="balance-score">{b.score}</strong>
+        <span><b>{balanceWord(b.score)}</b><small class="muted"> out of 100 · last 12 weeks{partial ? ' so far' : ''}</small></span>
+      </div>
+      {v.history.filter((h) => h.score !== null).length > 1 && (
+        <p class="muted small">Month by month: {v.history.map((h) => `${longMonth(h.month).slice(0, 3)} ${h.score ?? '–'}`).join(' · ')}</p>
+      )}
+      <div class="balance-bars">
+        {b.muscles.map((m) => (
+          <div class={'bb' + (lag.has(m.muscle) ? ' lag' : '')}>
+            <span class="bb-name">{mName(m.muscle)}</span>
+            <span class="bb-track"><i class={m.pctPerMonth < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(m.pctPerMonth) / top) * 50}%`, [m.pctPerMonth < 0 ? 'right' : 'left']: '50%' }} /></span>
+            <span class="bb-val">{rate(m.pctPerMonth)}</span>
+          </div>
+        ))}
+      </div>
+      <p class="muted small">Strength gained per month, per muscle (the average of its lifts). Typical muscle {rate(b.median)}.</p>
+      {b.pairGaps.length > 0 && (
+        <p class="small">{b.pairGaps.map((g) => `${g.label}: ${g.gap < 0.5 ? 'level' : `${g.ahead} ahead by ${g.gap.toFixed(1)}%/month`}`).join(' · ')}</p>
+      )}
+      {v.changes.length > 0 ? (
+        <>
+          <p><strong>Suggested change for next month</strong></p>
+          <ul class="small">{v.changes.map((c) => <li>{change(c)}</li>)}</ul>
+          <button class="secondary no-print" onClick={() => go('tips')}>Apply in Tips</button>
+        </>
+      ) : <p class="small">No muscle is clearly behind the others: keep the program as it is.</p>}
     </section>
   );
 }

@@ -27,6 +27,8 @@ export interface Settings {
     restSeconds: number;
     /** Start the rest timer by itself when a set is logged (off: start it with the Rest button). */
     autoRestTimer: boolean;
+    /** Rest set by how much the muscle tired: reps short of plan after set 1, reps lost against your usual after set 2 on. Kept within min..max s. */
+    adaptiveRest?: { enabled: boolean; minSeconds: number; maxSeconds: number };
     /** Rest between warm-up sets, and seconds one set takes (for the time estimate). */
     warmupRestSeconds: number;
     setSeconds: number;
@@ -150,6 +152,8 @@ export interface Settings {
     /** Hard sets per muscle per week, and sessions per week per muscle (Pelland 2024, Schoenfeld 2016). */
     setsPerMuscle: { min: number; max: number };
     minTimesPerWeek: number;
+    /** Strength balance: a muscle lags when this many % a month (and 1 robust SD) under the median muscle; changes for at most maxMuscles. */
+    balance?: { minBehindPct: number; maxMuscles: number };
     /** Waist ÷ height kept under this (Ashwell 2012). */
     whtrMax: number;
     /** Weekly cardio, moderate-equivalent minutes (vigorous counts double, WHO 2020). */
@@ -279,6 +283,7 @@ export const DEFAULTS: Settings = {
   training: {
     restSeconds: 120,
     autoRestTimer: true,
+    adaptiveRest: { enabled: true, minSeconds: 120, maxSeconds: 240 },
     warmupRestSeconds: 60,
     setSeconds: 40,
     repRange: { min: 5, max: 10 },
@@ -372,6 +377,7 @@ export const DEFAULTS: Settings = {
     sleepMinH: 7,
     setsPerMuscle: { min: 10, max: 20 },
     minTimesPerWeek: 2,
+    balance: { minBehindPct: 1, maxMuscles: 2 },
     whtrMax: 0.5,
     cardioMinutesPerWeek: 150,
     breakDays: 7,

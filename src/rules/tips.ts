@@ -13,6 +13,8 @@ import { swapOptions, libraryFor } from '../data/library';
 import { achyLifts, type SessionFeedback } from './feedback';
 import { saltWeek, type FibreSaltDay } from './fibresalt';
 import { suggest4x4 } from './cardio';
+import { balanceWord, type Balance } from './strengthbalance';
+import type { BalanceReview } from '../data/strengthbalance';
 import {
   SOURCES, type SourceKey, proteinNeed, onDeficit, proteinPerMeal, fibreFat, stepsShift, sleepWeek, alcoholAfterLifting,
   muscleLoad, fullWeeks, programMuscles, hrvTrend, daysOff, rhrRising, cardioMinutes, vo2Category, waistToHeight, ffmi, recompStatus,
@@ -41,7 +43,8 @@ export interface Tip {
     | { kind: 'scoreWeights'; weights: { hrv: number; restingHr: number; sleep: number } }
     | { kind: 'kcalUp'; kcal: number } | { kind: 'kcalPerKg'; value: number }
     | { kind: 'sets'; slotId: string; sets: number; label: string }
-    | { kind: 'swap'; from: string; to: string; lib: boolean; label: string };
+    | { kind: 'swap'; from: string; to: string; lib: boolean; label: string }
+    | { kind: 'first'; slotId: string; label: string };
 }
 
 export interface TipsInput {
@@ -67,6 +70,8 @@ export interface TipsInput {
   weekActions: string[];
   /** Round 3 links (src/data/tips.ts round3). */
   r3?: Round3;
+  /** Strength balance now, and the month-end review when one is due (src/data/strengthbalance.ts). */
+  balance?: { now: Balance | null; review: BalanceReview | null };
 }
 
 const sgn = (x: number, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
@@ -399,6 +404,47 @@ export function buildTips(x: TipsInput): Tip[] {
       body: `${muscleName(a.muscle)} is ${a.why} over the last 4 weeks. ${a.change > 0 ? 'More weekly sets give more growth when you recover from them.' : 'Fewer sets let it recover so it can progress again.'}`,
       numbers: [`${a.exercise}: ${a.from} to ${a.to} sets`], sources: ['volume', 'own'], link: 'Training ← Recovery', route: 'program',
       apply: { kind: 'sets', slotId: a.slotId, sets: a.to, label: `${a.exercise}: ${a.to} sets` } });
+  }
+
+  // Strength balance (0.53.0): the score, and at month end a program change for the muscles that lag.
+  if (x.balance?.now) {
+    const b = x.balance.now;
+    const sp = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}%`;
+    add({ id: 'balance-score', group: 'patterns', tone: b.score >= 60 ? 'good' : 'warn', rank: 32, title: `Strength balance ${b.score}/100: ${balanceWord(b.score)}`,
+      body: `How evenly your muscles got stronger over the last 12 weeks. Each lift gets its own trend, each muscle is the average of its lifts, and the score falls when muscles grow at different rates or when opposing groups (push and pull, quads and hamstrings) drift apart. Your typical muscle: ${sp(b.median)} a month.`,
+      numbers: [
+        ...b.muscles.map((m) => `${muscleName(m.muscle)} ${sp(m.pctPerMonth)}/month`),
+        ...b.pairGaps.map((g) => `${g.label}: ${g.ahead} ahead by ${g.gap.toFixed(1)}%/month`),
+      ], sources: ['theilSen', 'hq', 'own'], link: 'Training', route: 'report' });
+  }
+  const rv = x.balance?.review;
+  if (rv) {
+    const b = rv.balance;
+    const monthName = new Date(`${rv.month}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+    const byResponse = new Set((x.r3?.setsAdvice ?? []).filter((a) => a.change > 0).map((a) => a.muscle));
+    for (const c of rv.changes) {
+      const m = b.lagging.find((l) => l.muscle === c.muscle)!;
+      const name = muscleName(c.muscle);
+      const why = `${name} got stronger by ${m.pctPerMonth.toFixed(1)}% a month over the last 12 weeks, against ${b.median.toFixed(1)}% for your typical muscle.`;
+      const numbers = [`${name} ${m.pctPerMonth.toFixed(1)}%/month vs typical ${b.median.toFixed(1)}%`, `${c.setsPerWeek} hard sets a week`, ...m.lifts.slice(0, 3).map((l) => `${l.name} ${l.pctPerMonth.toFixed(1)}%/month`)];
+      const base = { id: `balance-${rv.month}-${c.muscle}`, group: 'week' as const, tone: 'info' as const, rank: 55, link: `${monthName} review: Training`, route: 'program' as const, numbers };
+      if (c.kind === 'sets') {
+        if (byResponse.has(c.muscle)) continue; // the sets-by-response tip already adds one
+        add({ ...base, title: `${name} lags: one more set of ${c.exercise}`,
+          body: `${why} It gets ${c.setsPerWeek} hard sets a week, and weekly sets are the best-supported lever for a muscle that falls behind. One more set on ${c.exercise} adds about ${c.perWeek} set${c.perWeek === 1 ? '' : 's'} a week. Check again at the end of next month.`,
+          sources: ['volumeDose', 'volume'], apply: { kind: 'sets', slotId: c.slotId, sets: c.to, label: `${c.exercise}: ${c.to} sets` } });
+      } else if (c.kind === 'first') {
+        add({ ...base, title: `${name} lags: start ${c.day} with ${c.exercise}`,
+          body: `${why} It already gets ${c.setsPerWeek} hard sets a week, so more sets would add little. Exercises done first in a session gained more strength than the same ones done later, so put it first.`,
+          sources: ['order'], apply: { kind: 'first', slotId: c.slotId, label: `Move ${c.exercise} first` } });
+      } else if (c.kind === 'swap') {
+        add({ ...base, title: `${name} lags: try ${c.toName}`,
+          body: `${why} It has plenty of sets and already goes first, so the exercise itself may have stopped working for you. ${c.toName} trains it through the same movement with a different machine or angle. You can swap back any time.`,
+          sources: ['volume'], apply: { kind: 'swap', from: c.from, to: c.to, lib: c.lib, label: c.toName } });
+      } else {
+        add({ ...base, title: `${name} lags behind your other muscles`, body: `${why} ${c.why}`, sources: ['volume'] });
+      }
+    }
   }
 
   const order: Record<TipGroup, number> = { now: 0, week: 1, watch: 2, patterns: 3 };
