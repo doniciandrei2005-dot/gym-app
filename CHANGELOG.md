@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.52.1 (2026-12-17)
+Walks no longer pull down leg recovery (no migration).
+- A Watch walk of 30+ minutes counted as a set on quads and calves, and any load, however light, needed the full time of a hard leg day (60 h for quads), so a walk could leave quads around 50% the next morning. Walks now count nothing unless they last 90+ minutes (then one easy quad set).
+- Loads under 4 sets now need less time (35% of a muscle's time for a token load, the full time at 4 sets), so an easy ride or a single set recovers in about a day, not two and a half.
+
 ## 0.52.0 (2026-12-17)
 Round 6 ideas from other apps (71, 74, 76, 79, 83, 84). Needs migration 0033.
 - Progress > Report > Year in review: the whole year on one page and one picture (sessions, kg lifted, new bests, your 15 most trained lifts, weight, waist, food, sleep), sessions month by month and the best month. Weigh-ins, sleep and food older than the phone keeps are fetched for it (Oura, Alpha Progression and Strava yearly reports).
