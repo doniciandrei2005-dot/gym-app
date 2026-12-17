@@ -31,14 +31,19 @@ async function loadRestHr(since: string): Promise<number[]> {
   return error ? [] : (data ?? []).map((x) => Number(x.value));
 }
 
-/** Heart rate inside a session: a Watch workout covering most of it gives its own series; else the synced readings. */
+/** Heart rate inside a session: the workout covering most of it with the most readings inside the session gives its
+ *  series; else the synced readings. Another app (Caliber) can save the same session as a second workout, sometimes
+ *  left open for a day, so only readings inside the session count and the fuller copy wins. */
 export function sessionHr(from: number, to: number, hr: { t: number; v: number }[], workouts: Workout[]): { t: number; v: number }[] {
+  let best: { t: number; v: number }[] = [];
   for (const w of workouts) {
     const a = Date.parse(w.start_at), b = Date.parse(w.end_at);
     const overlap = Math.min(b, to) - Math.max(a, from);
-    if (w.hr && w.hr.length >= 5 && overlap > 0.5 * (to - from)) return w.hr.map(([t, v]) => ({ t: t * 1000, v }));
+    if (!w.hr || overlap <= 0.5 * (to - from)) continue;
+    const pts = w.hr.map(([t, v]) => ({ t: t * 1000, v })).filter((x) => x.t >= from && x.t <= to);
+    if (pts.length >= 5 && pts.length > best.length) best = pts;
   }
-  return hr.filter((x) => x.t >= from && x.t <= to);
+  return best.length ? best : hr.filter((x) => x.t >= from && x.t <= to);
 }
 
 /** Strain of each session with a start and an end time and 5+ readings inside; factor against your usual per set. */
