@@ -26,7 +26,7 @@ import { fibreSaltDay } from '../rules/fibresalt';
 import { targetFor } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
 import { scores } from '../rules/links';
-import { balanceAt, balanceReview } from './strengthbalance';
+import { balanceAt, balanceReview, tapesOf } from './strengthbalance';
 import { reviewWindow } from '../rules/strengthbalance';
 
 export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null): Tip[] {
@@ -52,7 +52,8 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
   const monday = weekStart(today);
   const r3 = round3(s, t, b, f, log, today, bw, checkins);
   const rw = reviewWindow(today);
-  const balance = { now: balanceAt(t, s, today, bw), review: rw ? balanceReview(t, s, rw.month, rw.to, bw, ctx.trips) : null };
+  const tapes = tapesOf(log);
+  const balance = { now: balanceAt(t, s, today, bw, tapes), review: rw ? balanceReview(t, s, rw.month, rw.to, bw, ctx.trips, tapes) : null };
   return buildTips({
     r3, balance,
     today, s,

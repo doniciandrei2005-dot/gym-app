@@ -81,6 +81,7 @@ export function buildTips(x: TipsInput): Tip[] {
   const out: Tip[] = [];
   const add = (tip: Omit<Tip, 'numbers' | 'sources'> & Partial<Pick<Tip, 'numbers' | 'sources'>>) => out.push({ numbers: [], sources: [], ...tip });
   const muscleName = (m: string) => s.muscles[m] ?? m;
+  const siteName = (k: string) => (s.body.checkin.sites.find((z) => z.key === k)?.label ?? k).toLowerCase();
   const tr = trendPerWeek(x.weighIns, today);
   const target = x.food ? latestTarget(x.food.targets, today) : null;
   const deficit = onDeficit(target?.kcal ?? null, target?.maintenance ?? null, tr);
@@ -406,43 +407,60 @@ export function buildTips(x: TipsInput): Tip[] {
       apply: { kind: 'sets', slotId: a.slotId, sets: a.to, label: `${a.exercise}: ${a.to} sets` } });
   }
 
-  // Strength balance (0.53.0): the score, and at month end a program change for the muscles that lag.
+  // Strength balance (0.53.0, tape since 0.53.1): the score, and at month end a program change for the muscles that
+  // lag on strength or tape size, and a set less for one that is ahead on both.
   if (x.balance?.now) {
     const b = x.balance.now;
     const sp = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}%`;
-    add({ id: 'balance-score', group: 'patterns', tone: b.score >= 60 ? 'good' : 'warn', rank: 32, title: `Strength balance ${b.score}/100: ${balanceWord(b.score)}`,
-      body: `How evenly your muscles got stronger over the last 12 weeks. Each lift gets its own trend, each muscle is the average of its lifts, and the score falls when muscles grow at different rates or when opposing groups (push and pull, quads and hamstrings) drift apart. Your typical muscle: ${sp(b.median)} a month.`,
+    add({ id: 'balance-score', group: 'patterns', tone: b.score >= 60 ? 'good' : 'warn', rank: 32, title: `Muscle balance ${b.score}/100: ${balanceWord(b.score)}`,
+      body: `How evenly your muscles developed over the last 12 weeks. Each lift gets its own strength trend and each muscle is the average of its lifts; ${b.size ? 'each tape site gets its own size trend too. ' : 'tape check-ins add a size part once a site has 3 tapes over 4+ weeks. '}The score falls when muscles grow at different rates or when opposing groups (push and pull, quads and hamstrings) drift apart. Your typical muscle: ${sp(b.median)} strength a month${b.size ? `, typical tape site ${sp(b.size.median)}` : ''}.`,
       numbers: [
         ...b.muscles.map((m) => `${muscleName(m.muscle)} ${sp(m.pctPerMonth)}/month`),
+        ...(b.size?.sites ?? []).map((z) => `Tape ${siteName(z.site)} ${z.cmPerMonth >= 0 ? '+' : '−'}${Math.abs(z.cmPerMonth).toFixed(2)} cm/month`),
         ...b.pairGaps.map((g) => `${g.label}: ${g.ahead} ahead by ${g.gap.toFixed(1)}%/month`),
-      ], sources: ['theilSen', 'hq', 'own'], link: 'Training', route: 'report' });
+      ], sources: ['theilSen', 'hq', 'own'], link: 'Training ← Body', route: 'report' });
   }
   const rv = x.balance?.review;
   if (rv) {
     const b = rv.balance;
     const monthName = new Date(`${rv.month}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
     const byResponse = new Set((x.r3?.setsAdvice ?? []).filter((a) => a.change > 0).map((a) => a.muscle));
+    const sz = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}%`;
     for (const c of rv.changes) {
-      const m = b.lagging.find((l) => l.muscle === c.muscle)!;
       const name = muscleName(c.muscle);
-      const why = `${name} got stronger by ${m.pctPerMonth.toFixed(1)}% a month over the last 12 weeks, against ${b.median.toFixed(1)}% for your typical muscle.`;
-      const numbers = [`${name} ${m.pctPerMonth.toFixed(1)}%/month vs typical ${b.median.toFixed(1)}%`, `${c.setsPerWeek} hard sets a week`, ...m.lifts.slice(0, 3).map((l) => `${l.name} ${l.pctPerMonth.toFixed(1)}%/month`)];
-      const base = { id: `balance-${rv.month}-${c.muscle}`, group: 'week' as const, tone: 'info' as const, rank: 55, link: `${monthName} review: Training`, route: 'program' as const, numbers };
+      const base = { id: `balance-${rv.month}-${c.muscle}`, group: 'week' as const, tone: 'info' as const, rank: 55, link: `${monthName} review: Training ← Body`, route: 'program' as const };
+      if (c.kind === 'less') {
+        const m = b.ahead.find((l) => l.muscle === c.muscle)!;
+        add({ ...base, rank: 50, title: `${name} is ahead: one set less of ${c.exercise}`,
+          body: `${name} is gaining strength (${m.pctPerMonth.toFixed(1)}% a month against ${b.median.toFixed(1)}% typical) and size on the tape (${sz(m.sizeRel)} a month against your typical site) faster than the rest. It gets ${c.setsPerWeek} hard sets a week; one less still leaves it at ${Math.round((c.setsPerWeek - c.perWeek) * 10) / 10}, well inside the range that grows muscle, and frees time and recovery for the muscles that lag.`,
+          numbers: [`${name} strength ${m.pctPerMonth.toFixed(1)}%/month vs typical ${b.median.toFixed(1)}%`, `Tape ${sz(m.sizeRel)}/month vs typical site`, `${c.exercise}: ${c.from} to ${c.to} sets`],
+          sources: ['volumeDose', 'volume'], apply: { kind: 'sets', slotId: c.slotId, sets: c.to, label: `${c.exercise}: ${c.to} sets` } });
+        continue;
+      }
+      const m = b.lagging.find((l) => l.muscle === c.muscle)!;
+      const strengthText = `got stronger by ${m.pctPerMonth.toFixed(1)}% a month over the last 12 weeks, against ${b.median.toFixed(1)}% for your typical muscle`;
+      const sizeText = m.sizeRel !== null ? `its tape grew ${sz(m.sizeRel)} a month against your typical site` : '';
+      const why = m.why === 'size' ? `${name}'s tape is falling behind: ${sizeText}, even though it ${strengthText}.`
+        : m.why === 'both' ? `${name} lags on both: it ${strengthText}, and ${sizeText}.`
+        : `${name} ${strengthText}.${sizeText ? ` On the tape, ${sizeText}.` : ''}`;
+      const numbers = [`${name} ${m.pctPerMonth.toFixed(1)}%/month vs typical ${b.median.toFixed(1)}%`, ...(m.sizeRel !== null ? [`Tape ${sz(m.sizeRel)}/month vs typical site`] : []),
+        `${c.setsPerWeek} hard sets a week`, ...m.lifts.slice(0, 3).map((l) => `${l.name} ${l.pctPerMonth.toFixed(1)}%/month`)];
+      const lagWord = m.why === 'size' ? 'is behind on size' : 'lags';
       if (c.kind === 'sets') {
         if (byResponse.has(c.muscle)) continue; // the sets-by-response tip already adds one
-        add({ ...base, title: `${name} lags: one more set of ${c.exercise}`,
+        add({ ...base, numbers, title: `${name} ${lagWord}: one more set of ${c.exercise}`,
           body: `${why} It gets ${c.setsPerWeek} hard sets a week, and weekly sets are the best-supported lever for a muscle that falls behind. One more set on ${c.exercise} adds about ${c.perWeek} set${c.perWeek === 1 ? '' : 's'} a week. Check again at the end of next month.`,
           sources: ['volumeDose', 'volume'], apply: { kind: 'sets', slotId: c.slotId, sets: c.to, label: `${c.exercise}: ${c.to} sets` } });
       } else if (c.kind === 'first') {
-        add({ ...base, title: `${name} lags: start ${c.day} with ${c.exercise}`,
+        add({ ...base, numbers, title: `${name} ${lagWord}: start ${c.day} with ${c.exercise}`,
           body: `${why} It already gets ${c.setsPerWeek} hard sets a week, so more sets would add little. Exercises done first in a session gained more strength than the same ones done later, so put it first.`,
           sources: ['order'], apply: { kind: 'first', slotId: c.slotId, label: `Move ${c.exercise} first` } });
       } else if (c.kind === 'swap') {
-        add({ ...base, title: `${name} lags: try ${c.toName}`,
+        add({ ...base, numbers, title: `${name} ${lagWord}: try ${c.toName}`,
           body: `${why} It has plenty of sets and already goes first, so the exercise itself may have stopped working for you. ${c.toName} trains it through the same movement with a different machine or angle. You can swap back any time.`,
           sources: ['volume'], apply: { kind: 'swap', from: c.from, to: c.to, lib: c.lib, label: c.toName } });
       } else {
-        add({ ...base, title: `${name} lags behind your other muscles`, body: `${why} ${c.why}`, sources: ['volume'] });
+        add({ ...base, numbers, title: `${name} ${lagWord} behind your other muscles`, body: `${why} ${c.why}`, sources: ['volume'] });
       }
     }
   }

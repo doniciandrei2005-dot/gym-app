@@ -978,3 +978,4 @@ img.blur { filter: blur(18px); }
 .bb-track i.neg { background: var(--red, #c0392b); }
 .bb.lag .bb-track i { background: var(--red, #c0392b); }
 .bb-val { text-align: right; font-variant-numeric: tabular-nums; }
+.bb.ahead .bb-name { font-weight: 700; color: var(--green, #1a7f4b); }

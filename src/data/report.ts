@@ -18,7 +18,7 @@ import { adherence } from '../rules/target';
 import { monthRange, yearRange, monthsOf, liftChange, bestWeek, drivers, avg, type MonthRange, type MonthStat, type LiftChange, type BestWeek, type Driver } from '../rules/report';
 import { supabase } from '../lib/supabase';
 import { NUTRIENTS } from '../rules/nutrition';
-import { balanceReview, type BalanceReview } from './strengthbalance';
+import { balanceReview, tapesOf, type BalanceReview } from './strengthbalance';
 
 export interface MonthReport {
   range: MonthRange;
@@ -173,7 +173,7 @@ function periodReport(range: MonthRange, today: string, t: TrainingData, b: Body
     cardio: { sessions: cardio.length, minutes: Math.round(cardio.reduce((a, c) => a + (c.minutes ?? 0), 0)) },
     steps: steps !== null ? Math.round(steps) : null,
     best, helped: dr.helped, held: dr.held,
-    ...(range.kind !== 'year' ? { balance: balanceReview(t, s, range.month, to, bw, b?.trips ?? []) } : {}),
+    ...(range.kind !== 'year' ? { balance: balanceReview(t, s, range.month, to, bw, b?.trips ?? [], tapesOf(log)) } : {}),
     ...(year ? {
       months: year.months, bestMonth: year.best,
       dataFrom: {
