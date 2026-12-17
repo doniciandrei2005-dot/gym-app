@@ -57,6 +57,8 @@ export const SOURCES = {
   restLength: { label: 'Grgic et al. 2017, Eur J Sport Sci (rest between sets)', url: 'https://pubmed.ncbi.nlm.nih.gov/28641044/' },
   restReps: { label: 'de Salles et al. 2009, Sports Med (rest interval and reps kept)', url: 'https://pubmed.ncbi.nlm.nih.gov/19691365/' },
   velocityLoss: { label: 'Sánchez-Medina & González-Badillo 2011, Med Sci Sports Exerc (loss within sets as fatigue)', url: 'https://pubmed.ncbi.nlm.nih.gov/21311352/' },
+  strengthLevel: { label: 'Strength Level strength standards (levels = 5th, 20th, 50th, 80th, 95th percentile of lifters)', url: 'https://strengthlevel.com/strength-standards' },
+  mccallum: { label: 'McCallum 1968, Keys to Progress (body part proportions to chest)', url: 'https://www.muscleandstrength.com/articles/ideal-body-measurements.html' },
   own: { label: 'Your own logs', url: '' },
 } as const;
 export type SourceKey = keyof typeof SOURCES;

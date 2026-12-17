@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.2 (2026-12-17)
+Muscle balance now measures how developed each muscle is today against the others, not how fast it changed (no migration).
+- Strength: each lift's best estimated 1-rep max of the last 6 weeks is placed on Strength Level's standards for men (Beginner to Elite = 5th to 95th percentile), scaled to your bodyweight. One-arm or one-leg lifts count × 1.7 (bilateral deficit) at half weight; plate-loaded per side × 2; Smith squat plates + 20 kg bar. Cable adductor and a machine hyperextension have no fair standard and are left out. A muscle's level is the average of its lifts.
+- Strength part: spread of the muscles' levels beyond what machine differences alone give (about 0.35 SD per lift). Size part: each tape site (latest 2 tapes within 6 weeks) against McCallum's proportions (arm 36% of chest, forearm 29%, thigh 53%, calf 34%, neck 37%, shoulders 1.13 × chest), scaled to your typical site. Score = 60% strength + 40% size, each 100 × e^(−1.4 × (spread ÷ scale)²): half a level apart or 6% off proportion scores 70.
+- Behind: a third of a level under your typical muscle, or 5% under proportion on the tape (unless the other is clearly ahead). Ahead on both gets the "one set less" card. Report shows each muscle's percentile and a tape table (now vs in proportion).
+
 ## 0.53.1 (2026-12-17)
 Tape measurements now count in the muscle balance (no migration).
 - Each tape site gets its own size trend over the same 12 weeks (3+ tapes over 4+ weeks): shoulders (delts), chest (chest, lats), arm (biceps, triceps; relaxed stands in for flexed), forearm, thigh (quads, hamstrings, adductors), calf. Waist and neck are left out (mostly fat). Sites are compared with your typical site, so fat gain or loss that moves every site cancels out.

@@ -241,14 +241,12 @@ const MUSCLE: Record<string, string> = {
   upper_back: 'Upper back', lats: 'Lats', lower_back: 'Lower back', quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', adductors: 'Adductors', calves: 'Calves',
 };
 const mName = (m: string) => MUSCLE[m] ?? m;
-const rate = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(1)}%`;
 
-const SITE: Record<string, string> = { shoulders: 'Shoulders', chest: 'Chest', biceps_flexed: 'Arm', forearm: 'Forearm', quad: 'Thigh', calf: 'Calf' };
+const SITE: Record<string, string> = { shoulders: 'Shoulders', chest: 'Chest', biceps_flexed: 'Arm', forearm: 'Forearm', quad: 'Thigh', calf: 'Calf', neck: 'Neck' };
 
-/** Muscle balance (0.53.0; tape 0.53.1): score, last 6 months, each muscle's strength rate and tape, opposing pairs, and the changes. */
+/** Muscle balance (0.53.2): how developed each muscle is now against the others (strength standards and tape proportions). */
 function BalanceCard({ v, partial }: { v: BalanceReview; partial: boolean }) {
   const b = v.balance;
-  const top = Math.max(1, ...b.muscles.map((m) => Math.abs(m.pctPerMonth)));
   const lag = new Map(b.lagging.map((l) => [l.muscle, l.why]));
   const ahead = new Set(b.ahead.map((l) => l.muscle));
   const change = (c: BalanceReview['changes'][number]) => {
@@ -262,31 +260,37 @@ function BalanceCard({ v, partial }: { v: BalanceReview; partial: boolean }) {
     }
   };
   const tag = (m: string) => (lag.get(m) === 'size' ? ' (size)' : lag.get(m) === 'both' ? ' (both)' : '');
+  const shown = v.history.filter((h) => h.score !== null);
   return (
     <section class="card">
       <h2 class="card-title">Muscle balance</h2>
       <div class="balance-head">
         <strong class="balance-score">{b.score}</strong>
-        <span><b>{balanceWord(b.score)}</b><small class="muted"> out of 100 · last 12 weeks{partial ? ' so far' : ''}</small></span>
+        <span><b>{balanceWord(b.score)}</b><small class="muted"> out of 100{partial ? ' · so far' : ''} · strength {b.strength}{b.sizeScore !== null ? ` · size ${b.sizeScore}` : ''}</small></span>
       </div>
-      {v.history.filter((h) => h.score !== null).length > 1 && (
-        <p class="muted small">Month by month: {v.history.map((h) => `${longMonth(h.month).slice(0, 3)} ${h.score ?? '–'}`).join(' · ')}</p>
-      )}
+      {shown.length > 1 && <p class="muted small">Month by month: {shown.map((h) => `${longMonth(h.month).slice(0, 3)} ${h.score}`).join(' · ')}</p>}
       <div class="balance-bars">
         {b.muscles.map((m) => (
           <div class={'bb' + (lag.has(m.muscle) ? ' lag' : ahead.has(m.muscle) ? ' ahead' : '')}>
             <span class="bb-name">{mName(m.muscle)}{tag(m.muscle)}</span>
-            <span class="bb-track"><i class={m.pctPerMonth < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(m.pctPerMonth) / top) * 50}%`, [m.pctPerMonth < 0 ? 'right' : 'left']: '50%' }} /></span>
-            <span class="bb-val">{rate(m.pctPerMonth)}</span>
+            <span class="bb-track pct"><i style={{ width: `${m.pct}%`, left: 0 }} /><b style={{ left: `${b.medianPct}%` }} /></span>
+            <span class="bb-val">{m.pct}th</span>
           </div>
         ))}
       </div>
-      <p class="muted small">Strength gained per month, per muscle (the average of its lifts). Typical muscle {rate(b.median)}.</p>
+      <p class="muted small">Strength percentile among men of your bodyweight (Strength Level standards; the line is your typical muscle). Machines differ, so read it between muscles more than against other people.</p>
       {b.size ? (
-        <p class="small"><strong>Tape, per month:</strong> {b.size.sites.map((z) => `${SITE[z.site] ?? z.site} ${z.cmPerMonth >= 0 ? '+' : '−'}${Math.abs(z.cmPerMonth).toFixed(2)} cm`).join(' · ')}</p>
-      ) : <p class="muted small">Tape check-ins add a size part once a site has 3 tapes over 4+ weeks in the last 12.</p>}
+        <table class="report-table">
+          <thead><tr><th>Tape</th><th>Now</th><th>In proportion</th><th></th></tr></thead>
+          <tbody>{b.size.map((z) => (
+            <tr><td>{SITE[z.site] ?? z.site}</td><td>{z.cm.toFixed(1)}</td><td>{z.ideal.toFixed(1)}</td>
+              <td class={z.dev >= 5 ? 'up' : z.dev <= -5 ? 'down' : ''}>{Math.round(z.dev) > 0 ? '+' : Math.round(z.dev) < 0 ? '−' : ''}{Math.abs(Math.round(z.dev))}%</td></tr>
+          ))}</tbody>
+        </table>
+      ) : <p class="muted small">Tape check-ins add a size part (3+ sites).</p>}
+      {b.size && <p class="muted small">Classic proportions (McCallum): arm 36% of chest, forearm 29%, thigh 53%, calf 34%, neck 37%, shoulders 1.13 × chest, scaled to your typical site.</p>}
       {b.pairGaps.length > 0 && (
-        <p class="small">{b.pairGaps.map((g) => `${g.label}: ${g.gap < 0.5 ? 'level' : `${g.ahead} ahead by ${g.gap.toFixed(1)}%/month`}`).join(' · ')}</p>
+        <p class="small">{b.pairGaps.map((g) => `${g.label}: ${g.gap < 0.15 ? 'level' : `${g.ahead} stronger`}`).join(' · ')}</p>
       )}
       {v.changes.length > 0 ? (
         <>

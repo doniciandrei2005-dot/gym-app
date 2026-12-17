@@ -1,12 +1,13 @@
 // Strength balance from the loaded training data (rules in src/rules/strengthbalance.ts). Pure: today is passed in.
 import type { Settings } from '../config/defaults';
 import type { TrainingData } from './training';
+import type { Exercise } from '../rules/types';
 import { byExercise } from './stats';
-import { series } from '../rules/stats';
+import { sessionE1rm } from '../rules/stats';
 import { addDays } from '../lib/dates';
 import { muscleLoad, fullWeeks, programMuscles } from '../rules/links';
 import { swapOptions, libraryFor } from './library';
-import { muscleTrends, strengthBalance, planChange, planTrim, siteTrends, monthEnd, type Balance, type PlanChange } from '../rules/strengthbalance';
+import { muscleLevels, strengthBalance, planChange, planTrim, siteSizes, monthEnd, type Balance, type PlanChange } from '../rules/strengthbalance';
 import { siteValues, type BodyLog } from './bodylog';
 import { shiftMonth } from '../rules/report';
 
@@ -23,15 +24,28 @@ export function tapesOf(log: BodyLog | null): Tape[] {
   return out;
 }
 
-/** Balance over the 12 weeks to `to`, for the muscles the program trains now; tape trends from the same 12 weeks. */
+/**
+ * Balance on `to`: each lift's best e1RM over the 6 weeks to `to` (counted sessions), for the muscles the program
+ * trains now, and the latest tape. `bw` is the bodyweight then.
+ */
 export function balanceAt(t: TrainingData, s: Settings, to: string, bw: number | null, tapes: Tape[] = []): Balance | null {
   const per = byExercise(t);
   const pm = programMuscles(t.slots, t.exercises);
   const maxReps = s.training.maxRepsForProjection;
-  const from = addDays(to, -83);
-  const ms = muscleTrends(t.exercises, (ex) => series(ex, (per.get(ex.id) ?? []).filter((x) => x.counted), maxReps, bw), from, to)
-    .filter((m) => !pm.size || pm.has(m.muscle));
-  return strengthBalance(ms, to, s.tips.balance?.minBehindPct ?? 1, 12, siteTrends(tapes, from, to));
+  const from = addDays(to, -41);
+  const best = (ex: Exercise) => {
+    let b = 0;
+    for (const x of per.get(ex.id) ?? []) if (x.counted && x.date >= from && x.date <= to) b = Math.max(b, sessionE1rm(ex, x.sets, maxReps, bw));
+    return b || null;
+  };
+  const ms = muscleLevels(t.exercises, best, bw).filter((m) => !pm.size || pm.has(m.muscle));
+  return strengthBalance(ms, to, siteSizes(tapes, to));
+}
+
+/** Bodyweight around a date: mean of weigh-ins within a week of it, else the given one. */
+function bwAt(t: TrainingData, date: string, fallback: number | null): number | null {
+  const w = t.weighIns.filter((x) => x.date >= addDays(date, -7) && x.date <= date);
+  return w.length ? w.reduce((a, x) => a + x.weight_kg, 0) / w.length : fallback;
 }
 
 export interface BalanceReview {
@@ -52,7 +66,8 @@ export function balanceReview(t: TrainingData, s: Settings, month: string, to: s
   const history: BalanceReview['history'] = [];
   for (let i = 5; i >= 1; i--) {
     const m = shiftMonth(month, -i);
-    history.push({ month: m, score: balanceAt(t, s, monthEnd(`${m}-01`), bw, tapes)?.score ?? null });
+    const end = monthEnd(`${m}-01`);
+    history.push({ month: m, score: balanceAt(t, s, end, bwAt(t, end, bw), tapes)?.score ?? null });
   }
   history.push({ month, score: balance.score });
   const pm = programMuscles(t.slots, t.exercises);
