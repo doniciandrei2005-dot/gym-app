@@ -15,7 +15,9 @@ import { verdictFor } from '../rules/recovery';
 import { dayTotals, targetFor } from '../rules/nutrition';
 import { cycledTargetOn } from '../rules/food5';
 import { adherence } from '../rules/target';
-import { monthRange, liftChange, bestWeek, drivers, avg, type MonthRange, type LiftChange, type BestWeek, type Driver } from '../rules/report';
+import { monthRange, yearRange, monthsOf, liftChange, bestWeek, drivers, avg, type MonthRange, type MonthStat, type LiftChange, type BestWeek, type Driver } from '../rules/report';
+import { supabase } from '../lib/supabase';
+import { NUTRIENTS } from '../rules/nutrition';
 
 export interface MonthReport {
   range: MonthRange;
@@ -30,12 +32,25 @@ export interface MonthReport {
   best: BestWeek | null;
   helped: Driver[];
   held: Driver[];
+  /** Year in review only: sessions and strength per month, and the best month. */
+  months?: MonthStat[];
+  bestMonth?: MonthStat | null;
+  /** First day with any weigh-in, sleep or food data in the period (they may start later than the period). */
+  dataFrom?: { weight: string | null; sleep: string | null; food: string | null };
 }
 
 const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 
 export function monthReport(month: string, today: string, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, s: Settings): MonthReport {
-  const range = monthRange(month, today);
+  return periodReport(monthRange(month, today), today, t, b, f, log, s);
+}
+
+/** Year in review (idea 83): the same report over a whole year, plus each month and the best one. */
+export function yearReport(year: string, today: string, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, s: Settings): MonthReport {
+  return periodReport(yearRange(year, today), today, t, b, f, log, s);
+}
+
+function periodReport(range: MonthRange, today: string, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, s: Settings): MonthReport {
   const { from, to } = range;
   const inMonth = (d: string) => d >= from && d <= to;
   const maxReps = s.training.maxRepsForProjection;
@@ -65,12 +80,19 @@ export function monthReport(month: string, today: string, t: TrainingData, b: Bo
     if (c) lifts.push(c);
   }
   lifts.sort((a, c) => c.pct - a.pct);
+  // A year has many lifts: keep the 15 you did most (6+ sessions), best change first.
+  if (range.kind === 'year') {
+    const top = new Set([...lifts].filter((l) => l.sessions >= 6).sort((a, c) => c.sessions - a.sessions).slice(0, 15).map((l) => l.name));
+    lifts.splice(0, lifts.length, ...lifts.filter((l) => top.has(l.name)));
+  }
 
   const cardioRows = log?.ready ? log.cardio : [];
   const model = buildModel(t, b, cardioRows, s, to, Date.parse(`${to}T23:00:00`), []);
   const formRows = model.rows.filter((r) => inMonth(r.date));
   const form = new Map(formRows.map((r) => [r.id, r.formPct]));
-  const best = bestWeek(sessions.map((x) => ({ date: x.date, formPct: form.get(x.id) ?? null })), from, to);
+  const formed = sessions.map((x) => ({ date: x.date, formPct: form.get(x.id) ?? null }));
+  const best = bestWeek(formed, from, to);
+  const year = range.kind === 'year' ? monthsOf(formed, from, to) : null;
   const dr = drivers(model.fit, model.rows, from, to);
 
   // Weight: clean 7-day average before the month against the one at its end.
@@ -148,7 +170,73 @@ export function monthReport(month: string, today: string, t: TrainingData, b: Bo
     cardio: { sessions: cardio.length, minutes: Math.round(cardio.reduce((a, c) => a + (c.minutes ?? 0), 0)) },
     steps: steps !== null ? Math.round(steps) : null,
     best, helped: dr.helped, held: dr.held,
+    ...(year ? {
+      months: year.months, bestMonth: year.best,
+      dataFrom: {
+        weight: b?.weighIns.find((w) => inMonth(w.date))?.date ?? null,
+        sleep: b?.recovery.find((r) => inMonth(r.date) && r.sleep_h)?.date ?? null,
+        food: [...(f?.days ?? []).map((x) => x.date), ...(f?.entries ?? []).map((x) => x.date)].filter(inMonth).sort()[0] ?? null,
+      },
+    } : {}),
   };
+}
+
+/** Years with any training, weigh-in or food data, newest first (always includes this year). */
+export function reportYears(today: string, t: TrainingData, b: BodyData | null, f: FoodData | null): string[] {
+  return [...new Set(reportMonths(today, t, b, f).map((m) => m.slice(0, 4)))];
+}
+
+/**
+ * The app keeps 180 days of weigh-ins and sleep and 60 of food on the phone. For a year in review, the rest of
+ * the year is fetched once and laid under the loaded data (loaded rows win). Without a connection, the report
+ * uses what is loaded and says from when each part starts.
+ */
+export async function withYearHistory(from: string, b: BodyData | null, f: FoodData | null): Promise<{ b: BodyData | null; f: FoodData | null }> {
+  const sb = supabase;
+  if (!sb) return { b, f };
+  const firstB = b?.recovery[0]?.date ?? b?.weighIns[0]?.date ?? null;
+  const firstF = [f?.days[0]?.date, f?.entries.map((e) => e.date).sort()[0]].filter(Boolean).sort()[0] ?? null;
+  const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+  try {
+    let nb = b, nf = f;
+    if (b && firstB && firstB > from) {
+      const [w, r] = await Promise.all([
+        sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', from).lt('date', firstB).order('measured_at').limit(2000),
+        sb.from('recovery_days').select('id,date,sleep_h,hrv_ms,resting_hr,alcohol,away,illness,soreness').is('deleted_at', null).gte('date', from).lt('date', firstB).order('date').limit(1000),
+      ]);
+      if (!w.error && !r.error) {
+        const seenW = new Set(b.weighIns.map((x) => x.id));
+        const seenR = new Set(b.recovery.map((x) => x.date));
+        nb = {
+          ...b,
+          weighIns: [...(w.data ?? []).filter((x) => !seenW.has(x.id)).map((x) => ({ ...x, weight_kg: Number(x.weight_kg) })), ...b.weighIns]
+            .sort((p, q) => p.measured_at.localeCompare(q.measured_at)),
+          recovery: [...(r.data ?? []).filter((x) => !seenR.has(x.date)).map((x) => ({ ...x, sleep_h: num(x.sleep_h), hrv_ms: num(x.hrv_ms), resting_hr: num(x.resting_hr), soreness: num(x.soreness) })) as BodyData['recovery'], ...b.recovery]
+            .sort((p, q) => p.date.localeCompare(q.date)),
+        };
+      }
+    }
+    if (f && firstF && firstF > from) {
+      const cols = 'id,date,meal,eaten_at,food_id,batch_id,name,grams,serving_name,serving_qty,' + NUTRIENTS.join(',');
+      const [d, e] = await Promise.all([
+        sb.from('nutrition_days').select('id,date,status,kcal,protein,carbs,fat,carbs_are_total,vague,creatine,source').is('deleted_at', null).gte('date', from).lt('date', firstF).order('date').limit(1000),
+        sb.from('food_entries').select(cols).is('deleted_at', null).gte('date', from).lt('date', firstF).order('date').limit(10000),
+      ]);
+      if (!d.error && !e.error) {
+        const seenD = new Set(f.days.map((x) => x.date));
+        const seenE = new Set(f.entries.map((x) => x.id));
+        const nut = (x: Record<string, unknown>) => Object.fromEntries(NUTRIENTS.map((k) => [k, num(x[k])]));
+        nf = {
+          ...f,
+          days: [...(d.data ?? []).filter((x) => !seenD.has(x.date)).map((x) => ({ ...x, kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat) })) as FoodData['days'], ...f.days]
+            .sort((p, q) => p.date.localeCompare(q.date)),
+          entries: [...((e.data ?? []) as unknown as Record<string, unknown>[]).filter((x) => !seenE.has(x.id as string))
+            .map((x) => ({ ...x, ...nut(x), grams: num(x.grams), serving_qty: num(x.serving_qty) })) as FoodData['entries'], ...f.entries],
+        };
+      }
+    }
+    return { b: nb, f: nf };
+  } catch { return { b, f }; }
 }
 
 /** Months that have any training, weigh-in or food data, newest first (always includes this month). */

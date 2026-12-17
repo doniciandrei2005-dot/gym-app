@@ -6,6 +6,8 @@ import { sri } from './regularity';
 export interface RecoveryDay {
   date: string; sleep_h: number | null; hrv_ms: number | null; resting_hr: number | null;
   alcohol: boolean | null; away: boolean | null; illness: string | null; soreness: number | null;
+  /** How you feel, 1 (off) to 5 (great), asked when the numbers look off (0033, idea 76). */
+  feel?: number | null;
   /** Your own tags for the day or night before (late caffeine, sauna...). */
   tags?: string[] | null;
   /** Sleeping heart-rate readings the resting HR came from (0028). The Shortcut sent only those before
@@ -232,6 +234,8 @@ export interface DayVerdict {
   /** Signs that often come a day or two before a cold: each one in words (empty when none). */
   illness: string[];
   hrvIgnored: boolean; baselineN: number; eligible: boolean; hrv7: number | null;
+  /** Your own call (idea 76): 'up' when feeling good lifted a reduce day to normal, 'down' when feeling low made it lighter. */
+  feelOverride?: 'up' | 'down';
   /** Your normal: typical HRV (geometric mean) and resting HR of the baseline mornings. */
   normal: { hrv: number | null; restingHr: number | null };
   /** This week's HRV against your normal range (null until 14 mornings). */
@@ -304,13 +308,38 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
     reasons.unshift(row.illness === 'cold_above_neck' ? 'Cold above the neck: train if you feel fine; today does not count against your progress.'
       : `Slept ${row.sleep_h!.toFixed(1)} h (under ${r.shortSleepH}): train; today won't count against your progress.`);
   }
+  // How you feel (idea 76, Gentler Streak's self-assessment): your answer wins over the numbers for the day,
+  // except for rest rules and illness signs. The strength model later shows which predicted your lifts better.
+  let feelOverride: DayVerdict['feelOverride'];
+  const feel = row.feel ?? null;
+  if (feel !== null && feel >= 4 && v === 'reduce' && ill.length < 3) {
+    v = 'train'; feelOverride = 'up';
+    reasons.unshift(`You feel ${FEEL_WORD[feel].toLowerCase()}, so train normally: your call. The numbers said: ${reasons[0] ?? 'go lighter'}`);
+    reasons.splice(1, 1);
+  } else if (feel !== null && feel <= 2 && (v === 'train' || v === 'train_excluded')) {
+    v = 'reduce'; feelOverride = 'down';
+    reasons.unshift(`You feel ${FEEL_WORD[feel].toLowerCase()}: fewer sets today.`);
+  }
   // A low score with no rule against training (16 Dec): say so, so the headline and the number agree.
-  if (v === 'train' && sc.value !== null && sc.value < r.restScoreBelow) {
+  if (v === 'train' && !feelOverride && sc.value !== null && sc.value < r.restScoreBelow) {
     const why = row.hrv_ms && b.lnHrv && (sc.parts.hrv ?? 0) < 0 ? `HRV ${Math.round(row.hrv_ms)} ms is well under your normal ${Math.round(Math.exp(b.lnHrv.m))}` : 'Recovery is well under your normal';
     reasons.unshift(`${why}: train, but go easy.`);
   }
   if (ill.length === 2 && v !== 'rest') reasons.unshift(`Watch for illness: ${ill.join(' and ')}.`);
-  return { verdict: v, reasons, score: sc.value, parts: sc.parts, illness: ill, hrvIgnored: ignored, ...base };
+  return { verdict: v, reasons, score: sc.value, parts: sc.parts, illness: ill, hrvIgnored: ignored, ...(feelOverride ? { feelOverride } : {}), ...base };
+}
+
+/** How you feel, 1-5 (idea 76). */
+export const FEEL_WORD: Record<number, string> = { 1: 'Off', 2: 'Low', 3: 'Okay', 4: 'Good', 5: 'Great' };
+
+/**
+ * When to ask how you feel (idea 76): only when the numbers look off: a lighter or rest day, a low score,
+ * a short night or two illness signs. Gentler Streak 6.0 asks the same way ("only when vitals or sleep are off").
+ */
+export function askFeel(v: DayVerdict, sleepH: number | null, r: RecoveryRules): boolean {
+  if (v.verdict === 'unknown') return false;
+  return v.verdict === 'reduce' || v.verdict === 'rest' || !!v.feelOverride || (v.score !== null && v.score < r.restScoreBelow)
+    || (sleepH !== null && sleepH < r.shortSleepH) || v.illness.length >= 2;
 }
 
 export const VERDICT_LABEL: Record<Verdict, string> = {

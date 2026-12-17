@@ -128,17 +128,27 @@ export function maintenanceRange(intake: number, trend: { perWeek: number; low: 
 
 // ------------------------------------------------------------------ idea 34: sets tuned by response
 
-export interface MuscleResponse { muscle: string; setsPerWeek: number; progressPct: number | null; freshBefore: number | null }
+export interface MuscleResponse {
+  muscle: string; setsPerWeek: number; progressPct: number | null; freshBefore: number | null;
+  /** Average pump after its exercises, 0 low to 2 great, from 2+ answers (idea 71); null without. */
+  pump?: number | null;
+}
 /**
  * Per muscle over the last 4 weeks: progressing (e1RM of its main lifts up 1%+) keep; stuck and usually 85%+
  * recovered before sessions: +1 set a week (more volume, more growth, Pelland 2024); stuck and usually under 70%: −1.
+ * With pump answers (idea 71, RP Hypertrophy's rule): a mostly low pump while stuck and 75%+ recovered also adds a set,
+ * and a great pump (1.5+) holds back the +1 (the stimulus is there; give it time).
  */
 export function setsByResponse(rows: MuscleResponse[]): { muscle: string; change: 1 | -1; why: string }[] {
   const out: { muscle: string; change: 1 | -1; why: string }[] = [];
   for (const r of rows) {
     if (r.progressPct === null || r.freshBefore === null || r.progressPct >= 1) continue;
-    if (r.freshBefore >= 85 && r.setsPerWeek < 20) out.push({ muscle: r.muscle, change: 1, why: `stuck (${r.progressPct > 0 ? '+' : ''}${r.progressPct}%) while ${Math.round(r.freshBefore)}% recovered before sessions` });
-    else if (r.freshBefore < 70 && r.setsPerWeek > 6) out.push({ muscle: r.muscle, change: -1, why: `stuck (${r.progressPct > 0 ? '+' : ''}${r.progressPct}%) and only ${Math.round(r.freshBefore)}% recovered before sessions` });
+    const stuck = `stuck (${r.progressPct > 0 ? '+' : ''}${r.progressPct}%)`;
+    const pump = r.pump ?? null;
+    const lowPump = pump !== null && pump < 0.7;
+    if ((r.freshBefore >= 85 || (lowPump && r.freshBefore >= 75)) && r.setsPerWeek < 20 && !(pump !== null && pump >= 1.5)) {
+      out.push({ muscle: r.muscle, change: 1, why: `${stuck} while ${Math.round(r.freshBefore)}% recovered before sessions${lowPump ? ', with a mostly low pump' : ''}` });
+    } else if (r.freshBefore < 70 && r.setsPerWeek > 6) out.push({ muscle: r.muscle, change: -1, why: `${stuck} and only ${Math.round(r.freshBefore)}% recovered before sessions` });
   }
   return out;
 }

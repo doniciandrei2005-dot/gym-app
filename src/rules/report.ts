@@ -3,7 +3,7 @@ import { addDays } from '../lib/dates';
 import { weekStart } from './stats';
 import { predict, STRENGTH_LABEL, type Fit, type StrengthKey } from './model';
 
-export interface MonthRange { month: string; from: string; to: string; label: string; partial: boolean }
+export interface MonthRange { month: string; from: string; to: string; label: string; partial: boolean; kind?: 'month' | 'year' }
 
 /** "2026-12" → first and last day (today when the month is not over yet). */
 export function monthRange(month: string, today: string): MonthRange {
@@ -13,6 +13,44 @@ export function monthRange(month: string, today: string): MonthRange {
   const partial = today >= from && today < last;
   const label = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return { month, from, to: partial ? today : last, label, partial };
+}
+
+/** "2026" → 1 Jan to 31 Dec (today when the year is not over yet), for the year in review (idea 83). */
+export function yearRange(year: string, today: string): MonthRange {
+  const from = `${year}-01-01`, last = `${year}-12-31`;
+  const partial = today >= from && today < last;
+  return { month: year, from, to: partial ? today : last, label: year, partial, kind: 'year' };
+}
+
+export interface MonthStat { month: string; label: string; sessions: number; formPct: number | null }
+
+/**
+ * Sessions per month and the best month (idea 83): the highest mean session form against your usual,
+ * from months with 3+ sessions with form; without form data, the month with the most sessions.
+ */
+export function monthsOf(sessions: { date: string; formPct: number | null }[], from: string, to: string): { months: MonthStat[]; best: MonthStat | null } {
+  const by = new Map<string, { n: number; forms: number[] }>();
+  for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shiftMonth(m, 1)) by.set(m, { n: 0, forms: [] });
+  for (const x of sessions) {
+    if (x.date < from || x.date > to) continue;
+    const e = by.get(x.date.slice(0, 7));
+    if (!e) continue;
+    e.n++;
+    if (x.formPct !== null) e.forms.push(x.formPct);
+  }
+  const months: MonthStat[] = [...by].map(([m, e]) => ({
+    month: m, label: new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
+    sessions: e.n, formPct: e.forms.length >= 3 ? Math.round((e.forms.reduce((a, b) => a + b, 0) / e.forms.length) * 10) / 10 : null,
+  }));
+  const withForm = months.filter((m) => m.formPct !== null);
+  const pool = withForm.length >= 2 ? withForm : months.filter((m) => m.sessions > 0);
+  const rank = (m: MonthStat) => [m.formPct ?? -Infinity, m.sessions];
+  const best = pool.reduce<MonthStat | null>((a, b) => {
+    if (!a) return b;
+    const [a1, a2] = rank(a), [b1, b2] = rank(b);
+    return b1 > a1 || (b1 === a1 && b2 > a2) ? b : a;
+  }, null);
+  return { months, best };
 }
 
 /** The month before / after "yyyy-mm". */

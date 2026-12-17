@@ -103,6 +103,7 @@ export const GROUPS: Group[] = [
       { path: 'tips.protein.perMealPerKg', label: 'Protein per meal', kind: 'number', unit: 'g per kg' },
       { path: 'tips.protein.meals', label: 'Meals with that much protein', kind: 'int' },
       { path: 'tips.fibrePer1000Kcal', label: 'Fibre', kind: 'number', unit: 'g per 1000 kcal' },
+      { path: 'tips.saltMaxG', label: 'Salt at most', kind: 'number', unit: 'g a day' },
       { path: 'tips.fatMinPct', label: 'Fat at least', kind: 'int', unit: '% of kcal' },
       { path: 'tips.sleepMinH', label: 'Sleep average at least', kind: 'number', unit: 'h' },
       { path: 'tips.steps.healthMin', label: 'Steps a day at least', kind: 'int' },

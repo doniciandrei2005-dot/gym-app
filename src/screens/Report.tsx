@@ -1,18 +1,21 @@
-// Monthly report (idea 54): one page per month to keep or share. "Save as PDF" uses the phone's print sheet;
+// Monthly report (idea 54) and year in review (idea 83): one page per month or year to keep or share. "Save as PDF" uses the phone's print sheet;
 // "Share picture" sends a one-image summary. A switch hides weight and waist from both.
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
 import { useTraining } from '../data/training';
 import { useBody } from '../data/body';
 import { useFood } from '../data/food';
 import { useBodyLog } from '../data/bodylog';
-import { monthReport, reportMonths, type MonthReport } from '../data/report';
+import { monthReport, yearReport, reportMonths, reportYears, withYearHistory, type MonthReport } from '../data/report';
+import type { BodyData } from '../data/body';
+import type { FoodData } from '../data/food';
 import { drawReportCard, headline, hoursText } from '../lib/reportcard';
 import { shareImage } from '../lib/sharecard';
 import { localDate, fmtDay } from '../lib/dates';
 import { Loading, Switch } from './ui';
 
 const HIDE_KEY = 'gym:report-hide-body';
+const MODE_KEY = 'gym:report-mode';
 const kg = (x: number) => x.toFixed(1);
 const sgn = (x: number, d = 1) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(d)}`;
 const pct = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(1)}%`;
@@ -30,17 +33,37 @@ export function Report() {
   const [month, setMonth] = useState(() => (Number(today.slice(8)) <= 7 ? prevMonth(today) : today.slice(0, 7)));
   const [hide, setHide] = useState(() => localStorage.getItem(HIDE_KEY) === '1');
   const [state, setState] = useState('');
-  const r = useMemo(() => (s && t ? monthReport(month, today, t, b, f, log, s) : null), [s, t, b, f, log, month, today]);
+  // Year in review (idea 83). In January the year shown is the one just finished.
+  const [mode, setMode] = useState<'month' | 'year'>(() => (localStorage.getItem(MODE_KEY) as 'month' | 'year') || 'month');
+  const [year, setYear] = useState(() => (today.slice(5, 7) === '01' ? String(Number(today.slice(0, 4)) - 1) : today.slice(0, 4)));
+  const years = useMemo(() => (t ? reportYears(today, t, b, f) : []), [t, b, f, today]);
+  const [hist, setHist] = useState<{ year: string; b: BodyData | null; f: FoodData | null } | null>(null);
+  useEffect(() => {
+    if (mode !== 'year' || !b || !f || hist?.year === year) return;
+    let live = true;
+    withYearHistory(`${year}-01-01`, b, f).then((x) => { if (live) setHist({ year, ...x }); });
+    return () => { live = false; };
+  }, [mode, year, b, f]);
+  const r = useMemo(() => {
+    if (!s || !t) return null;
+    if (mode === 'month') return monthReport(month, today, t, b, f, log, s);
+    const h = hist?.year === year ? hist : null;
+    return yearReport(year, today, t, h?.b ?? b, h?.f ?? f, log, s);
+  }, [s, t, b, f, log, month, today, mode, year, hist]);
   if (!s || !t || !r) return <Loading err={err} />;
 
-  const i = months.indexOf(month);
-  const older = i >= 0 ? months[i + 1] : months.find((m) => m < month);
-  const newer = i > 0 ? months[i - 1] : [...months].reverse().find((m) => m > month);
+  const list = mode === 'month' ? months : years;
+  const cur = mode === 'month' ? month : year;
+  const i = list.indexOf(cur);
+  const older = i >= 0 ? list[i + 1] : list.find((m) => m < cur);
+  const newer = i > 0 ? list[i - 1] : [...list].reverse().find((m) => m > cur);
+  const pick = (x: string) => (mode === 'month' ? setMonth(x) : setYear(x));
+  const pickMode = (m: 'month' | 'year') => { setMode(m); localStorage.setItem(MODE_KEY, m); };
 
   async function share() {
     setState('…');
     const blob = await drawReportCard(r!, hide);
-    const res = blob ? await shareImage(blob, `report-${month}.png`) : 'failed';
+    const res = blob ? await shareImage(blob, `report-${cur}.png`) : 'failed';
     setState(res === 'saved' ? 'Saved' : res === 'failed' ? 'Could not share' : '');
     setTimeout(() => setState(''), 2500);
   }
@@ -48,10 +71,14 @@ export function Report() {
   return (
     <div class="report">
       <section class="card report-actions no-print">
+        <div class="segmented" role="group" aria-label="Report period">
+          <button class={mode === 'month' ? 'seg on' : 'seg'} aria-pressed={mode === 'month'} onClick={() => pickMode('month')}>Month</button>
+          <button class={mode === 'year' ? 'seg on' : 'seg'} aria-pressed={mode === 'year'} onClick={() => pickMode('year')}>Year in review</button>
+        </div>
         <div class="month-pick">
-          <button class="icon-btn" aria-label="Previous month" disabled={!older} onClick={() => older && setMonth(older)}>‹</button>
+          <button class="icon-btn" aria-label={`Previous ${mode}`} disabled={!older} onClick={() => older && pick(older)}>‹</button>
           <strong>{r.range.label}</strong>
-          <button class="icon-btn" aria-label="Next month" disabled={!newer} onClick={() => newer && setMonth(newer)}>›</button>
+          <button class="icon-btn" aria-label={`Next ${mode}`} disabled={!newer} onClick={() => newer && pick(newer)}>›</button>
         </div>
         <div class="report-buttons">
           <button class="primary pill" onClick={() => window.print()}>Save as PDF</button>
@@ -73,14 +100,18 @@ function prevMonth(today: string) {
 
 export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
   const tr = r.training;
+  const yr = r.range.kind === 'year';
+  const unit = yr ? 'year' : 'month';
+  const from = r.dataFrom;
+  const late = (d: string | null | undefined) => (d && d > addDaysStr(r.range.from, 20) ? ` (from ${day(d)})` : '');
   const empty = !tr.sessions && !r.weight && !r.food && !r.sleep;
   return (
     <>
       <header class="report-head">
-        <span class="muted small">Monthly report{r.range.partial ? `, so far (to ${day(r.range.to)})` : ''}</span>
+        <span class="muted small">{yr ? 'Year in review' : 'Monthly report'}{r.range.partial ? `, so far (to ${day(r.range.to)})` : ''}</span>
         <h1>{r.range.label}</h1>
       </header>
-      {empty && <section class="card empty">Nothing logged in this month.</section>}
+      {empty && <section class="card empty">Nothing logged in this {unit}.</section>}
 
       <section class="card report-tiles">
         {headline(r).map(([v, l]) => <div class="tile"><strong>{v}</strong><span>{l}</span></div>)}
@@ -102,7 +133,7 @@ export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
       {r.lifts.length > 0 && (
         <section class="card">
           <h2 class="card-title">Strength per lift</h2>
-          <p class="muted small">Estimated 1-rep max: the last session before the month (or its first) against the best of its last two.</p>
+          <p class="muted small">Estimated 1-rep max: the last session before the {unit} (or its first) against the best of its last two.{yr ? ' Your 15 most trained lifts.' : ''}</p>
           <table class="report-table">
             <thead><tr><th>Lift</th><th>Start</th><th>End</th><th>Change</th></tr></thead>
             <tbody>
@@ -119,7 +150,7 @@ export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
 
       {!hide && (r.weight || r.waist) && (
         <section class="card">
-          <h2 class="card-title">Body</h2>
+          <h2 class="card-title">Body{late(from?.weight)}</h2>
           <div class="facts">
             {r.weight && <div class="fact"><span>Weight (7-day average)</span><strong>{r.weight.end !== null ? `${kg(r.weight.end)} kg` : '–'}</strong>
               <small>{r.weight.change !== null && r.weight.start !== null ? `${sgn(r.weight.change, 2)} kg from ${kg(r.weight.start)}` : `${r.weight.weighIns} weigh-ins`}</small></div>}
@@ -133,7 +164,7 @@ export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
 
       {r.food && (
         <section class="card">
-          <h2 class="card-title">Food</h2>
+          <h2 class="card-title">Food{late(from?.food)}</h2>
           <div class="facts">
             <div class="fact"><span>Calories a day</span><strong>{r.food.kcal}</strong>{r.food.target && <small>target {r.food.target.kcal}</small>}</div>
             <div class="fact"><span>Protein a day</span><strong>{r.food.protein} g</strong>{r.food.target && <small>floor {r.food.target.protein} g</small>}</div>
@@ -145,7 +176,7 @@ export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
 
       {(r.sleep || r.cardio.sessions > 0 || r.steps) && (
         <section class="card">
-          <h2 class="card-title">Sleep and recovery</h2>
+          <h2 class="card-title">Sleep and recovery{late(from?.sleep)}</h2>
           <div class="facts">
             {r.sleep?.hours != null && <div class="fact"><span>Sleep a night</span><strong>{hoursText(r.sleep.hours)}</strong><small>{r.sleep.short} short night{r.sleep.short === 1 ? '' : 's'}</small></div>}
             {r.sleep?.score != null && <div class="fact"><span>Recovery score</span><strong>{r.sleep.score}</strong><small>average</small></div>}
@@ -157,17 +188,45 @@ export function ReportBody({ r, hide }: { r: MonthReport; hide: boolean }) {
         </section>
       )}
 
+      {yr && r.months && r.months.some((m) => m.sessions > 0) && <MonthBars r={r} />}
+
       {(r.best || r.helped.length > 0 || r.held.length > 0) && (
         <section class="card">
           <h2 class="card-title">Highlights</h2>
+          {r.bestMonth && <p><strong>Best month:</strong> {longMonth(r.bestMonth.month)}, {r.bestMonth.sessions} session{r.bestMonth.sessions === 1 ? '' : 's'}
+            {r.bestMonth.formPct !== null ? `, lifts ${pct(r.bestMonth.formPct / 100)} against your usual` : ''}.</p>}
           {r.best && <p><strong>Best week:</strong> {day(r.best.start)} to {day(r.best.end)}, {r.best.sessions} session{r.best.sessions === 1 ? '' : 's'}
             {r.best.formPct !== null ? `, lifts ${pct(r.best.formPct / 100)} against your usual` : ''}.</p>}
           {r.helped.length > 0 && <p><strong>Helped most:</strong> {r.helped.slice(0, 2).map((d) => `${d.label} (${pct(d.pct / 100)})`).join(', ')}.</p>}
           {r.held.length > 0 && <p><strong>Held you back:</strong> {r.held.slice(0, 2).map((d) => `${d.label} (${pct(d.pct / 100)})`).join(', ')}.</p>}
-          {(r.helped.length > 0 || r.held.length > 0) && <p class="muted small">From your own strength model: each factor's average effect on this month's sessions, against your usual days.</p>}
+          {(r.helped.length > 0 || r.held.length > 0) && <p class="muted small">From your own strength model: each factor's average effect on this {unit}'s sessions, against your usual days.</p>}
         </section>
       )}
       <p class="muted small report-foot">From my gym app · {fmtDay(localDate(), false)}</p>
     </>
+  );
+}
+
+const longMonth = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' });
+const addDaysStr = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
+/** Year in review: sessions per month as bars, the best month highlighted, strength against usual under each. */
+function MonthBars({ r }: { r: MonthReport }) {
+  const ms = r.months!;
+  const top = Math.max(1, ...ms.map((m) => m.sessions));
+  return (
+    <section class="card">
+      <h2 class="card-title">Month by month</h2>
+      <div class="month-bars" role="img" aria-label={ms.map((m) => `${m.label} ${m.sessions} sessions`).join(', ')}>
+        {ms.map((m) => (
+          <div class={'mb' + (r.bestMonth?.month === m.month ? ' best' : '')}>
+            <span class="mb-n">{m.sessions || ''}</span>
+            <i style={{ height: `${(m.sessions / top) * 100}%` }} />
+            <span class="mb-l">{m.label.slice(0, 1)}</span>
+          </div>
+        ))}
+      </div>
+      <p class="muted small">Sessions a month{r.bestMonth ? `; ${longMonth(r.bestMonth.month)} is highlighted as your best` : ''}.</p>
+    </section>
   );
 }

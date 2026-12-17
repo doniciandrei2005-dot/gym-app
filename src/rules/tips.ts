@@ -10,6 +10,8 @@ import type { FlaggedWeighIn } from './weight';
 import type { DayTotals, Target } from './nutrition';
 import { stallStatus, type StatSession } from './stats';
 import { swapOptions, libraryFor } from '../data/library';
+import { achyLifts, type SessionFeedback } from './feedback';
+import { saltWeek, type FibreSaltDay } from './fibresalt';
 import { suggest4x4 } from './cardio';
 import {
   SOURCES, type SourceKey, proteinNeed, onDeficit, proteinPerMeal, fibreFat, stepsShift, sleepWeek, alcoholAfterLifting,
@@ -50,12 +52,12 @@ export interface TipsInput {
   ctx: RecoveryContext;
   weighIns: FlaggedWeighIn[];
   bw: number | null;
-  sessions: { id: string; date: string; day_type: string; exclude_reason?: string | null }[];
+  sessions: { id: string; date: string; day_type: string; exclude_reason?: string | null; feedback?: SessionFeedback | null }[];
   sets: { session_id: string; exercise_id: string }[];
   slots: { day_type: string; exercise_id: string; sets: number; backup_for: string | null; abs_rotation: boolean }[];
   exercises: Exercise[];
   perExercise: Map<string, StatSession[]>;
-  food: { entries: MealEntry[]; days: { date: string; t: DayTotals }[]; targets: Target[]; creatine: string[] } | null;
+  food: { entries: MealEntry[]; days: { date: string; t: DayTotals; fs?: FibreSaltDay }[]; targets: Target[]; creatine: string[] } | null;
   steps: { date: string; steps: number }[];
   cardio: { date: string; kind: string; minutes: number | null }[];
   checkins: TapePoint[];
@@ -160,6 +162,14 @@ export function buildTips(x: TipsInput): Tip[] {
         body: `The guideline is ${t.fibrePer1000Kcal} g per 1,000 kcal. Beans, oats, berries, vegetables and wholegrain bread close the gap without many calories.`,
         numbers: [`About ${ff.fibreG} g a day over ${ff.days} days`], sources: ['fibre'], link: 'Food', route: 'food' });
     }
+    // 79. Salt over the week (WHO: under 5 g a day), from days where most of the food lists it.
+    const sw = saltWeek(complete.filter((d) => d.fs).map((d) => ({ kcal: d.t.kcal, salt: d.fs!.salt, saltKnown: d.fs!.saltKnown })));
+    const saltMax = t.saltMaxG ?? 5;
+    if (sw && sw.avg > saltMax) {
+      add({ id: 'salt', group: 'week', tone: 'info', rank: 38, title: `Salt about ${sw.avg} g a day`,
+        body: `The advice is under ${saltMax} g a day, for blood pressure. Most salt comes from bread, cheese, cured meat, sauces and ready meals; your salty days also show as water on the scale the morning after.`,
+        numbers: [`Average of ${sw.days} days`, `Limit ${saltMax} g`], sources: ['salt'], link: 'Food', route: 'food' });
+    }
     if (ff && ff.fatPct < t.fatMinPct) {
       add({ id: 'fat', group: 'week', tone: 'warn', rank: 55, title: `Fat only ${ff.fatPct}% of calories`,
         body: `Under ${t.fatMinPct}% of calories from fat for weeks is linked to lower testosterone and fewer fat-soluble vitamins. Keep at least ${t.fatMinPct}%.`,
@@ -237,6 +247,22 @@ export function buildTips(x: TipsInput): Tip[] {
         body: `Holding the weight and adding reps hasn't moved it. A different variation of the same movement gives a fresh stimulus; ${to.label} trains the same muscles. You can swap back any time.`,
         numbers: [`${st.count} sessions without a new best`], sources: ['volume'], link: 'Training', route: 'program',
         apply: { kind: 'swap', from: e.id, ...to } });
+    }
+  }
+  // 71. Joints achy on the same lift in 3 of its last 4 sessions: offer a swap to the same movement (RP Hypertrophy's joint check).
+  {
+    const inProgram = new Set(x.slots.filter((z) => !z.backup_for).map((z) => z.exercise_id));
+    const lib = libraryFor(x.exercises);
+    for (const a of achyLifts(x.sessions.filter((q) => q.date >= addDays(today, -56)))) {
+      const e = x.exercises.find((z) => z.id === a.exerciseId);
+      if (!e || !e.active || !inProgram.has(e.id)) continue;
+      const o = swapOptions(e, x.exercises.filter((z) => !inProgram.has(z.id)), lib);
+      const mine = o.sameMine[0], l = o.sameLib[0];
+      const to = mine ? { to: mine.id, lib: false, label: mine.name } : l ? { to: l.key, lib: true, label: l.name } : null;
+      add({ id: 'achy-' + e.id, group: 'now', tone: 'warn', rank: 66, title: `${e.name}: joints achy ${a.achy} of the last ${a.of} times`,
+        body: `An exercise that keeps aching is worth changing before it becomes an injury. ${to ? `${to.label} trains the same muscles with a different angle or path.` : 'Try a different grip, angle or machine for the same muscle.'} You can swap back any time.`,
+        numbers: [`Achy ${a.achy} of ${a.of} sessions`], sources: ['volume'], link: 'Training', route: 'program',
+        ...(to ? { apply: { kind: 'swap' as const, from: e.id, ...to } } : {}) });
     }
   }
   if (hrv?.low && stalled.length) {
@@ -321,6 +347,15 @@ export function buildTips(x: TipsInput): Tip[] {
         body: `From ${r3.weights.n} sessions, this mix of HRV, resting HR and sleep tracks your strength that day best. Your score would then mean "how you will lift".`,
         numbers: [`Now: HRV ${w.hrv}, resting HR ${w.restingHr}, sleep ${w.sleep}`, `Yours: HRV ${nw.hrv}, resting HR ${nw.restingHr}, sleep ${nw.sleep}`, `${r3.weights.perSd}% strength per SD in total`],
         sources: ['own'], link: 'Recovery ← Training', route: 'today', apply: { kind: 'scoreWeights', weights: nw } });
+    }
+    if (r3.feel) {
+      const f = r3.feel;
+      add({ id: 'feel-vs-score', group: 'patterns', tone: 'info', rank: 20,
+        title: f.winner === 'feel' ? 'How you feel predicts your lifts better than the score' : f.winner === 'score' ? 'The score predicts your lifts better than how you feel' : 'How you feel and the score predict your lifts about the same',
+        body: f.winner === 'feel' ? 'On the mornings you answered, your own feeling matched how strong you were better than the recovery score did. Trust it on days the two disagree.'
+          : f.winner === 'score' ? 'On the mornings you answered, the recovery score matched how strong you were better than your feeling did. On days you feel off but the score is fine, a normal session usually goes well.'
+          : 'Neither is clearly better for you yet. Keep answering on off days; it settles with more sessions.',
+        numbers: [`Feeling r = ${f.feel}`, `Score r = ${f.score}`, `${f.n} sessions`], sources: ['own'], link: 'Recovery ← Training', route: 'today' });
     }
     if (r3.debt !== null && r3.debt >= 3) add({ id: 'sleep-debt', group: 'now', tone: 'warn', rank: 72, title: `Sleep debt ${r3.debt} h`,
       body: 'Hours under your sleep goal over the last 7 nights. Losses add up over days, and one long night does not clear them: go to bed a little earlier for a few nights (the Sleep card shows tonight\'s time).',

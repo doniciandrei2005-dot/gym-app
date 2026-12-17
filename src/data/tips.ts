@@ -21,6 +21,8 @@ import { muscleWeights, series, sessionE1rm, change } from '../rules/stats';
 import { trend } from '../rules/weight';
 import { watchEnergy, watchCalibration, burnOnDay, watchMinutesWeek, daylightWeek } from '../rules/fitness';
 import { srpeWeek } from '../rules/strain';
+import { pumpByMuscle, feelVsScore } from '../rules/feedback';
+import { fibreSaltDay } from '../rules/fibresalt';
 import { targetFor } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
 import { scores } from '../rules/links';
@@ -35,7 +37,9 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
   if (f) {
     const byDate = new Map(f.days.map((x) => [x.date, x]));
     const days = [];
-    for (let d = addDays(today, -30); d <= today; d = addDays(d, 1)) days.push({ date: d, t: dayTotals(d, today, f.entries, byDate.get(d) ?? null, s.nutrition) });
+    const byDay = new Map<string, typeof f.entries>();
+    for (const e of f.entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
+    for (let d = addDays(today, -30); d <= today; d = addDays(d, 1)) days.push({ date: d, t: dayTotals(d, today, f.entries, byDate.get(d) ?? null, s.nutrition), fs: fibreSaltDay(byDay.get(d) ?? []) });
     food = { entries: f.entries.map((e) => ({ date: e.date, meal: e.meal, protein: e.protein })), days, targets: f.targets, creatine: f.days.filter((x) => x.creatine).map((x) => x.date) };
   }
   const ready = !!log?.ready;
@@ -128,6 +132,7 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   const from = addDays(today, -28);
   const exById = new Map(t.exercises.map((e) => [e.id, e]));
   const muscles = [...new Set(progEx.map((id) => exById.get(id)?.muscle).filter((m): m is string => !!m && m !== 'abs'))];
+  const pumps = pumpByMuscle(t.sessions, (id) => exById.get(id)?.muscle ?? null, from);
   const resp: MuscleResponse[] = muscles.map((m) => {
     const recent = t.sessions.filter((x) => x.date >= from && x.date < today);
     let sets = 0; const fr: number[] = [];
@@ -138,7 +143,7 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
       if (ss.some((z) => exById.get(z.exercise_id)?.muscle === m)) fr.push(freshAt(all, Date.parse(x.started_at ?? `${x.date}T17:00:00`), scales)[m] ?? 100);
     }
     const pcts = progEx.filter((id) => exById.get(id)?.muscle === m).map((id) => change(series(exById.get(id)!, per.get(id) ?? [], s.training.maxRepsForProjection, bw), from)?.pct).filter((x): x is number => x !== undefined);
-    return { muscle: m, setsPerWeek: Math.round((sets / 4) * 10) / 10, progressPct: pcts.length ? Math.round((pcts.reduce((a, x) => a + x, 0) / pcts.length) * 1000) / 10 : null, freshBefore: fr.length ? fr.reduce((a, x) => a + x, 0) / fr.length : null };
+    return { muscle: m, pump: pumps.get(m)?.avg ?? null, setsPerWeek: Math.round((sets / 4) * 10) / 10, progressPct: pcts.length ? Math.round((pcts.reduce((a, x) => a + x, 0) / pcts.length) * 1000) / 10 : null, freshBefore: fr.length ? fr.reduce((a, x) => a + x, 0) / fr.length : null };
   });
   const setsAdvice = setsByResponse(resp).map((a) => {
     const mine = t.slots.filter((x) => !x.backup_for && !x.abs_rotation && exById.get(x.exercise_id)?.muscle === a.muscle);
@@ -156,6 +161,9 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   const daylight = daylightWeek(daily, today);
   const srpe = srpeWeek(t.sessions.filter((x) => x.rpe != null && x.started_at && x.ended_at).map((x) => ({
     date: x.date, load: Number(x.rpe) * Math.min(240, Math.max(0, (Date.parse(x.ended_at!) - Date.parse(x.started_at!)) / 60000)) })), addDays(today, -1), addDays);
-  return { weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, kpk, setsAdvice,
+  // Idea 76: your feeling against the score, on sessions where you answered.
+  const recBy = new Map((b?.recovery ?? []).map((r) => [r.date, r]));
+  const feel = feelVsScore(model.rows.map((r) => ({ feel: recBy.get(r.date)?.feel ?? null, score: r.x.score ?? null, formPct: r.formPct })));
+  return { feel, weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, kpk, setsAdvice,
     calib, burnYesterday, watchMin, daylight, srpe };
 }
