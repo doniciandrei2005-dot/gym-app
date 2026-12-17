@@ -83,6 +83,16 @@ export function missedDays(sessionDates: string[], today: string, excused: strin
   return missed;
 }
 
+/**
+ * Days the app told you to rest (a rest verdict: fever, very short sleep, high resting HR with a low score,
+ * days of low HRV), from `from` to `to` (inclusive). Resting as told is not a missed session (17 Dec).
+ */
+export function restAdvisedDates(from: string, to: string, isRest: (date: string) => boolean): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) if (isRest(d)) out.push(d);
+  return out;
+}
+
 /** Every date inside a trip, between from and to (inclusive). */
 export function tripDates(trips: { start_date: string; end_date: string | null }[], from: string, to: string): string[] {
   const out: string[] = [];

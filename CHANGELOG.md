@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.52.2 (2026-12-17)
+Rest days the app told you to take no longer count as missed (no migration).
+- Train tab: "Missed a session" no longer shows the day after a rest verdict (fever, very short sleep, high resting HR with a low score, several mornings of low HRV). Illness, trips, days you marked as rest and the rest day after your days in a row were already left out.
+
 ## 0.52.1 (2026-12-17)
 Walks no longer pull down leg recovery (no migration).
 - A Watch walk of 30+ minutes counted as a set on quads and calves, and any load, however light, needed the full time of a hard leg day (60 h for quads), so a walk could leave quads around 50% the next morning. Walks now count nothing unless they last 90+ minutes (then one easy quad set).

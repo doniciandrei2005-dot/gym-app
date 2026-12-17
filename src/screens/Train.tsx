@@ -35,7 +35,7 @@ import { parseSpoken } from '../rules/voice';
 import { sessionStory } from '../rules/story';
 import { PUMP_WORD, feedbackOf, type Pump, type Joints } from '../rules/feedback';
 import { cachedBody } from '../data/body';
-import { trimToTime, rampBack, scaleSets, missedDays, tripDates } from '../rules/plan5';
+import { trimToTime, rampBack, scaleSets, missedDays, tripDates, restAdvisedDates } from '../rules/plan5';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
 import { useBodyLog, type Cardio as CardioRow } from '../data/bodylog';
@@ -151,7 +151,10 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const ill = useMemo(() => (body?.recovery ?? []).filter((r) => r.illness && r.illness !== 'none').map((r) => r.date), [body]);
   const ramp = useMemo(() => (adj && adj.mode !== 'normal') ? null : rampBack(d.sessions.map((x) => x.date), ill, today, s.tips.breakDays), [d, ill, adj, s]);
   const [rampOn, setRampOn] = useState(true);
-  const excused = useMemo(() => [...ill, ...(body ? tripDates(body.trips, addDays(today, -14), today) : []), ...(s.training.plannedRest ?? [])], [ill, body, s]);
+  // Not missed: ill, away, a day you marked as rest, or a day recovery said rest.
+  const excused = useMemo(() => [...ill, ...(body ? tripDates(body.trips, addDays(today, -14), today) : []), ...(s.training.plannedRest ?? []),
+    ...(body ? restAdvisedDates(addDays(today, -14), addDays(today, -1),
+      (dt) => verdictFor(body.recovery, dt, { trips: body.trips, partyDates: body.partyDates }, s.recovery).verdict === 'rest') : [])], [ill, body, s]);
   const missed = useMemo(() => missedDays(d.sessions.map((x) => x.date), today, excused, s.training.maxSessionsInARow), [d, excused, s]);
   const [missedPick, setMissedPick] = useState<'plan' | 'skip' | null>(null);
   const nextType = s.training.rotation[(s.training.rotation.indexOf(sug.dayType) + 1) % s.training.rotation.length];
