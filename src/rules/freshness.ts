@@ -1,6 +1,7 @@
 // Muscle recovery (0.42.0): how recovered each muscle is, 0-100.
 // - Per-muscle base time: big, stretch-loaded leg muscles take longer than arms, delts, calves and abs.
-// - More sets take longer: +8% per set above 4 (main muscle 1 set, helper muscles ½).
+// - More sets take longer: +8% per set above 4 (main muscle 1 set, helper muscles ½). Fewer than 4 take less
+//   (0.52.1): a light load (one easy set's worth, e.g. a walk) no longer needs the full 60 h of a hard leg day.
 // - Effort: sets on "2 short" or reduced days count 0.7 (sets short of failure recover about a day sooner, Morán-Navarro 2017).
 // - Curve: recovery is fast at first and slow at the end (1 - e^(-3t/need): 95% at `need`).
 // - Sessions stack: two recent sessions multiply (half and half recovered is a quarter).
@@ -32,7 +33,9 @@ export interface FreshSession {
 /** Hours needed for this muscle after `load` sets (weighted), scaled by your own factor. */
 export function hoursNeeded(muscle: string, load: number, scale = 1): number {
   const base = (BASE_HOURS[muscle] ?? DEFAULT_BASE) * scale;
-  return Math.min(MAX_HOURS, base * (1 + 0.08 * Math.max(0, load - 4)));
+  // Under 4 sets: from 35% of the base for a token load up to the full base at 4 sets.
+  const light = load < 4 ? 0.35 + 0.65 * (Math.max(0, load) / 4) : 1;
+  return Math.min(MAX_HOURS, base * light * (1 + 0.08 * Math.max(0, load - 4)));
 }
 
 /** Share recovered (0-1) `h` hours after, when `need` hours bring it to 95%. */
@@ -97,10 +100,13 @@ export function personalScale(outings: Outing[], minPairs = 6): Record<string, {
  * Cardio as muscle load (idea 33): a 4x4 or sprints load the legs like a few hard sets, a long easy ride a little
  * (interference, Wilson 2012). Counted as sets on quads, glutes and calves.
  */
-export function cardioLoad(c: { kind: string; minutes: number | null }): FreshSession['sets'] {
+export function cardioLoad(c: { kind: string; minutes: number | null; modality?: string | null; note?: string | null }): FreshSession['sets'] {
   const sets = (m: string, n: number) => Array.from({ length: n }, () => ({ exercise: { muscle: m, secondary_muscles: [] as string[] } }));
   if (c.kind === '4x4') return [...sets('quads', 3), ...sets('glutes', 2), ...sets('calves', 1)];
   if (c.kind === 'sprint') return [...sets('quads', 2), ...sets('glutes', 1)];
+  // Walking (0.52.1): an everyday walk doesn't tire trained legs; only a long walk or hike (90+ min) counts, as one easy set.
+  const walk = c.modality === 'walk' || (!c.modality && /walk|hik/i.test(c.note ?? ''));
+  if (walk) return (c.minutes ?? 0) >= 90 ? sets('quads', 1) : [];
   if ((c.minutes ?? 0) >= 30) return [...sets('quads', 1), ...sets('calves', 1)];
   return [];
 }

@@ -15,6 +15,7 @@ export interface Cardio {
   id: string; date: string; kind: '4x4' | 'sprint' | 'easy' | 'other'; minutes: number | null;
   hard_watts: number | null; easy_watts: number | null; intervals: Interval[]; hr_avg: number | null; hr_peak: number | null;
   started_at: string | null; session_id: string | null; source: string; note: string | null;
+  /** bike, run, walk, row... (Watch workouts and newer entries). */ modality?: string | null;
 }
 export interface Vo2 { id: string; date: string; value: number; exact: boolean; source: string }
 export interface WeekAction { id: string; week_start: string; position: number; text: string; origin: 'typed' | 'rule'; done: boolean | null }
@@ -48,7 +49,7 @@ export async function loadBodyLog(): Promise<BodyLog> {
     sb.from('checkins').select('id,date,tape,photos_taken,skipped,fasted,height_cm,navy_bf,weight_kg,note').is('deleted_at', null).order('date').limit(1000),
     sb.from('measurements').select('id,checkin_id,date,site,side,reading,value_cm').is('deleted_at', null).order('date').limit(5000),
     sb.from('photos').select('id,checkin_id,date,pose,path,note').is('deleted_at', null).order('date').limit(5000),
-    sb.from('cardio_sessions').select('id,date,kind,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,session_id,source,note').is('deleted_at', null).order('date').limit(2000),
+    sb.from('cardio_sessions').select('id,date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,session_id,source,note').is('deleted_at', null).order('date').limit(2000),
     sb.from('vo2max').select('id,date,value,exact,source').is('deleted_at', null).order('date').limit(2000),
     sb.from('week_actions').select('id,week_start,position,text,origin,done').is('deleted_at', null).order('week_start').limit(2000),
   ]);

@@ -157,3 +157,21 @@ describe('84 Today cards', () => {
     expect(moveCard(['game', 'sleep'], 'game', -1)).toEqual(['game', 'sleep']);
   });
 });
+
+import { cardioLoad, hoursNeeded, muscleFreshness } from './freshness';
+describe('0.52.1 walks and light loads in leg recovery', () => {
+  it('a walk loads no muscle unless it is 90+ min', () => {
+    expect(cardioLoad({ kind: 'easy', minutes: 45, modality: 'walk' })).toEqual([]);
+    expect(cardioLoad({ kind: 'easy', minutes: 45, note: 'Outdoor Walk' })).toEqual([]);
+    expect(cardioLoad({ kind: 'easy', minutes: 120, modality: 'walk' })).toHaveLength(1);
+    expect(cardioLoad({ kind: 'easy', minutes: 45, modality: 'bike' })).toHaveLength(2);
+  });
+  it('a light load needs less time than a hard leg day', () => {
+    expect(hoursNeeded('quads', 4)).toBe(60);
+    expect(hoursNeeded('quads', 0.7)).toBeCloseTo(60 * (0.35 + 0.65 * 0.175));
+    // One easy set's worth 15 h ago: about 80% recovered, not about 50% as before.
+    const q = { muscle: 'quads', secondary_muscles: [] as string[] };
+    const now = Date.parse('2026-12-17T08:00:00Z');
+    expect(muscleFreshness([{ endedAt: now - 15 * 3600000, easy: true, sets: [{ exercise: q }] }], now).quads).toBeGreaterThanOrEqual(78);
+  });
+});
