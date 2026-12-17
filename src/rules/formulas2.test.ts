@@ -25,9 +25,12 @@ describe('Banister TRIMP', () => {
   it('a Watch workout over the session gives its own series', () => {
     const w = { name: 'Strength', start_at: '2026-12-16T16:00:00Z', end_at: '2026-12-16T17:00:00Z', minutes: 60, active_kcal: null, hr_avg: null, hr_max: null, effort: null,
       hr: [...Array(6).keys()].map((i) => [Date.parse('2026-12-16T16:00:00Z') / 1000 + i * 60, 90 + i] as [number, number]), hr_recovery: null };
-    const from = Date.parse('2026-12-16T16:05:00Z'), to = Date.parse('2026-12-16T17:00:00Z');
+    const from = Date.parse('2026-12-16T16:00:00Z'), to = Date.parse('2026-12-16T17:00:00Z');
     expect(sessionHr(from, to, [{ t: from + 1000, v: 150 }], [w])).toHaveLength(6);
     expect(sessionHr(from, to, [{ t: from + 1000, v: 150 }], [])).toHaveLength(1);
+    // A second copy left open for a day with fewer readings inside the session does not win.
+    const open = { ...w, start_at: '2026-12-16T06:00:00Z', end_at: '2026-12-17T06:00:00Z', hr: [[Date.parse('2026-12-16T16:10:00Z') / 1000, 120]] as [number, number][] };
+    expect(sessionHr(from, to, [], [open, w])).toHaveLength(6);
   });
 });
 

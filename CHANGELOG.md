@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.51.1 (2026-12-17)
+Watch workouts, first real data. Needs migration 0032.
+- Caliber saves most gym sessions as a second workout (some left open for a day): session strain now takes the copy with the most heart-rate readings inside the session, and only those readings.
+- A cardio entry without times (an imported bike ride) no longer hides every Watch workout of that day, only one of the same kind; the 6 Dec walk now shows. A workout the app added and you deleted stays deleted.
+
 ## 0.51.0 (2026-12-17)
 Formulas upgraded with the new Health data, each from a study or an established formula. Needs migration 0031.
 - HRV: the reduce rule now compares your 7-day HRV average with your own normal range (mean ± half an SD of the 60 days before), the HRV-guided training method (Plews 2012, Vesterinen 2016, Javaloyes 2019). It needs 14 mornings; before that the fixed limit in Settings still applies. Rest needs the range rule for 3+ mornings and resting HR up. The HRV tile shows this week's average and your range.
