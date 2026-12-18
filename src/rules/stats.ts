@@ -1,6 +1,7 @@
 // Stats: e1RM per session, strength change, stall rule and deload watch, weekly sets per muscle.
 // Pure functions; see the spec's "Stats and dashboard" and "Stall rule and deload watch".
 import { e1rm } from './brzycki';
+import { muscleShares } from './synergists';
 import { effectiveLoad } from './recommend';
 import type { Exercise } from './types';
 import { addDays } from '../lib/dates';
@@ -89,12 +90,9 @@ export function weekStart(date: string): string {
   return addDays(date, -((d.getUTCDay() + 6) % 7));
 }
 
-/** Muscles an exercise works, with weights: main muscle 1, each other muscle 0.5. */
-export function muscleWeights(ex: Pick<Exercise, 'muscle' | 'secondary_muscles'> | undefined): [string, number][] {
-  if (!ex) return [];
-  const out: [string, number][] = ex.muscle ? [[ex.muscle, 1]] : [];
-  for (const m of ex.secondary_muscles ?? []) if (m && m !== ex.muscle && !out.some(([k]) => k === m)) out.push([m, 0.5]);
-  return out;
+/** Muscles an exercise works, with weights: main muscle 1, each helper its share for the movement (rules/synergists). */
+export function muscleWeights(ex: Parameters<typeof muscleShares>[0]): [string, number][] {
+  return muscleShares(ex);
 }
 
 export interface MuscleWeek { muscle: string; done: number; planned: number | null }

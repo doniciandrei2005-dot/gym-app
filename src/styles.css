@@ -981,3 +981,9 @@ img.blur { filter: blur(18px); }
 .bb.ahead .bb-name { font-weight: 700; color: var(--green, #1a7f4b); }
 .bb-track.pct::after { display: none; }
 .bb-track.pct b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text, #111); opacity: 0.6; }
+
+/* Primary and secondary muscles (0.55.0) */
+.muscle-split { margin: 0 0 0.4rem; }
+.muscle-split p { margin: 0 0 0.15rem; }
+.ex-helpers { display: block; font-weight: 400; }
+.chip-pct { opacity: 0.75; font-size: 0.85em; }

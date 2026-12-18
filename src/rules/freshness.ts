@@ -27,7 +27,7 @@ export interface FreshSession {
   easy?: boolean;
   /** How hard it was from rep drop-off (idea 47): 0.9 easy to 1.15 hard, 1 when unknown. */
   effort?: number;
-  sets: { exercise: Pick<Exercise, 'muscle' | 'secondary_muscles'> | undefined }[];
+  sets: { exercise: (Pick<Exercise, 'muscle' | 'secondary_muscles'> & { name?: string; movement?: string | null }) | undefined }[];
 }
 
 /** Hours needed for this muscle after `load` sets (weighted), scaled by your own factor. */

@@ -25,15 +25,17 @@ describe('assisted machine', () => {
 });
 
 describe('secondary muscles', () => {
-  const row = ex({ muscle: 'back', secondary_muscles: ['biceps', 'back', 'rear_delts'] });
-  it('main counts 1, others 0.5, no duplicates', () => {
-    expect(muscleWeights(row)).toEqual([['back', 1], ['biceps', 0.5], ['rear_delts', 0.5]]);
+  const row = ex({ muscle: 'upper_back', movement: 'horizontal_row', secondary_muscles: ['biceps', 'upper_back', 'rear_delts'] });
+  it('main counts 1, helpers their share for the movement, no duplicates', () => {
+    expect(muscleWeights(row)).toEqual([['upper_back', 1], ['biceps', 0.35], ['rear_delts', 0.4]]);
   });
-  it('weekly sets count other muscles half', () => {
+  it('weekly sets count helpers by their share', () => {
     const rows = weeklySets('2026-12-14', [{ id: 's', date: '2026-12-15', day_type: 'pull' }],
       [{ session_id: 's', exercise_id: 'e' }, { session_id: 's', exercise_id: 'e' }], [row],
       [{ day_type: 'pull', exercise_id: 'e', sets: 3, backup_for: null, abs_rotation: false }]);
-    expect(rows.find((r) => r.muscle === 'back')).toEqual({ muscle: 'back', done: 2, planned: 3 });
-    expect(rows.find((r) => r.muscle === 'biceps')).toEqual({ muscle: 'biceps', done: 1, planned: 1.5 });
+    expect(rows.find((r) => r.muscle === 'upper_back')).toEqual({ muscle: 'upper_back', done: 2, planned: 3 });
+    const b = rows.find((r) => r.muscle === 'biceps')!;
+    expect(b.done).toBeCloseTo(0.7);
+    expect(b.planned).toBeCloseTo(1.05);
   });
 });

@@ -157,7 +157,7 @@ export function fullWeeks(today: string, weeks: number, trips: { start_date: str
   return out;
 }
 /**
- * Hard sets per muscle per week (secondary muscles count half) and how many sessions a week train it with at
+ * Hard sets per muscle per week (helper muscles count their share, rules/synergists) and how many sessions a week train it with at
  * least 2 of those sets, averaged over the given weeks (Mondays). Only muscles the program trains.
  */
 export function muscleLoad(mondays: string[], sessions: { id: string; date: string }[], sets: { session_id: string; exercise_id: string }[],
