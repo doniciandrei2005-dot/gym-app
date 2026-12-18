@@ -7,29 +7,50 @@ interface Item { key: string; plan: unknown[]; isAbs?: boolean }
  * Fits a session into `minutes` at your pace (`perSet` minutes per working set). Accessories lose a set first
  * (the one with most sets, latest first), then the last accessory drops out; the first `mains` exercises stay whole
  * unless nothing else is left, then they go down to 2 sets. Returns the items and what was cut.
+ *
+ * Focus (18 Dec): with `focus`, the session's weakest muscles keep their work longest. `focus.rank` is how far an item's
+ * muscle is ahead of your typical muscle (higher = cut first, 0 when unknown); `focus.keep` marks muscles clearly behind.
+ * Other accessories go first (sets off the most-ahead one, then the most-ahead one drops out), then the lagging
+ * accessories the same way, and the main lifts last.
  */
-export function trimToTime<T extends Item>(items: T[], minutes: number, perSet: number, mains = 2): { items: T[]; cut: string[]; sets: number } {
+export function trimToTime<T extends Item>(items: T[], minutes: number, perSet: number, mains = 2,
+  focus?: { rank: (it: T) => number; keep: (it: T) => boolean }): { items: T[]; cut: string[]; sets: number; kept: string[] } {
   let out = items.map((it) => ({ ...it, plan: [...it.plan] }));
   const total = () => out.reduce((n, it) => n + it.plan.length, 0);
   const budget = Math.max(1, Math.floor(minutes / Math.max(0.5, perSet)));
   const cut: string[] = [];
+  const rank = new Map(items.map((it) => [it.key, focus ? focus.rank(it) : 0]));
+  const r = (it: T) => rank.get(it.key) ?? 0;
+  const lag = new Set(focus ? items.filter((it) => !it.isAbs && focus.keep(it)).map((it) => it.key) : []);
   const isMain = (it: T) => !it.isAbs && items.filter((x) => !x.isAbs).slice(0, mains).some((x) => x.key === it.key);
-  while (total() > budget) {
-    const acc = out.filter((it) => !isMain(it));
+  // Latest first among equals: reverse, then a stable pick of the best.
+  const pick = (xs: T[], better: (a: T, b: T) => number) => [...xs].reverse().reduce((a, b) => (better(b, a) > 0 ? b : a));
+  const trimFrom = (acc: T[]) => {
     const many = acc.filter((it) => it.plan.length > 1);
     if (many.length) {
-      const top = Math.max(...many.map((it) => it.plan.length));
-      const it = [...many].reverse().find((x) => x.plan.length === top)!;
+      // Most ahead first; then most sets.
+      const it = pick(many, (a, b) => (r(a) - r(b)) || (a.plan.length - b.plan.length));
       it.plan.pop(); cut.push(`set:${it.key}`);
-      continue;
+      return true;
     }
-    if (acc.length) { const last = acc[acc.length - 1]; out = out.filter((x) => x.key !== last.key); cut.push(`drop:${last.key}`); continue; }
+    if (acc.length) {
+      const last = pick(acc, (a, b) => r(a) - r(b));
+      out = out.filter((x) => x.key !== last.key); cut.push(`drop:${last.key}`);
+      return true;
+    }
+    return false;
+  };
+  while (total() > budget) {
+    if (trimFrom(out.filter((it) => !isMain(it) && !lag.has(it.key)))) continue;
+    if (trimFrom(out.filter((it) => !isMain(it) && lag.has(it.key)))) continue;
     const big = out.filter((it) => it.plan.length > 2);
     if (!big.length) break;
-    const it = big.reduce((a, b) => (b.plan.length > a.plan.length ? b : a));
+    // Mains go down to 2 sets: most ahead first, then most sets (the first one among equals).
+    const it = big.reduce((a, b) => ((r(b) - r(a)) || (b.plan.length - a.plan.length)) > 0 ? b : a);
     it.plan.pop(); cut.push(`set:${it.key}`);
   }
-  return { items: out, cut, sets: total() };
+  const kept = cut.length ? out.filter((it) => lag.has(it.key) && !isMain(it)).map((it) => it.key) : [];
+  return { items: out, cut, sets: total(), kept };
 }
 
 /**
