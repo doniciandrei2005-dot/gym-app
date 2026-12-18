@@ -45,8 +45,8 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
         {helpers.length > 0 && (
           <p><span class="muted tiny">Secondary</span> {helpers.map(([m, w], i) => <span>{i ? ', ' : ''}{label(m)} <span class="muted">{pct(w)}</span></span>)}</p>
         )}
-        {shares.length > 0 && <ExerciseFigure shares={shares} labels={s.muscles} />}
-        {helpers.length > 0 && <p class="hint" style="margin:0.15rem 0 0">Each set counts as that share of a set for the secondary muscle, in weekly sets and recovery.</p>}
+        {shares.length > 0 && <ExerciseFigure primary={ex.muscle ? [ex.muscle] : []} secondary={helpers} labels={s.muscles} />}
+        {helpers.length > 0 && <p class="hint" style="margin:0.15rem 0 0">Each set counts as that share of a set for the secondary muscle, in weekly sets and recovery. Shares come from muscle growth and EMG studies; 50% where no study measured it.</p>}
       </div>
       <p class="muted small" style="margin-top:0">{[`${ex.rep_min} to ${ex.rep_max} reps`, rec.first ? `since ${fmtDay(rec.first, false)}` : null].filter(Boolean).join(' · ')}</p>
       {ex.note && <p class="ex-note">📝 {ex.note}</p>}

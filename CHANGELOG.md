@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.56.0 (2026-12-18)
+Secondary muscle shares from studies, stronger muscle colours, muscles worked on the session summary (no migration).
+- Shares now come from studies (sources in rules/synergists.ts): muscle growth where a training study measured it (Ogasawara 2013 bench → triceps 57%; Gentil 2015 pulldown → biceps 100%; Mannarino 2019 row → biceps 47%; Plotkin 2023 squat → glutes 92%, adductors 53%, hamstrings 0; hip thrust → quads 54%), EMG where only activity was measured (Campos 2020, Rodríguez-Ridao 2020: bench → front delts 64%, side delts 17%; shoulder press → side delts 92%; lateral raise → front delts 64%; incline → front delts 81%), and 50% where neither exists (Pelland 2024: counting other muscles' sets as half fit growth best). Muscles that only hold a position are left out. The 0.6 cap is gone.
+- Muscle picture: primary muscles red, secondary muscles amber, both strong; the % changes the shade only a little.
+- Session summary: new "Muscles worked" card with the picture and, per muscle, sets aimed at it plus sets' worth from other exercises (e.g. Triceps 3 sets + 3.2 from chest press and shoulder press).
+- Exercise details during a session (tap the name) show the same primary/secondary picture.
+
 ## 0.55.0 (2026-12-18)
 Exercises show their primary and secondary muscles, and secondary muscles count by how much the movement works them (no migration).
 - The exercise page, the program list and "All" show the primary muscle and each secondary muscle with its share of a set, e.g. Machine Chest Press: Chest · also Front delts 50%, Triceps 40%.

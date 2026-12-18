@@ -987,9 +987,16 @@ img.blur { filter: blur(18px); }
 .muscle-split p { margin: 0 0 0.15rem; }
 .ex-helpers { display: block; font-weight: 400; }
 .chip-pct { opacity: 0.75; font-size: 0.85em; }
-.figure { --work: #d9480f; }
-.figure .m.on.work { fill: var(--work); cursor: default; }
+.figure { --work-main: #e03131; --work-second: #f59f00; }
+.figure .m.on.work { cursor: default; mix-blend-mode: multiply; }
+.figure .m.on.work.primary { fill: var(--work-main); fill-opacity: 0.95; }
+.figure .m.on.work.second { fill: var(--work-second); }
 .ex-figure { margin: 0.4rem auto 0.6rem; }
 .figure-legend { text-align: center; font-size: 0.75rem; color: #4a5560; margin: 0.2rem 0 0.1rem; display: flex; align-items: center; justify-content: center; gap: 0.3rem; }
-.figure-legend .sw { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; background: #d9480f; opacity: 0.45; margin-left: 0.4rem; }
-.figure-legend .sw.sw-main { opacity: 0.95; }
+.figure-legend .sw { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; margin-left: 0.4rem; }
+.figure-legend .sw.sw-main { background: #e03131; }
+.figure-legend .sw.sw-second { background: #f59f00; }
+.muscle-rows { display: grid; gap: 0.15rem; margin: 0.2rem 0 0.3rem; }
+.muscle-row { display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0; border-bottom: 1px solid var(--line, rgba(0,0,0,0.06)); }
+.muscle-row .extra { color: #b26a00; }
+@media (prefers-color-scheme: dark) { .muscle-row .extra { color: #f5b942; } }

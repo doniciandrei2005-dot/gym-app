@@ -70,26 +70,29 @@ export function MuscleFigure({ change, labels, levelOf = level, depthOf = depth,
 }
 
 /**
- * One exercise on the chart: the primary muscle in full colour, each secondary one lighter the smaller its
- * share of a set (shares: rules/synergists). Not tappable: it shows what the movement works.
+ * Muscles worked on the chart: primary muscles in red, secondary ones in amber (a little lighter the less they count).
+ * Not tappable: it shows what an exercise or a session worked. secondary: [muscle, share 0-1].
  */
-export function ExerciseFigure({ shares, labels }: { shares: [string, number][]; labels: Record<string, string> }) {
-  const w = new Map(shares);
+export function ExerciseFigure({ primary, secondary, labels }: { primary: string[]; secondary: [string, number][]; labels: Record<string, string> }) {
+  const main = new Set(primary);
+  const w = new Map(secondary.filter(([m]) => !main.has(m)));
+  const pc = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <div class="figure-wrap ex-figure">
       <svg class="figure" viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img"
-        aria-label={`Muscles worked: ${shares.map(([m, v]) => `${labels[m] ?? m} ${Math.round(v * 100)}%`).join(', ')}`}>
+        aria-label={`Primary: ${primary.map((m) => labels[m] ?? m).join(', ')}. Secondary: ${[...w].map(([m, v]) => `${labels[m] ?? m} ${pc(v)}`).join(', ') || 'none'}`}>
         <image href={chart} width={CHART.width} height={CHART.height} />
-        {REGIONS.filter((r) => w.has(r.group)).map((r) => {
-          const v = w.get(r.group)!;
+        {REGIONS.filter((r) => main.has(r.group) || w.has(r.group)).map((r) => {
+          const p = main.has(r.group);
+          const v = w.get(r.group) ?? 1;
           return (
-            <path d={r.d} class={v >= 1 ? 'm on work primary' : 'm on work'} style={{ fillOpacity: v >= 1 ? 0.95 : 0.15 + v * 0.8 }}>
-              <title>{labels[r.group] ?? r.group}: {v >= 1 ? 'primary' : `${Math.round(v * 100)}% of a set`}</title>
+            <path d={r.d} class={p ? 'm on work primary' : 'm on work second'} style={p ? undefined : { fillOpacity: 0.75 + 0.2 * Math.min(1, v) }}>
+              <title>{labels[r.group] ?? r.group}: {p ? 'primary' : `secondary, ${pc(v)} of a set`}</title>
             </path>
           );
         })}
       </svg>
-      <p class="figure-legend"><span class="sw sw-main" /> Primary <span class="sw" /> Secondary (lighter = counts less)</p>
+      <p class="figure-legend"><span class="sw sw-main" /> Primary <span class="sw sw-second" /> Secondary</p>
     </div>
   );
 }

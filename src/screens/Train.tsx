@@ -1,6 +1,7 @@
 import { estimateMinutes, minutesPerSet, setsLeft, finishAt } from '../rules/estimate';
 import { ExerciseSheet } from './ExerciseSheet';
-import { MuscleFigure } from './stats/figure';
+import { MuscleFigure, ExerciseFigure } from './stats/figure';
+import { sessionMuscles } from '../rules/synergists';
 import { muscleWeights } from '../rules/stats';
 import { shareData, shareCard } from '../lib/sharecard';
 import { setRestAlert } from '../lib/restpush';
@@ -1085,6 +1086,7 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
         ))}
         <p class="hint">Tap an exercise for its sets and XP.</p>
       </section>
+      {st && <MusclesWorked done={rows.map(({ ex, i }) => ({ ex, sets: i.logged.length }))} labels={st.muscles} />}
       <RpeCard s={s} />
       <SprintFinisher a={s} />
       <button class="secondary share-btn" onClick={async () => {
@@ -1094,6 +1096,32 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
       }}>{shared === 'saved' ? 'Picture saved' : 'Share a picture of this session'}</button>
       <button class="primary big" onClick={onClose}>Done</button>
     </>
+  );
+}
+
+/** Session summary: what each muscle got, aimed at it and through other exercises (secondary work, rules/synergists). */
+function MusclesWorked({ done, labels }: { done: { ex: Exercise; sets: number }[]; labels: Record<string, string> }) {
+  const rows = useMemo(() => sessionMuscles(done), [done]);
+  if (!rows.length) return null;
+  const n = (x: number) => (Math.round(x * 10) / 10).toString();
+  const primary = rows.filter((r) => r.direct > 0).map((r) => r.muscle);
+  const secondary = rows.filter((r) => !r.direct && r.extra > 0).map((r) => [r.muscle, Math.min(1, r.extra / 3)] as [string, number]);
+  const extraTotal = rows.reduce((a, r) => a + r.extra, 0);
+  return (
+    <section class="card">
+      <h2 class="card-title">Muscles worked</h2>
+      <ExerciseFigure primary={primary} secondary={secondary} labels={labels} />
+      <div class="muscle-rows">
+        {rows.map((r) => (
+          <div class="muscle-row">
+            <span>{labels[r.muscle] ?? r.muscle}</span>
+            <span class="muted small">{r.direct ? `${r.direct} sets` : ''}{r.direct && r.extra ? ' + ' : ''}{r.extra ? <span class="extra">{n(r.extra)} from {r.from.join(', ')}</span> : ''}</span>
+            <strong>{n(r.direct + r.extra)}</strong>
+          </div>
+        ))}
+      </div>
+      <p class="hint">Secondary work added {n(extraTotal)} sets' worth across your muscles. It counts in this week's sets and in each muscle's recovery.</p>
+    </section>
   );
 }
 
