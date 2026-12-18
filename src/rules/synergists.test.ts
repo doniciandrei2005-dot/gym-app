@@ -44,3 +44,15 @@ describe('synergists', () => {
     expect(r.find((x) => x.muscle === 'front_delts')).toEqual({ muscle: 'front_delts', direct: 0, extra: 1.9, from: ['Machine Chest Press'] });
   });
 });
+
+describe('weekly sets show one decimal', () => {
+  it('no float noise like 13.349999999999998', async () => {
+    const { weeklySets } = await import('./stats');
+    const ex = { id: 'p', name: 'Lat Pulldown (wide)', muscle: 'lats', secondary_muscles: [], day_type: 'pull', rep_min: 8, rep_max: 12, weight_step: 2.5, loading: 'stack' as const, active: true };
+    const ch = { ...ex, id: 'c', name: 'Machine Chest Press', muscle: 'chest', day_type: 'push' };
+    const sets = [...Array(7)].map(() => ({ session_id: 's', exercise_id: 'c' }));
+    const rows = weeklySets('2026-12-14', [{ id: 's', date: '2026-12-15', day_type: 'push' }], sets, [ex, ch], []);
+    for (const r of rows) expect(String(r.done)).toMatch(/^\d+(\.\d)?$/);
+    expect(rows.find((r) => r.muscle === 'triceps')!.done).toBe(4);
+  });
+});

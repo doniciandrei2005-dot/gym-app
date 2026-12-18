@@ -35,7 +35,7 @@ describe('secondary muscles', () => {
       [{ day_type: 'pull', exercise_id: 'e', sets: 3, backup_for: null, abs_rotation: false }]);
     expect(rows.find((r) => r.muscle === 'upper_back')).toEqual({ muscle: 'upper_back', done: 2, planned: 3 });
     const b = rows.find((r) => r.muscle === 'biceps')!;
-    expect(b.done).toBeCloseTo(0.94);
-    expect(b.planned).toBeCloseTo(1.41);
+    expect(b.done).toBe(0.9);
+    expect(b.planned).toBe(1.4);
   });
 });
