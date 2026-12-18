@@ -10,8 +10,10 @@ import { exerciseRecords, series } from '../rules/stats';
 import { fmtDay } from '../lib/dates';
 import { Sheet } from './ui';
 import { cuesFor } from '../data/cues';
+import { muscleShares, pct } from '../rules/synergists';
 import { LineChart } from './stats/charts';
 import { StallBox } from './stall';
+import { ExerciseFigure } from './stats/figure';
 import type { Settings } from '../config/defaults';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
@@ -33,10 +35,20 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
   const useRest = (sec: number) => { ex.rest_seconds = sec; save('exercises', { ...ex }); storeCache(d); setRestNow(sec); };
   const cues = cuesFor(ex.name);
   const hist = historyFor(d, exerciseId).filter((x) => x.sets.length);
-  const muscles = [ex.muscle, ...(ex.secondary_muscles ?? [])].filter(Boolean).map((m) => s.muscles[m!] ?? m).join(', ');
+  const shares = muscleShares(ex);
+  const label = (m: string) => s.muscles[m] ?? m;
+  const helpers = shares.filter(([m]) => m !== ex.muscle);
   return (
     <Sheet full title={ex.name} onClose={onClose}>
-      <p class="muted small" style="margin-top:0">{[muscles, `${ex.rep_min} to ${ex.rep_max} reps`, rec.first ? `since ${fmtDay(rec.first, false)}` : null].filter(Boolean).join(' · ')}</p>
+      <div class="muscle-split">
+        <p><span class="muted tiny">Primary</span> <strong>{ex.muscle ? label(ex.muscle) : 'Not set'}</strong></p>
+        {helpers.length > 0 && (
+          <p><span class="muted tiny">Secondary</span> {helpers.map(([m, w], i) => <span>{i ? ', ' : ''}{label(m)} <span class="muted">{pct(w)}</span></span>)}</p>
+        )}
+        {shares.length > 0 && <ExerciseFigure shares={shares} labels={s.muscles} />}
+        {helpers.length > 0 && <p class="hint" style="margin:0.15rem 0 0">Each set counts as that share of a set for the secondary muscle, in weekly sets and recovery.</p>}
+      </div>
+      <p class="muted small" style="margin-top:0">{[`${ex.rep_min} to ${ex.rep_max} reps`, rec.first ? `since ${fmtDay(rec.first, false)}` : null].filter(Boolean).join(' · ')}</p>
       {ex.note && <p class="ex-note">📝 {ex.note}</p>}
       {cues && (
         <div class="cues">

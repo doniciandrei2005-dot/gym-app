@@ -10,7 +10,7 @@ export interface Exercise {
   id: string;
   name: string;
   muscle: string | null;
-  /** Other muscles it works; they count half in weekly sets and the muscle chart. */
+  /** Other muscles it works; each counts for its share of a set (rules/synergists) in weekly sets, recovery and the muscle chart. Empty = the movement's usual helpers. */
   secondary_muscles?: string[];
   day_type: string | null;
   rep_min: number;

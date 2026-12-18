@@ -59,7 +59,7 @@ describe('body ← steps, sleep, alcohol', () => {
 });
 
 describe('training', () => {
-  it('sets per muscle and times per week over full weeks, secondary half', () => {
+  it('sets per muscle and times per week over full weeks, helpers by their share', () => {
     const exs = [ex('bench', 'chest', ['triceps']), ex('fly', 'chest')];
     const sessions = [{ id: 's1', date: '2026-12-01' }, { id: 's2', date: '2026-12-04' }, { id: 's3', date: '2026-12-15' }];
     const sets = [
@@ -72,7 +72,7 @@ describe('training', () => {
     expect(fullWeeks('2026-12-15', 2, [{ start_date: '2026-12-08', end_date: '2026-12-11' }], 3)).toEqual(['2026-11-30', '2026-11-23']);
     const r = muscleLoad(fullWeeks('2026-12-15', 2, [], 3), sessions, sets, exs, new Set([...pm, 'triceps']));
     expect(r.find((x) => x.muscle === 'chest')).toEqual({ muscle: 'chest', setsPerWeek: 4.5, timesPerWeek: 1 });
-    expect(r.find((x) => x.muscle === 'triceps')).toEqual({ muscle: 'triceps', setsPerWeek: 1.5, timesPerWeek: 0 });
+    expect(r.find((x) => x.muscle === 'triceps')).toEqual({ muscle: 'triceps', setsPerWeek: 1.2, timesPerWeek: 0 });
   });
   it('7-day HRV more than 0.5 SD under normal is low', () => {
     const rec = [...Array(40).keys()].map((i) => day(addDays('2026-12-15', -i), { hrv_ms: i < 7 ? 55 : i % 2 ? 66 : 74 }));

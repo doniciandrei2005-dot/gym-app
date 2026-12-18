@@ -981,3 +981,15 @@ img.blur { filter: blur(18px); }
 .bb.ahead .bb-name { font-weight: 700; color: var(--green, #1a7f4b); }
 .bb-track.pct::after { display: none; }
 .bb-track.pct b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text, #111); opacity: 0.6; }
+
+/* Primary and secondary muscles (0.55.0) */
+.muscle-split { margin: 0 0 0.4rem; }
+.muscle-split p { margin: 0 0 0.15rem; }
+.ex-helpers { display: block; font-weight: 400; }
+.chip-pct { opacity: 0.75; font-size: 0.85em; }
+.figure { --work: #d9480f; }
+.figure .m.on.work { fill: var(--work); cursor: default; }
+.ex-figure { margin: 0.4rem auto 0.6rem; }
+.figure-legend { text-align: center; font-size: 0.75rem; color: #4a5560; margin: 0.2rem 0 0.1rem; display: flex; align-items: center; justify-content: center; gap: 0.3rem; }
+.figure-legend .sw { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; background: #d9480f; opacity: 0.45; margin-left: 0.4rem; }
+.figure-legend .sw.sw-main { opacity: 0.95; }

@@ -7,6 +7,7 @@ import { uuid } from '../lib/dates';
 import { Switch } from './ui';
 import { libraryFor, searchLibrary, fromLibrary, movementOf, MOVEMENTS } from '../data/library';
 import { BAR_LOADINGS, type Exercise, type Loading } from '../rules/types';
+import { muscleShares, defaultSecondary, shareOf, pct } from '../rules/synergists';
 
 const DAYS: [string, string][] = [['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['abs', 'Abs (rotation)']];
 export const LOADING: [Loading, string][] = [
@@ -126,6 +127,7 @@ export function Program() {
               <div class="slot-top">
                 <button class="slot-name" onClick={() => ex && setEditEx({ ...ex })}>
                   {slot.backup_for ? <span class="slot-pos">Backup:</span> : <span class="slot-pos">{slot.position}</span>}{exName(slot.exercise_id)}
+                  {ex && <MuscleLine ex={ex} muscles={settings.muscles} primary />}
                 </button>
                 {!slot.backup_for && <>
                   <button class="icon-sm" aria-label="Move up" disabled={i === 0} onClick={() => move(slot, -1)}>↑</button>
@@ -153,6 +155,15 @@ export function Program() {
   );
 }
 
+/** "Chest · also Front delts 50%, Triceps 40%": primary muscle and the secondary ones with their share of a set. */
+export function MuscleLine({ ex, muscles, primary }: { ex: Exercise; muscles: Record<string, string>; primary: boolean }) {
+  const h = muscleShares(ex).filter(([k]) => k !== ex.muscle);
+  const main = primary && ex.muscle ? muscles[ex.muscle] ?? ex.muscle : null;
+  if (!main && !h.length) return null;
+  const also = h.map(([k, w]) => `${muscles[k] ?? k} ${pct(w)}`).join(', ');
+  return <span class="muted tiny ex-helpers">{main}{main && also ? ' · ' : ''}{also ? `${main ? 'also' : 'Also'} ${also}` : ''}</span>;
+}
+
 /** Every exercise you have, by muscle: switch off the ones you never use so swaps and search stay short. */
 function AllExercises({ d, muscles, onEdit, onToggle }: { d: TrainingData; muscles: Record<string, string>; onEdit: (e: Exercise) => void; onToggle: (e: Exercise, v: boolean) => void }) {
   const [q, setQ] = useState('');
@@ -171,7 +182,9 @@ function AllExercises({ d, muscles, onEdit, onToggle }: { d: TrainingData; muscl
           <p class="list-head">{muscles[m] ?? 'No muscle set'}</p>
           {groups.get(m)!.sort((a, b) => a.name.localeCompare(b.name)).map((e) => (
             <div class="all-ex">
-              <button class="slot-name" onClick={() => onEdit(e)}>{e.name}{inProgram.has(e.id) && <span class="muted small"> · in program</span>}</button>
+              <button class="slot-name" onClick={() => onEdit(e)}>{e.name}{inProgram.has(e.id) && <span class="muted small"> · in program</span>}
+                <MuscleLine ex={e} muscles={muscles} primary={false} />
+              </button>
               <input type="checkbox" role="switch" class="switch" aria-label={`Show ${e.name}`} checked={e.active} onChange={(x) => onToggle(e, (x.target as HTMLInputElement).checked)} />
             </div>
           ))}
@@ -185,7 +198,7 @@ function AllExercises({ d, muscles, onEdit, onToggle }: { d: TrainingData; muscl
 export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title, taken = [] }: { ex: Exercise; muscles: Record<string, string>; onSave: (e: Exercise) => void; onCancel: () => void; extra?: preact.ComponentChildren; title?: string;
   /** Your other exercises: names must be unique (the database refuses a second one with the same name). */
   taken?: Exercise[] }) {
-  const [e, setE] = useState<Exercise>({ ...ex, secondary_muscles: ex.secondary_muscles ?? [] });
+  const [e, setE] = useState<Exercise>({ ...ex, secondary_muscles: ex.secondary_muscles?.length ? ex.secondary_muscles : defaultSecondary(ex) });
   const others = e.secondary_muscles ?? [];
   const toggle = (m: string) => set('secondary_muscles', others.includes(m) ? others.filter((x) => x !== m) : [...others, m]);
   const hasBar = BAR_LOADINGS.includes(e.loading);
@@ -205,10 +218,10 @@ export function ExerciseForm({ ex, muscles, onSave, onCancel, extra, title, take
         </select>
       </label>
       <div class="field">
-        <span class="field-label">Also works <span class="muted">(counts half)</span></span>
+        <span class="field-label">Secondary muscles <span class="muted">(each set counts this share of a set for them)</span></span>
         <div class="chips">
           {Object.entries(muscles).filter(([k]) => k !== e.muscle).map(([k, l]) => (
-            <button type="button" class={others.includes(k) ? 'chip on' : 'chip'} aria-pressed={others.includes(k)} onClick={() => toggle(k)}>{l}</button>
+            <button type="button" class={others.includes(k) ? 'chip on' : 'chip'} aria-pressed={others.includes(k)} onClick={() => toggle(k)}>{l}{others.includes(k) && <span class="chip-pct"> {pct(shareOf(e, k))}</span>}</button>
           ))}
         </div>
       </div>
