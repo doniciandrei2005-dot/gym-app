@@ -13,6 +13,7 @@ import { cuesFor } from '../data/cues';
 import { muscleShares, pct } from '../rules/synergists';
 import { LineChart } from './stats/charts';
 import { StallBox } from './stall';
+import { ExerciseFigure } from './stats/figure';
 import type { Settings } from '../config/defaults';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
@@ -44,6 +45,7 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
         {helpers.length > 0 && (
           <p><span class="muted tiny">Secondary</span> {helpers.map(([m, w], i) => <span>{i ? ', ' : ''}{label(m)} <span class="muted">{pct(w)}</span></span>)}</p>
         )}
+        {shares.length > 0 && <ExerciseFigure shares={shares} labels={s.muscles} />}
         {helpers.length > 0 && <p class="hint" style="margin:0.15rem 0 0">Each set counts as that share of a set for the secondary muscle, in weekly sets and recovery.</p>}
       </div>
       <p class="muted small" style="margin-top:0">{[`${ex.rep_min} to ${ex.rep_max} reps`, rec.first ? `since ${fmtDay(rec.first, false)}` : null].filter(Boolean).join(' · ')}</p>

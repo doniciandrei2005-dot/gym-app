@@ -68,3 +68,28 @@ export function MuscleFigure({ change, labels, levelOf = level, depthOf = depth,
     </>
   );
 }
+
+/**
+ * One exercise on the chart: the primary muscle in full colour, each secondary one lighter the smaller its
+ * share of a set (shares: rules/synergists). Not tappable: it shows what the movement works.
+ */
+export function ExerciseFigure({ shares, labels }: { shares: [string, number][]; labels: Record<string, string> }) {
+  const w = new Map(shares);
+  return (
+    <div class="figure-wrap ex-figure">
+      <svg class="figure" viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img"
+        aria-label={`Muscles worked: ${shares.map(([m, v]) => `${labels[m] ?? m} ${Math.round(v * 100)}%`).join(', ')}`}>
+        <image href={chart} width={CHART.width} height={CHART.height} />
+        {REGIONS.filter((r) => w.has(r.group)).map((r) => {
+          const v = w.get(r.group)!;
+          return (
+            <path d={r.d} class={v >= 1 ? 'm on work primary' : 'm on work'} style={{ fillOpacity: v >= 1 ? 0.95 : 0.15 + v * 0.8 }}>
+              <title>{labels[r.group] ?? r.group}: {v >= 1 ? 'primary' : `${Math.round(v * 100)}% of a set`}</title>
+            </path>
+          );
+        })}
+      </svg>
+      <p class="figure-legend"><span class="sw sw-main" /> Primary <span class="sw" /> Secondary (lighter = counts less)</p>
+    </div>
+  );
+}

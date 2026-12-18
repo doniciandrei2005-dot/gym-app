@@ -6,6 +6,7 @@ Exercises show their primary and secondary muscles, and secondary muscles count 
 - Shares come per movement (rules/synergists): 0.1 to 0.2 for muscles that only steady the weight, 0.4 to 0.6 for muscles that help move it through a full range. No secondary muscle counts more than 0.6. Basis: Pelland 2024 (indirect sets fit growth at about half a set on average) plus EMG and growth studies per movement.
 - Exercises with no secondary muscles set (all the imported ones) now get their movement's usual ones, so pressing counts a little for front delts and triceps, rows and pulldowns for biceps and rear delts, squats for glutes and adductors.
 - Weekly sets per muscle, muscle recovery (freshness), the muscle chart and progress use these shares instead of a flat half.
+- The exercise page also shows them on the muscle chart: the primary muscle in full colour, each secondary one lighter the less it counts.
 - Editing an exercise shows the secondary chips pre-selected with their %. Your own picks win; a muscle the movement doesn't list counts 0.3.
 
 ## 0.54.0 (2026-12-18)
