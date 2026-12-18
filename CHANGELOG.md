@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.54.0 (2026-12-18)
+"Short on time" now protects the session's weakest muscles (no migration).
+- When a session is cut to 30, 45 or 60 minutes, the accessories for muscles that are behind the rest (the muscle balance: strength level and tape) are cut last, after every other accessory. The 2 main lifts still go last of all.
+- Among the rest, sets come off the exercise whose muscle is furthest ahead of your typical muscle first, and it is the first to drop out. Without balance data it works as before (most sets, latest exercise first).
+- The hint under the chips says which muscles were protected ("Lats and Rear delts cut last: behind your other muscles").
+- On the import data, Pull at 45 min keeps both main lifts whole plus the one-arm pulldown (lats) and archer pull (rear delts); curls, seated row and lateral raise go.
+
 ## 0.53.3 (2026-12-17)
 Month-end muscle changes keep your sessions the same length (no migration).
 - A set added to a muscle that is behind now comes from a muscle that is ahead of the rest, on the same day first: that day's session keeps its length, the week keeps its number of sets. One tap ("Move the set") changes both exercises.

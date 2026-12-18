@@ -21,6 +21,32 @@ describe('short on time (57)', () => {
     expect(r2.items.map((x) => x.key)).toEqual(['bench', 'ohp']);
     expect(r2.cut).toContain('drop:tri');
   });
+  it('focus (18 Dec): the session\'s weakest muscles keep their sets, the most-ahead accessory goes first', () => {
+    // Bench, OHP mains; fly (chest, ahead), rear delt (lagging), tri (median).
+    const items = [it3('bench', 3), it3('ohp', 3), it3('fly', 3), it3('rear', 3), it3('tri', 3)];
+    const rank: Record<string, number> = { fly: 0.6, rear: -0.5, tri: 0 };
+    const focus = { rank: (x: { key: string }) => rank[x.key] ?? 0, keep: (x: { key: string }) => x.key === 'rear' };
+    const r = trimToTime(items, 24, 2, 2, focus); // 12 sets: 3 off
+    const sets = Object.fromEntries(r.items.map((x) => [x.key, x.plan.length]));
+    expect(sets).toEqual({ bench: 3, ohp: 3, fly: 1, rear: 3, tri: 2 });
+    expect(r.kept).toEqual(['rear']);
+    // Tighter: the most-ahead accessory drops out first, the lagging one stays whole.
+    const r2 = trimToTime(items, 18, 2, 2, focus); // 9 sets
+    expect(r2.items.map((x) => x.key)).toEqual(['bench', 'ohp', 'rear']);
+    expect(r2.cut).toContain('drop:fly');
+    // Tighter still: the lagging accessory loses sets before the mains do.
+    const r3 = trimToTime(items, 14, 2, 2, focus); // 7 sets
+    expect(r3.items.map((x) => [x.key, x.plan.length])).toEqual([['bench', 3], ['ohp', 3], ['rear', 1]]);
+    // A session of mostly lagging accessories still fits: they go too, the least behind first.
+    const many = [it3('row', 3), it3('pull', 3), it3('a', 3), it3('b', 3)];
+    const r4 = trimToTime(many, 12, 2, 2, { rank: (x) => (x.key === 'a' ? -0.3 : x.key === 'b' ? -0.6 : 0), keep: (x) => x.key !== 'row' });
+    expect(r4.items.map((x) => [x.key, x.plan.length])).toEqual([['row', 3], ['pull', 3]]);
+    expect(r4.cut.filter((c) => c.startsWith('drop'))).toEqual(['drop:a', 'drop:b']);
+  });
+  it('without focus nothing changes', () => {
+    const items = [it3('bench', 3), it3('ohp', 3), it3('fly', 3), it3('tri', 3)];
+    expect(trimToTime(items, 20, 2).cut).toEqual(trimToTime(items, 20, 2, 2, { rank: () => 0, keep: () => false }).cut);
+  });
   it('leaves a session that fits alone', () => {
     expect(trimToTime([it3('a', 3)], 60, 3).cut).toEqual([]);
   });

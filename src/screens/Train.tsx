@@ -35,6 +35,7 @@ import { parseSpoken } from '../rules/voice';
 import { sessionStory } from '../rules/story';
 import { PUMP_WORD, feedbackOf, type Pump, type Joints } from '../rules/feedback';
 import { cachedBody } from '../data/body';
+import { balanceAt, tapesOf } from '../data/strengthbalance';
 import { trimToTime, rampBack, scaleSets, missedDays, tripDates, restAdvisedDates } from '../rules/plan5';
 import { useWakeLock } from '../lib/wakelock';
 import { beep, unlockAudio } from '../lib/beep';
@@ -161,6 +162,19 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const nextType = s.training.rotation[(s.training.rotation.indexOf(sug.dayType) + 1) % s.training.rotation.length];
   const perSetMin = perSetOf(d, s);
   const [timeCap, setTimeCap] = useState<number | null>(null);
+  // Short on time focuses on the session's weakest muscles (18 Dec): from the muscle balance (strength levels and tape).
+  const balance = useMemo(() => timeCap ? balanceAt(d, s, today, preview0.bodyweight ?? null, tapesOf(log ?? null)) : null, [timeCap, d, s, today, preview0.bodyweight, log]);
+  const focus = useMemo(() => {
+    if (!balance) return undefined;
+    const z = new Map(balance.muscles.map((m) => [m.muscle, m.z - balance.median]));
+    const lag = new Set(balance.lagging.map((m) => m.muscle));
+    const prim = (id: string) => id.startsWith('lib:') ? [LIBRARY.find((l) => `lib:${l.key}` === id)?.muscle ?? ''] : muscleWeights(d.exercises.find((e) => e.id === id)).filter(([, w]) => w === 1).map(([m]) => m);
+    return {
+      rank: (it: { exerciseId: string }) => { const v = prim(it.exerciseId).map((m) => z.get(m)).filter((x): x is number => x !== undefined); return v.length ? Math.min(...v) : 0; },
+      keep: (it: { exerciseId: string }) => prim(it.exerciseId).some((m) => lag.has(m)),
+      muscles: (id: string) => prim(id).filter((m) => lag.has(m)),
+    };
+  }, [balance, d]);
   const shaped = useMemo(() => {
     let items = preview0.items;
     if (ramp && rampOn) items = scaleSets(items, ramp.frac);
@@ -171,14 +185,16 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
       const k = items.findIndex((it) => it.isAbs);
       items = k < 0 ? [...items, ...extra] : [...items.slice(0, k), ...extra, ...items.slice(k)];
     }
-    let cut: string[] = [];
+    let cut: string[] = [], kept: string[] = [];
     if (timeCap) {
       const ex = new Map(items.map((it) => [it.key, it.exerciseId]));
-      const t = trimToTime(items, timeCap, perSetMin); items = t.items;
+      const t = trimToTime(items, timeCap, perSetMin, 2, focus); items = t.items;
       cut = t.cut.map((c) => { const [k, key] = c.split(':'); return `${k}:${ex.get(key) ?? key}`; });
+      // Weak muscles whose accessories were cut last (only worth saying when something was cut).
+      if (focus) kept = [...new Set(t.kept.flatMap((key) => focus.muscles(ex.get(key) ?? '')))];
     }
-    return { items: items.map((it, i) => ({ ...it, position: i })), cut };
-  }, [preview0, ramp, rampOn, missedPick, day, nextType, timeCap, perSetMin, d, s, effective, sug.dayType]);
+    return { items: items.map((it, i) => ({ ...it, position: i })), cut, kept };
+  }, [preview0, ramp, rampOn, missedPick, day, nextType, timeCap, perSetMin, d, s, effective, sug.dayType, focus]);
   const preview = useMemo(() => ({ ...preview0, items: shaped.items }), [preview0, shaped]);
   /** Day types whose main muscles are clearly fresher than the suggested one (idea 35). */
   const fresher = useMemo(() => {
@@ -294,7 +310,10 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             <button class={'chip' + (timeCap === m ? ' on' : '')} aria-pressed={timeCap === m} onClick={() => setTimeCap(timeCap === m ? null : m)}>{m} min</button>
           ))}
         </div>
-        {timeCap && <p class="hint">{shaped.cut.length ? `Fits ${timeCap} min: ${cutText(shaped.cut, name)}.` : `Fits ${timeCap} min as it is.`}</p>}
+        {timeCap && <p class="hint">{shaped.cut.length ? `Fits ${timeCap} min: ${cutText(shaped.cut, name)}.` : `Fits ${timeCap} min as it is.`}
+          {shaped.cut.length > 0 && (shaped.kept.length
+            ? ` ${shaped.kept.map((m) => s.muscles[m] ?? m).join(' and ')} cut last: behind your other muscles.`
+            : focus ? ' Sets come off the muscles furthest ahead first.' : '')}</p>}
         <ol class="plan-list">
           {preview.items.map((it) => (
             <li>
