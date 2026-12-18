@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.56.1 (2026-12-18)
+Weekly sets per muscle show one decimal (no migration).
+- Progress showed float noise like "13.349999999999998 of 13.35 sets" once secondary muscles added fractions of a set. Done and planned are now rounded to one decimal, so a full week also compares as met (13.3 of 13.3, not orange).
+
 ## 0.56.0 (2026-12-18)
 Secondary muscle shares from studies, stronger muscle colours, muscles worked on the session summary (no migration).
 - Shares now come from studies (sources in rules/synergists.ts): muscle growth where a training study measured it (Ogasawara 2013 bench → triceps 57%; Gentil 2015 pulldown → biceps 100%; Mannarino 2019 row → biceps 47%; Plotkin 2023 squat → glutes 92%, adductors 53%, hamstrings 0; hip thrust → quads 54%), EMG where only activity was measured (Campos 2020, Rodríguez-Ridao 2020: bench → front delts 64%, side delts 17%; shoulder press → side delts 92%; lateral raise → front delts 64%; incline → front delts 81%), and 50% where neither exists (Pelland 2024: counting other muscles' sets as half fit growth best). Muscles that only hold a position are left out. The 0.6 cap is gone.

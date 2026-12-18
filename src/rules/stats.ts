@@ -123,7 +123,9 @@ export function weeklySets(
     add(planned, sl.exercise_id, sl.sets);
   }
   const muscles = new Set([...done.keys(), ...planned.keys()]);
-  return [...muscles].map((m) => ({ muscle: m, done: done.get(m) ?? 0, planned: m === 'abs' ? null : planned.get(m) ?? 0 }))
+  // One decimal: secondary muscles add fractions of a set, and float sums show as 13.349999999999998.
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  return [...muscles].map((m) => ({ muscle: m, done: r1(done.get(m) ?? 0), planned: m === 'abs' ? null : r1(planned.get(m) ?? 0) }))
     .sort((a, b) => (b.planned ?? b.done) - (a.planned ?? a.done) || a.muscle.localeCompare(b.muscle));
 }
 
