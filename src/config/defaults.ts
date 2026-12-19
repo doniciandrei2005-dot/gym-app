@@ -68,6 +68,8 @@ export interface Settings {
     /** Optional date to reach the goal weight by: shows the rate and kcal it needs. */
     goalBy?: string | null;
     checkinEveryDays: number;
+    /** Today reminds you to weigh in until this hour (local, 0-24) if you haven't yet. */
+    weighRemindUntilHour?: number;
     checkin: {
       /** Tape sites in the order you measure them. side: measured on one side only. */
       sites: { key: string; label: string; side?: 'left' | 'right' }[];
@@ -311,6 +313,7 @@ export const DEFAULTS: Settings = {
     goalWeightKg: null,
     goalBy: null,
     checkinEveryDays: 14,
+    weighRemindUntilHour: 12,
     checkin: {
       sites: [
         { key: 'neck', label: 'Neck' },

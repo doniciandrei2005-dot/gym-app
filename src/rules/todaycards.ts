@@ -1,10 +1,10 @@
 // Pick your Today cards (idea 84, from Gentler Streak 6.0's customisable Today): which cards show and in what order.
 // The headline card (score and verdict) always stays first. Pure.
 
-export const TODAY_CARDS = ['game', 'sleep', 'next', 'glance', 'outlook', 'drinks', 'checkin', 'due', 'movement', 'cardio'] as const;
+export const TODAY_CARDS = ['game', 'weigh', 'sleep', 'next', 'glance', 'outlook', 'drinks', 'checkin', 'due', 'movement', 'cardio'] as const;
 export type TodayCard = typeof TODAY_CARDS[number];
 export const TODAY_LABEL: Record<TodayCard, string> = {
-  game: 'Level and quests', sleep: 'Sleep', next: 'Next session', glance: 'Food, steps and weight', outlook: 'This week',
+  game: 'Level and quests', weigh: 'Morning weigh-in reminder', sleep: 'Sleep', next: 'Next session', glance: 'Food, steps and weight', outlook: 'This week',
   drinks: 'Drinks', checkin: 'This morning (check-in)', due: 'Check-in due', movement: 'Movement and fitness', cardio: 'Cardio',
 };
 
@@ -34,4 +34,12 @@ export function moveCard(order: TodayCard[], key: TodayCard, dir: -1 | 1): Today
   const out = [...order];
   [out[i], out[j]] = [out[j], out[i]];
   return out;
+}
+
+/**
+ * Morning weigh-in reminder: shows until you weigh in, until `untilHour` (local), unless you said "Not today"
+ * or you are away on a trip (no scale; the first weigh-ins after it are flagged anyway).
+ */
+export function weighReminder(o: { hour: number; weighedToday: boolean; untilHour: number; skippedToday: boolean; onTrip: boolean }): boolean {
+  return !o.weighedToday && !o.skippedToday && !o.onTrip && o.hour < o.untilHour;
 }

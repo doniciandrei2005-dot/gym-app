@@ -92,10 +92,10 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
   );
 }
 
-function AddWeighIn({ onAdd }: { onAdd: (row: { id: string; date: string; measured_at: string; weight_kg: number; not_fasted: boolean; source: string }) => void }) {
+export function AddWeighIn({ onAdd, quick = true }: { onAdd: (row: { id: string; date: string; measured_at: string; weight_kg: number; not_fasted: boolean; source: string }) => void; quick?: boolean }) {
   const [v, setV] = useState('');
   const [nf, setNf] = useState(false);
-  const [focus] = useState(() => takeQuick('weight'));
+  const [focus] = useState(() => quick && takeQuick('weight'));
   const n = Number(v.replace(',', '.'));
   const ok = n >= 20 && n <= 400;
   const add = () => {
