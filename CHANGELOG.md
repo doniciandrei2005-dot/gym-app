@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.58.0 (2026-12-19)
+Morning weigh-in reminder on Today (no migration).
+- Until you weigh in, Today shows a "Step on the scale" card with the weight box right there (and Not fasted), plus your last weigh-in. Adding a weight saves it and the card goes away.
+- It shows until 12:00 by default (Settings > Rules > Body and check-ins: "Weigh-in reminder on Today until"), not while you are on a trip, and "Not today" hides it until tomorrow.
+- It sits right after the level card; move it or switch it off under Edit Today's cards. A weight from the scale's Health sync also counts.
+
 ## 0.57.0 (2026-12-19)
 A bigger Claude coach (all 10 ideas from the coach list). Needs migration 0034_coach_more.sql, then redeploy the coach function (docs/COACH.md).
 - The coach sees the app's own numbers: score and verdict per morning with reasons, e1RM per lift with 4-week change, stalls and deload watch, the next session with weights, muscle recovery, sleep debt, strength balance, the Tips, the week text and the month report. Today saves them (coach_snapshots) while a coach address is on.

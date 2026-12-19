@@ -31,6 +31,7 @@ import { suggest4x4, nextWatts } from '../rules/cardio';
 import { SleepCard } from './today/SleepSteps';
 import { DrinksCard } from './today/Drinks';
 import { MovementCard } from './today/Movement';
+import { WeighCard } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
@@ -110,6 +111,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const card = (k: TodayCard) => {
     switch (k) {
       case 'game': return game && s.game.enabled ? <GameCard g={game} /> : null;
+      case 'weigh': return <WeighCard d={d} s={s} update={update} />;
       case 'sleep': return <SleepCard d={d} s={s} />;
       case 'next': return (
           active ? (

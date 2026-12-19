@@ -6,7 +6,7 @@ import { feedbackOf, pumpByMuscle, achyLifts, feelVsScore } from './feedback';
 import { setsByResponse } from './links3';
 import { fibreSaltDay, fibreTarget, saltWeek } from './fibresalt';
 import { gapLoss } from './gap';
-import { todayLayout, moveCard, TODAY_CARDS } from './todaycards';
+import { todayLayout, moveCard, TODAY_CARDS, weighReminder } from './todaycards';
 import { addDays } from '../lib/dates';
 
 describe('83 year in review', () => {
@@ -146,7 +146,7 @@ describe('84 Today cards', () => {
     expect(todayLayout(undefined, undefined)).toEqual([...TODAY_CARDS]);
     expect(todayLayout(['cardio', 'sleep', 'bogus'], [])).not.toContain('bogus');
     const l = todayLayout(['cardio', 'game', 'sleep'], []);
-    expect(l.slice(0, 3)).toEqual(['cardio', 'game', 'sleep']);
+    expect(l.slice(0, 4)).toEqual(['cardio', 'game', 'weigh', 'sleep']); // weigh is new since this order was saved
     expect(l).toHaveLength(TODAY_CARDS.length);
     expect(l.indexOf('next')).toBe(l.indexOf('sleep') + 1);
     expect(todayLayout(undefined, ['drinks', 'checkin'])).not.toContain('drinks');
@@ -173,5 +173,23 @@ describe('0.52.1 walks and light loads in leg recovery', () => {
     const q = { muscle: 'quads', secondary_muscles: [] as string[] };
     const now = Date.parse('2026-12-17T08:00:00Z');
     expect(muscleFreshness([{ endedAt: now - 15 * 3600000, easy: true, sets: [{ exercise: q }] }], now).quads).toBeGreaterThanOrEqual(78);
+  });
+});
+
+describe('morning weigh-in reminder', () => {
+  const base = { hour: 7, weighedToday: false, untilHour: 12, skippedToday: false, onTrip: false };
+  it('shows in the morning until you weigh in', () => {
+    expect(weighReminder(base)).toBe(true);
+    expect(weighReminder({ ...base, weighedToday: true })).toBe(false);
+  });
+  it('goes away at the cut-off hour, on "Not today" and on a trip', () => {
+    expect(weighReminder({ ...base, hour: 11 })).toBe(true);
+    expect(weighReminder({ ...base, hour: 12 })).toBe(false);
+    expect(weighReminder({ ...base, skippedToday: true })).toBe(false);
+    expect(weighReminder({ ...base, onTrip: true })).toBe(false);
+  });
+  it('a new card lands after the level card in a saved order', () => {
+    const l = todayLayout(['game', 'sleep', 'next', 'glance', 'outlook', 'drinks', 'checkin', 'due', 'movement', 'cardio'], []);
+    expect(l.indexOf('weigh')).toBe(1);
   });
 });
