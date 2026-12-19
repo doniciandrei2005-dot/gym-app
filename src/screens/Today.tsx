@@ -34,6 +34,8 @@ import { MovementCard } from './today/Movement';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
+import { coachSnapshot, saveCoachSnapshot } from '../data/coachsnap';
+import { CoachSuggestions } from './Coach';
 
 const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
@@ -79,6 +81,12 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   useEffect(() => {
     if (!t || !f || !log || pushState() !== 'on') return;
     const id = setTimeout(() => { try { saveBrief(s, makeBrief(s, t, d, f, log.cardio, Date.now(), log.steps ?? [])); } catch { /* best effort */ } }, 1500);
+    return () => clearTimeout(id);
+  }, [t, d, f, log, s]);
+  // The coach's copy of the app's numbers (coach_snapshots, 0034), only while a coach address is on.
+  useEffect(() => {
+    if (!t || !f || !log) return;
+    const id = setTimeout(() => { saveCoachSnapshot(() => coachSnapshot(s, t, d, f, log, today)).catch(() => {}); }, 2500);
     return () => clearTimeout(id);
   }, [t, d, f, log, s]);
   // Watch exercise minutes today that no logged session or cardio covers (Health Auto Export extras).
@@ -185,6 +193,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         )}
       </section>
 
+      <CoachSuggestions />
       {shown.filter((k) => !(gameOnTop && k === 'game')).map((k) => <Fragment key={k}>{card(k)}</Fragment>)}
       <button class="link edit-today" onClick={() => setEditing(true)}>Edit Today's cards</button>
       {editing && <EditCards layout={layout} onClose={() => setEditing(false)} onChange={(l) => { setLayout(l); saveSettings({ today: l }).catch(() => {}); }} />}

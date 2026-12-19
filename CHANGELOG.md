@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.57.0 (2026-12-19)
+A bigger Claude coach (all 10 ideas from the coach list). Needs migration 0034_coach_more.sql, then redeploy the coach function (docs/COACH.md).
+- The coach sees the app's own numbers: score and verdict per morning with reasons, e1RM per lift with 4-week change, stalls and deload watch, the next session with weights, muscle recovery, sleep debt, strength balance, the Tips, the week text and the month report. Today saves them (coach_snapshots) while a coach address is on.
+- Your rules go with it: how rotation, double progression, stalls, the push gate and recovery work, plus your exact settings, so its advice fits your system.
+- New read tools: exercise library and swaps (same movement first), trips, party days, day tags, exercise notes, photo and check-in dates, earlier suggestions.
+- Two kinds of address in Settings: read only, or coach. A coach address can suggest changes (swap, sets, reps, rest, add, remove, reorder, deload week, kcal and macro target). They show on Today and in Settings as Coach suggestions with Apply and Dismiss; nothing changes until you tap Apply, and Apply checks the suggestion against your program as it is now.
+- It can also log a weigh-in, a food, water or caffeine and this morning's check-in from the chat (Undo under What the coach did), and keep notes between chats (Coach notes; delete any). Notes come back at the start of every chat.
+- Ready-made prompts in Claude's + menu: Weekly review, Plan my week, Why is this lift stuck?, Fix my food this week, Should I train today?, Monthly review.
+- Migration 0034 also gives the coach function read access to your tables (new Supabase projects don't by default).
+
 ## 0.56.1 (2026-12-18)
 Weekly sets per muscle show one decimal (no migration).
 - Progress showed float noise like "13.349999999999998 of 13.35 sets" once secondary muscles added fractions of a set. Done and planned are now rounded to one decimal, so a full week also compares as met (13.3 of 13.3, not orange).

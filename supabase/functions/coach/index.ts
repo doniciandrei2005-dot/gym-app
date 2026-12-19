@@ -1,8 +1,12 @@
-// coach: a read-only MCP connector so Claude can look at your gym data and coach you (suggest only: it can't change
-// anything). Address: https://<project>.supabase.co/functions/v1/coach/<secret>, made in the app (Settings > Ask a
-// coach). Only the secret's SHA-256 is stored (coach_tokens, migration 0020); turning it off in the app stops it.
-// Deploy: Supabase Dashboard > Edge Functions > Deploy a new function > Via editor, name "coach", paste this file,
-// then switch off "Verify JWT" for it (the secret in the address protects it instead). See docs/COACH.md.
+// coach: an MCP connector so Claude can coach you from your own gym data. Address:
+// https://<project>.supabase.co/functions/v1/coach/<secret>, made in the app (Settings > Ask a coach). Only the
+// secret's SHA-256 is stored (coach_tokens, migrations 0020 and 0034); turning it off in the app stops it at once.
+// Two kinds of address (0034): "read" can only look; "coach" can also suggest changes (you Apply them in the app),
+// log weigh-ins, food, drinks and the morning check-in, and keep notes between chats. Everything it does is logged.
+// The app saves its own numbers (score, verdict, e1RM, stalls, next session, tips, summaries, rules) in
+// coach_snapshots when Today opens, so the coach reads what you see.
+// Deploy: Supabase Dashboard > Edge Functions > coach (or Deploy a new function > Via editor, name "coach"), paste this
+// file, Deploy; "Verify JWT" must be OFF for it (the secret in the address protects it instead). See docs/COACH.md.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -14,107 +18,252 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
-const days = (a: Record<string, unknown>, def: number, max: number) => Math.max(1, Math.min(max, Number(a.days) || def));
+type Args = Record<string, any>;
+type Scope = 'read' | 'coach';
+interface Ctx { uid: string; scope: Scope; tz: string; settings: Record<string, any>; snap: Snapshot | null; snapAt: string | null }
+interface Snapshot {
+  today?: string; appVersion?: string; mornings?: unknown; normal?: unknown; weight?: unknown; lifts?: unknown; nextSession?: unknown;
+  muscleRecoveryPct?: unknown; sleepDebtH?: unknown; tips?: unknown; week?: string | null; month?: unknown; balance?: unknown;
+  rules?: Record<string, any>; muscles?: Record<string, string>; movements?: Record<string, string>;
+  mine?: { name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; rest_seconds: number | null; active: boolean }[];
+  library?: { key: string; name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; day: string | null }[];
+}
+interface Tool { name: string; description: string; inputSchema: unknown; write?: boolean; run: (c: Ctx, a: Args) => Promise<unknown> }
+
+// ------------------------------------------------------------------ helpers
+/** The date in your time zone (from the app), n days back. */
+function localDay(tz: string, back = 0) {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - back * 864e5)); }
+  catch { return new Date(Date.now() - back * 864e5).toISOString().slice(0, 10); }
+}
+const daysArg = (a: Args, def: number, max: number) => Math.max(1, Math.min(max, Number(a.days) || def));
+const isDate = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const num = (x: unknown) => (x === null || x === undefined || x === '' ? null : Number(x));
 
 async function sha256(s: string) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
-
-type Args = Record<string, unknown>;
-interface Tool { name: string; description: string; inputSchema: unknown; run: (uid: string, a: Args) => Promise<unknown> }
-const daysArg = (def: number, max: number) => ({ type: 'object', properties: { days: { type: 'number', description: `How many days back (default ${def}, at most ${max}).` } } });
+/** Same id as the app and the Health sync use for a morning row (day_id, migration 0004). */
+async function dayId(uid: string, date: string) {
+  return (await sha256(`${uid}:${date}`)).slice(0, 32).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
+}
 
 async function rows(q: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) {
   const { data, error } = await q;
   if (error) throw new Error(error.message);
-  return data ?? [];
+  return (data ?? []) as any[];
+}
+const soft = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
+
+const DAYS = ['push', 'pull', 'legs', 'abs'];
+const DAY_ENUM = { type: 'string', enum: DAYS };
+const lower = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** One exercise by name: exact (ignoring case and punctuation), else the only one containing the words. */
+function pick<T extends { name: string }>(list: T[], name: unknown, what = 'exercise'): T {
+  if (typeof name !== 'string' || !name.trim()) throw new Error(`Give the ${what} name.`);
+  const k = lower(name);
+  const exact = list.filter((x) => lower(x.name) === k);
+  if (exact.length) return exact[0];
+  const part = list.filter((x) => lower(x.name).includes(k));
+  if (part.length === 1) return part[0];
+  if (part.length > 1) throw new Error(`"${name}" matches ${part.map((x) => x.name).join(', ')}. Use the full name.`);
+  throw new Error(`No ${what} called "${name}".`);
 }
 
+async function myExercises(uid: string) {
+  return rows(db.from('exercises').select('id,name,muscle,day_type,rep_min,rep_max,rest_seconds,loading,movement,active,note').eq('user_id', uid).is('deleted_at', null));
+}
+async function activeProgram(uid: string) {
+  const pv = await rows(db.from('program_versions').select('id,name,start_date').eq('user_id', uid).eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1));
+  if (!pv[0]) return { program: null, slots: [] as any[] };
+  const slots = await rows(db.from('template_slots').select('id,day_type,position,exercise_id,sets,backup_for').eq('program_version_id', pv[0].id).eq('user_id', uid).is('deleted_at', null).order('position'));
+  return { program: pv[0], slots };
+}
+
+async function log(c: Ctx, tool: string, summary: string, args: Args, target?: { table: string; id: string }) {
+  await db.from('coach_log').insert({ user_id: c.uid, tool, summary: summary.slice(0, 300), args, target_table: target?.table ?? null, target_id: target?.id ?? null });
+}
+
+const snapAge = (c: Ctx) => {
+  if (!c.snapAt) return 'The app has not saved its numbers yet: ask the user to open the app (Today) once, with this address on.';
+  const h = (Date.now() - Date.parse(c.snapAt)) / 36e5;
+  return h < 1 ? `Saved by the app ${Math.round(h * 60)} min ago.` : `Saved by the app ${h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' days'} ago${h > 12 ? ' (old: newer logs are in the other tools; ask the user to open the app to refresh)' : ''}.`;
+};
+
+// ------------------------------------------------------------------ how the app's rules work (idea 2)
+const RULES_TEXT = `How the user's app works (coach within this system, don't replace it):
+- Training: a push/pull/legs rotation (settings.training.rotation), abs every other push/pull session. Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
+- Recommended weights come from e1RM (Brzycki, sets up to maxRepsForProjection reps) over the last e1rmWindowDays days.
+- Stall: 3 counted sessions without a new best e1RM; deload watch when e1RM falls about 5% under the best. A deload is only for lifts with NO progress. Sessions adjusted for recovery don't count for stalls.
+- Push gate: the first set decides whether to stop 2 reps short on the rest of the sets ("2 short (first set)").
+- Recovery score 0-100 each morning from HRV and resting HR (sleep HR) vs the user's own 30-day baseline; verdict train / reduce / rest. Recovery changes the number of sets or stops 2 short; it NEVER changes weights. Sleep under 5 h means rest.
+- Weight: 7-day clean average (post-trip and off-median weigh-ins flagged); targets checked every 14 days; ±150 kcal steps go to carbs.
+- Food: protein floor per kg; party days have a monthly allowance.
+- The app's own numbers (score, verdict, e1RM, stalls, next session, tips) are in get_app_numbers; the exact settings in get_rules.`;
+
+// ------------------------------------------------------------------ tools
 const TOOLS: Tool[] = [
   {
     name: 'get_overview',
-    description: 'Start here. Goals and rules from the app (sleep goal, rotation, goal weight), the current calorie and macro target, the last 7 mornings, the last 5 sessions and the last 14 weigh-ins.',
+    description: 'Start here. Goals, the current calorie and macro target, the last 7 mornings, the last 5 sessions, the last 14 weigh-ins, pending suggestions and your coach notes.',
     inputSchema: { type: 'object', properties: {} },
-    run: async (uid) => {
-      const [st] = await rows(db.from('user_settings').select('settings').eq('user_id', uid).is('deleted_at', null).limit(1));
-      const s = ((st as { settings?: Record<string, any> })?.settings ?? {}) as Record<string, any>;
+    run: async (c) => {
+      const s = c.settings;
       return {
-        today: day(0),
+        today: localDay(c.tz), access: c.scope === 'coach' ? 'coach (can suggest changes, log and keep notes)' : 'read only',
         goals: { sleepTargetH: s.recovery?.sleepTargetH, rotation: s.training?.rotation, goalWeightKg: s.body?.goalWeightKg, goalBy: s.body?.goalBy, deloadUntil: s.training?.deloadUntil },
-        nextSessionAsOfLastAppOpen: s.pushBrief?.next ?? null,
-        target: (await rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,maintenance,reason').eq('user_id', uid).is('deleted_at', null).order('start_date', { ascending: false }).limit(1)))[0] ?? null,
-        mornings: await rows(db.from('recovery_days').select('date,sleep_h,hrv_ms,resting_hr,alcohol,illness,soreness,tags').eq('user_id', uid).is('deleted_at', null).gte('date', day(7)).order('date')),
-        sessions: await rows(db.from('sessions').select('date,day_type,exclude_reason,readiness').eq('user_id', uid).is('deleted_at', null).order('date', { ascending: false }).limit(5)),
-        weighIns: await rows(db.from('weigh_ins').select('date,weight_kg').eq('user_id', uid).is('deleted_at', null).gte('date', day(14)).order('date')),
+        appNumbers: snapAge(c),
+        nextSession: (c.snap?.nextSession as unknown) ?? s.pushBrief?.next ?? null,
+        target: (await rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,maintenance,reason').eq('user_id', c.uid).is('deleted_at', null).order('start_date', { ascending: false }).limit(1)))[0] ?? null,
+        mornings: (c.snap?.mornings as unknown[] | undefined)?.slice(-7) ?? await rows(db.from('recovery_days').select('date,sleep_h,hrv_ms,resting_hr,alcohol,illness,soreness,tags').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, 7)).order('date')),
+        sessions: await rows(db.from('sessions').select('date,day_type,exclude_reason,readiness,rpe').eq('user_id', c.uid).is('deleted_at', null).order('date', { ascending: false }).limit(5)),
+        weighIns: await rows(db.from('weigh_ins').select('date,weight_kg').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, 14)).order('date')),
+        pendingSuggestions: await soft(rows(db.from('coach_proposals').select('created_at,summary').eq('user_id', c.uid).eq('status', 'pending').is('deleted_at', null)), []),
+        notes: await soft(rows(db.from('coach_notes').select('id,created_at,topic,text').eq('user_id', c.uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)), []),
+      };
+    },
+  },
+  {
+    name: 'get_app_numbers',
+    description: "The app's own numbers, as the user sees them: recovery score and verdict for the last 14 mornings (with reasons), normal HRV and resting HR, weight 7-day average and trend, e1RM per lift with 4-week change, best set and stall/deload status, the next session the app will give (weights × reps per set), muscle recovery %, sleep debt and strength balance.",
+    inputSchema: { type: 'object', properties: { part: { type: 'string', enum: ['all', 'recovery', 'lifts', 'next_session', 'muscles', 'weight', 'balance'], description: 'Only one part (default all).' } } },
+    run: async (c, a) => {
+      const s = c.snap;
+      if (!s) return { note: snapAge(c) };
+      const parts: Record<string, unknown> = {
+        recovery: { mornings: s.mornings, normal: s.normal, sleepDebtH: s.sleepDebtH }, lifts: s.lifts, next_session: s.nextSession,
+        muscles: s.muscleRecoveryPct, weight: s.weight, balance: s.balance,
+      };
+      const p = typeof a.part === 'string' && a.part !== 'all' ? a.part : null;
+      return { asOf: s.today, saved: snapAge(c), ...(p ? { [p]: parts[p] ?? null } : parts) };
+    },
+  },
+  {
+    name: 'get_tips',
+    description: "The tips the app shows the user right now (Tips tab), with the numbers behind each. Use them: don't contradict them without saying why.",
+    inputSchema: { type: 'object', properties: {} },
+    run: async (c) => ({ saved: snapAge(c), tips: c.snap?.tips ?? null }),
+  },
+  {
+    name: 'get_summary',
+    description: 'Week: the "Copy my week" text (last 7 days of training, weight, recovery, food, flags). Month: this month\'s report figures (sessions, lift changes, weight, waist, food, sleep, cardio, what helped and held back).',
+    inputSchema: { type: 'object', properties: { period: { type: 'string', enum: ['week', 'month'] } }, required: ['period'] },
+    run: async (c, a) => ({ saved: snapAge(c), [a.period === 'month' ? 'month' : 'week']: a.period === 'month' ? c.snap?.month ?? null : c.snap?.week ?? null }),
+  },
+  {
+    name: 'get_rules',
+    description: "The user's rules and numbers from the app (rotation, rep and e1RM settings, push gate, recovery thresholds, food and body rules), with how the app uses them.",
+    inputSchema: { type: 'object', properties: {} },
+    run: async (c) => ({ howItWorks: RULES_TEXT, settings: c.snap?.rules ?? c.settings, muscles: c.snap?.muscles ?? null }),
+  },
+  {
+    name: 'find_exercises',
+    description: "Search the user's exercises and the app's built-in library (about 130 gym exercises). With swap_for: exercises with the same movement (then the same main muscle) that could replace that one.",
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Part of a name or a muscle.' }, swap_for: { type: 'string', description: "One of the user's exercise names." }, movement: { type: 'string' } } },
+    run: async (c, a) => {
+      const mine = c.snap?.mine ?? (await myExercises(c.uid)).map((e) => ({ ...e, rest_seconds: e.rest_seconds ?? null }));
+      const have = new Set(mine.map((e) => lower(e.name)));
+      const lib = (c.snap?.library ?? []).filter((l) => !have.has(lower(l.name)));
+      const muscles = c.snap?.muscles ?? {};
+      if (a.swap_for) {
+        const cur = pick(mine, a.swap_for);
+        const mv = cur.movement;
+        const same = <T extends { name: string; movement: string | null; muscle: string | null }>(xs: T[]) => xs.filter((x) => x.name !== cur.name && mv && x.movement === mv)
+          .sort((x, y) => Number(y.muscle === cur.muscle) - Number(x.muscle === cur.muscle));
+        return { exercise: cur, movement: mv ? c.snap?.movements?.[mv] ?? mv : null, yours: same(mine), library: same(lib),
+          sameMuscleOtherMovement: mine.filter((x) => x.name !== cur.name && x.muscle === cur.muscle && x.movement !== mv) };
+      }
+      const q = typeof a.query === 'string' ? a.query.toLowerCase() : '';
+      const hit = (x: { name: string; muscle: string | null; movement: string | null }) => (!q || x.name.toLowerCase().includes(q) || (muscles[x.muscle ?? ''] ?? x.muscle ?? '').toLowerCase().includes(q))
+        && (!a.movement || x.movement === a.movement);
+      return { yours: mine.filter(hit), library: lib.filter(hit).slice(0, 40), movements: c.snap?.movements ?? null, note: c.snap ? undefined : 'Library loads once the app has saved its numbers.' };
+    },
+  },
+  {
+    name: 'get_context',
+    description: 'Life around the training: trips, party days, day tags and notes per morning (late caffeine, stress, sauna...), exercise notes (seat, grip), progress photo and check-in dates.',
+    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 60, at most 365).' } } },
+    run: async (c, a) => {
+      const since = localDay(c.tz, daysArg(a, 60, 365));
+      return {
+        trips: await soft(rows(db.from('trips').select('start_date,end_date,place,note').eq('user_id', c.uid).is('deleted_at', null).gte('end_date', since).order('start_date')), []),
+        partyDays: await soft(rows(db.from('party_days').select('date,alcohol_g,est_kcal,note').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')), []),
+        dayTagsAndNotes: (await soft(rows(db.from('recovery_days').select('date,tags,note,feel').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')), []))
+          .filter((r) => (r.tags?.length ?? 0) > 0 || r.note || r.feel),
+        exerciseNotes: (await myExercises(c.uid)).filter((e) => e.note).map((e) => ({ name: e.name, note: e.note })),
+        photoDates: [...new Set((await soft(rows(db.from('photos').select('date').eq('user_id', c.uid).is('deleted_at', null).gte('date', since)), [])).map((p) => p.date))].sort(),
+        checkins: await soft(rows(db.from('checkins').select('date,navy_bf,weight_kg,skipped').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')), []),
       };
     },
   },
   {
     name: 'get_training',
-    description: 'Lifting sessions with every working set (exercise, weight in kg as loaded, reps). Optional exercise name filter.',
+    description: 'Lifting sessions with every working set (exercise, weight in kg as loaded, reps), how hard it felt (rpe) and pump/joints feedback. Optional exercise name filter.',
     inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 28, at most 180).' }, exercise: { type: 'string', description: 'Part of an exercise name.' } } },
-    run: async (uid, a) => {
-      const ex = await rows(db.from('exercises').select('id,name,muscle,loading,rep_min,rep_max,active,note').eq('user_id', uid).is('deleted_at', null));
-      const byId = new Map((ex as { id: string; name: string }[]).map((e) => [e.id, e]));
-      const sess = await rows(db.from('sessions').select('id,date,day_type,exclude_reason').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 28, 180))).order('date'));
-      const ids = (sess as { id: string }[]).map((x) => x.id);
-      const sets = ids.length ? await rows(db.from('sets').select('session_id,exercise_id,set_number,weight,reps,pain').eq('user_id', uid).eq('kind', 'working').is('deleted_at', null).in('session_id', ids).order('set_number')) : [];
+    run: async (c, a) => {
+      const ex = await myExercises(c.uid);
+      const byId = new Map(ex.map((e) => [e.id, e]));
+      const sess = await rows(db.from('sessions').select('id,date,day_type,exclude_reason,rpe,feedback').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date'));
+      const ids = sess.map((x) => x.id);
+      const sets = ids.length ? await rows(db.from('sets').select('session_id,exercise_id,set_number,weight,reps,pain').eq('user_id', c.uid).eq('kind', 'working').is('deleted_at', null).in('session_id', ids).order('set_number')) : [];
       const f = typeof a.exercise === 'string' ? a.exercise.toLowerCase() : '';
-      return (sess as { id: string; date: string; day_type: string; exclude_reason: string | null }[]).map((x) => {
-        const mine = (sets as { session_id: string; exercise_id: string; weight: number; reps: number; pain: boolean }[]).filter((z) => z.session_id === x.id);
+      return sess.map((x) => {
         const by: Record<string, string[]> = {};
-        for (const z of mine) {
+        for (const z of sets.filter((z) => z.session_id === x.id)) {
           const name = byId.get(z.exercise_id)?.name ?? 'unknown';
           if (f && !name.toLowerCase().includes(f)) continue;
           (by[name] ??= []).push(`${Number(z.weight)}×${z.reps}${z.pain ? ' (pain)' : ''}`);
         }
-        return { date: x.date, day: x.day_type, adjusted: x.exclude_reason, exercises: by };
+        const fb = x.feedback ? Object.fromEntries(Object.entries(x.feedback).map(([id, v]) => [byId.get(id)?.name ?? id, v])) : undefined;
+        return { date: x.date, day: x.day_type, adjusted: x.exclude_reason, rpe: x.rpe ?? undefined, feedback: fb, exercises: by };
       }).filter((x) => Object.keys(x.exercises).length);
     },
   },
   {
     name: 'get_program',
-    description: 'The active program: each day type with its exercises in order, sets, rep range and muscle.',
+    description: 'The active program: each day type with its exercises in order, sets, rep range, rest and muscle.',
     inputSchema: { type: 'object', properties: {} },
-    run: async (uid) => {
-      const pv = await rows(db.from('program_versions').select('id,name,start_date').eq('user_id', uid).eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1));
-      const v = pv[0] as { id: string } | undefined;
-      if (!v) return { program: null };
-      const ex = await rows(db.from('exercises').select('id,name,muscle,rep_min,rep_max,rest_seconds').eq('user_id', uid));
-      const byId = new Map((ex as { id: string }[]).map((e) => [e.id, e]));
-      const slots = await rows(db.from('template_slots').select('day_type,position,exercise_id,sets,backup_for').eq('program_version_id', v.id).is('deleted_at', null).order('position'));
-      return { program: pv[0], slots: (slots as { exercise_id: string; backup_for: string | null }[]).filter((x) => !x.backup_for).map((x) => ({ ...x, exercise: byId.get(x.exercise_id) })) };
+    run: async (c) => {
+      const { program, slots } = await activeProgram(c.uid);
+      if (!program) return { program: null };
+      const byId = new Map((await myExercises(c.uid)).map((e) => [e.id, e]));
+      const days: Record<string, unknown[]> = {};
+      for (const x of slots.filter((x) => !x.backup_for)) {
+        const e = byId.get(x.exercise_id);
+        (days[x.day_type] ??= []).push({ exercise: e?.name ?? '?', sets: x.sets, reps: e ? `${e.rep_min}-${e.rep_max}` : null, restSeconds: e?.rest_seconds ?? null, muscle: e?.muscle ?? null });
+      }
+      return { program, days };
     },
   },
   {
     name: 'get_recovery',
-    description: 'Mornings: sleep hours, HRV (ms), resting heart rate, alcohol, illness, soreness and day tags; plus daily steps.',
-    inputSchema: daysArg(28, 180),
-    run: async (uid, a) => ({
-      mornings: await rows(db.from('recovery_days').select('date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,alcohol,illness,away,soreness,tags').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 28, 180))).order('date')),
-      steps: await rows(db.from('steps').select('date,steps').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 28, 180))).order('date')),
+    description: 'Mornings: sleep hours and times, HRV (ms), resting heart rate, alcohol, illness, soreness, feel and day tags; plus daily steps.',
+    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 28, at most 180).' } } },
+    run: async (c, a) => ({
+      mornings: await rows(db.from('recovery_days').select('date,sleep_h,sleep_start,sleep_end,hrv_ms,resting_hr,alcohol,illness,away,soreness,feel,tags').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date')),
+      steps: await rows(db.from('steps').select('date,steps').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date')),
     }),
   },
   {
     name: 'get_nutrition',
     description: 'Daily calories and macros (logged or estimated), creatine, water and caffeine, and the targets over the period. With detail=true, every food entry too.',
     inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 14, at most 90).' }, detail: { type: 'boolean' } } },
-    run: async (uid, a) => {
-      const since = day(days(a, 14, 90));
-      const entries = await rows(db.from('food_entries').select('date,meal,eaten_at,name,grams,kcal,protein,net_carbs,fat,fibre').eq('user_id', uid).is('deleted_at', null).gte('date', since).order('date'));
+    run: async (c, a) => {
+      const since = localDay(c.tz, daysArg(a, 14, 90));
+      const entries = await rows(db.from('food_entries').select('date,meal,eaten_at,name,grams,kcal,protein,net_carbs,fat,fibre').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date'));
       const totals: Record<string, { kcal: number; protein: number; carbs: number; fat: number }> = {};
-      for (const e of entries as { date: string; kcal: number; protein: number; net_carbs: number; fat: number }[]) {
+      for (const e of entries) {
         const t = (totals[e.date] ??= { kcal: 0, protein: 0, carbs: 0, fat: 0 });
         t.kcal += Number(e.kcal); t.protein += Number(e.protein); t.carbs += Number(e.net_carbs); t.fat += Number(e.fat);
       }
       const r = (x: number) => Math.round(x);
       return {
-        days: await rows(db.from('nutrition_days').select('date,status,kcal,protein,carbs,fat,creatine').eq('user_id', uid).is('deleted_at', null).gte('date', since).order('date')),
+        days: await rows(db.from('nutrition_days').select('date,status,kcal,protein,carbs,fat,creatine').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')),
         fromEntries: Object.entries(totals).map(([date, t]) => ({ date, kcal: r(t.kcal), protein: r(t.protein), carbs: r(t.carbs), fat: r(t.fat) })),
-        intake: await rows(db.from('intake_logs').select('date,kind,amount,taken_at').eq('user_id', uid).is('deleted_at', null).gte('date', since).order('taken_at')).catch(() => []),
-        targets: await rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,reason').eq('user_id', uid).is('deleted_at', null).order('start_date')),
+        intake: await soft(rows(db.from('intake_logs').select('date,kind,amount,taken_at').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('taken_at')), []),
+        targets: await rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,reason').eq('user_id', c.uid).is('deleted_at', null).order('start_date')),
         entries: a.detail ? entries : undefined,
       };
     },
@@ -122,37 +271,287 @@ const TOOLS: Tool[] = [
   {
     name: 'get_body',
     description: 'Weigh-ins, check-ins (navy body fat) and tape measurements in cm.',
-    inputSchema: daysArg(90, 365),
-    run: async (uid, a) => ({
-      weighIns: await rows(db.from('weigh_ins').select('date,weight_kg').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 90, 365))).order('date')),
-      checkins: await rows(db.from('checkins').select('date,navy_bf,weight_kg,skipped').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 90, 365))).order('date')),
-      measurements: await rows(db.from('measurements').select('date,site,side,value_cm').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 90, 365))).order('date')),
-    }),
+    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 90, at most 365).' } } },
+    run: async (c, a) => {
+      const since = localDay(c.tz, daysArg(a, 90, 365));
+      return {
+        weighIns: await rows(db.from('weigh_ins').select('date,weight_kg,source').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')),
+        checkins: await rows(db.from('checkins').select('date,navy_bf,weight_kg,skipped').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')),
+        measurements: await rows(db.from('measurements').select('date,site,side,value_cm').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')),
+      };
+    },
   },
   {
     name: 'get_cardio',
     description: 'Cardio sessions: kind (4x4, sprint, easy), minutes, watts, intervals and heart rate.',
-    inputSchema: daysArg(28, 180),
-    run: async (uid, a) => rows(db.from('cardio_sessions').select('date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,kcal_active').eq('user_id', uid).is('deleted_at', null).gte('date', day(days(a, 28, 180))).order('date')),
+    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 28, at most 180).' } } },
+    run: async (c, a) => rows(db.from('cardio_sessions').select('date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,kcal_active').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date')),
+  },
+  {
+    name: 'get_suggestions',
+    description: 'Changes suggested before (by you or earlier chats) and whether the user applied or dismissed them.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (c) => rows(db.from('coach_proposals').select('created_at,kind,summary,reason,status,decided_at').eq('user_id', c.uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)),
+  },
+
+  // ---------------------------------------------------------------- coach address only
+  {
+    name: 'suggest_change',
+    write: true,
+    description: 'Propose a change to the program or targets. It appears in the app as a card with Apply and Dismiss; NOTHING changes until the user taps Apply. '
+      + 'Kinds: swap_exercise (day, exercise, to), set_sets (day, exercise, sets), set_reps (exercise, rep_min, rep_max), set_rest (exercise, seconds), '
+      + 'add_exercise (day, to, sets, after?), remove_exercise (day, exercise), reorder_day (day, order: all exercise names in the new order), '
+      + 'deload (days, default 7: lighter week for lifts with no progress), set_target (kcal, protein, net_carbs?, fat?). '
+      + '"to" can be one of the user\'s exercises or a library name from find_exercises. Always give a short reason. Tell the user to open the app to apply it.',
+    inputSchema: {
+      type: 'object', required: ['kind', 'reason'],
+      properties: {
+        kind: { type: 'string', enum: ['swap_exercise', 'set_sets', 'set_reps', 'set_rest', 'add_exercise', 'remove_exercise', 'reorder_day', 'deload', 'set_target'] },
+        reason: { type: 'string', description: 'Why, in one or two sentences, with the numbers.' },
+        day: DAY_ENUM, exercise: { type: 'string' }, to: { type: 'string' }, after: { type: 'string' },
+        sets: { type: 'number' }, rep_min: { type: 'number' }, rep_max: { type: 'number' }, seconds: { type: 'number' },
+        order: { type: 'array', items: { type: 'string' } }, days: { type: 'number' },
+        kcal: { type: 'number' }, protein: { type: 'number' }, net_carbs: { type: 'number' }, fat: { type: 'number' },
+      },
+    },
+    run: async (c, a) => {
+      const reason = String(a.reason ?? '').trim().slice(0, 1000);
+      if (!reason) throw new Error('Give a reason.');
+      const ex = await myExercises(c.uid);
+      const { program, slots } = await activeProgram(c.uid);
+      const onDay = (day: string) => slots.filter((x) => x.day_type === day && !x.backup_for).map((x) => ({ slot: x, ex: ex.find((e) => e.id === x.exercise_id) })).filter((x) => x.ex);
+      const needDay = () => { if (!DAYS.includes(a.day)) throw new Error('Give day: push, pull, legs or abs.'); return a.day as string; };
+      const target = (name: unknown) => {
+        try { const e = pick(ex, name); return { to_id: e.id, to_name: e.name }; } catch { /* not yours: library */ }
+        const lib = pick(c.snap?.library ?? [], name, 'exercise (yours or in the library)');
+        return { to_key: lib.key, to_name: lib.name };
+      };
+      let payload: Args; let summary: string;
+      switch (a.kind) {
+        case 'swap_exercise': {
+          const day = needDay(); const from = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
+          const to = target(a.to);
+          payload = { day, from_id: from.id, from_name: from.name, ...to }; summary = `${day[0].toUpperCase() + day.slice(1)}: swap ${from.name} for ${to.to_name}`; break;
+        }
+        case 'set_sets': {
+          const day = needDay(); const e = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
+          const n = Math.round(Number(a.sets)); if (!(n >= 1 && n <= 8)) throw new Error('Sets must be 1 to 8.');
+          const cur = onDay(day).find((x) => x.ex.id === e.id)?.slot.sets;
+          payload = { day, exercise_id: e.id, name: e.name, sets: n }; summary = `${e.name}: ${cur ?? '?'} → ${n} sets`; break;
+        }
+        case 'set_reps': {
+          const e = pick(ex, a.exercise); const lo = Math.round(Number(a.rep_min)), hi = Math.round(Number(a.rep_max));
+          if (!(lo >= 1 && hi <= 30 && lo < hi)) throw new Error('Rep range must be like 6-10 (1 to 30).');
+          payload = { exercise_id: e.id, name: e.name, rep_min: lo, rep_max: hi }; summary = `${e.name}: reps ${e.rep_min}-${e.rep_max} → ${lo}-${hi}`; break;
+        }
+        case 'set_rest': {
+          const e = pick(ex, a.exercise); const sec = Math.round(Number(a.seconds));
+          if (!(sec >= 30 && sec <= 600)) throw new Error('Rest must be 30 to 600 seconds.');
+          payload = { exercise_id: e.id, name: e.name, seconds: sec }; summary = `${e.name}: rest ${e.rest_seconds ?? 'default'} → ${sec} s`; break;
+        }
+        case 'add_exercise': {
+          const day = needDay(); if (!program) throw new Error('No active program.');
+          const to = target(a.to ?? a.exercise); const n = Math.round(Number(a.sets ?? 3));
+          if (!(n >= 1 && n <= 8)) throw new Error('Sets must be 1 to 8.');
+          const after = a.after ? pick(onDay(day).map((x) => x.ex), a.after, `exercise on ${day} day`) : null;
+          payload = { day, ...to, sets: n, after_id: after?.id ?? null }; summary = `${day[0].toUpperCase() + day.slice(1)}: add ${to.to_name}, ${n} sets${after ? ` after ${after.name}` : ''}`; break;
+        }
+        case 'remove_exercise': {
+          const day = needDay(); const e = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
+          payload = { day, exercise_id: e.id, name: e.name }; summary = `${day[0].toUpperCase() + day.slice(1)}: remove ${e.name}`; break;
+        }
+        case 'reorder_day': {
+          const day = needDay(); const list = onDay(day).map((x) => x.ex);
+          if (!Array.isArray(a.order) || a.order.length !== list.length) throw new Error(`Give all ${list.length} exercises of ${day} day in the new order: ${list.map((e) => e.name).join(', ')}.`);
+          const order = a.order.map((n: string) => pick(list, n));
+          if (new Set(order.map((e: any) => e.id)).size !== list.length) throw new Error('Each exercise once.');
+          payload = { day, order: order.map((e: any) => e.id) }; summary = `${day[0].toUpperCase() + day.slice(1)} order: ${order.map((e: any) => e.name).join(', ')}`; break;
+        }
+        case 'deload': {
+          const n = Math.max(3, Math.min(14, Math.round(Number(a.days) || 7)));
+          const until = localDay(c.tz, -(n - 1));
+          payload = { until }; summary = `Deload week until ${until}`; break;
+        }
+        case 'set_target': {
+          const kcal = Math.round(Number(a.kcal)), protein = Math.round(Number(a.protein));
+          if (!(kcal >= 1200 && kcal <= 5000)) throw new Error('Calories must be 1200 to 5000.');
+          if (!(protein >= 50 && protein <= 350)) throw new Error('Protein must be 50 to 350 g.');
+          payload = { kcal, protein, net_carbs: num(a.net_carbs), fat: num(a.fat) };
+          summary = `Target: ${kcal} kcal, ${protein} g protein${a.net_carbs ? `, ${Math.round(a.net_carbs)} g carbs` : ''}${a.fat ? `, ${Math.round(a.fat)} g fat` : ''}`; break;
+        }
+        default: throw new Error('Unknown kind.');
+      }
+      const { data, error } = await db.from('coach_proposals').insert({ user_id: c.uid, kind: a.kind, summary, reason, payload }).select('id').single();
+      if (error) throw new Error(error.message);
+      await log(c, 'suggest_change', summary, a, { table: 'coach_proposals', id: data.id });
+      return { suggested: summary, status: 'Waiting in the app: the user taps Apply or Dismiss (Today, Coach suggestions).' };
+    },
+  },
+  {
+    name: 'log_weigh_in',
+    write: true,
+    description: 'Add a weigh-in (kg). The user can undo it in the app (Settings > Ask a coach > What the coach did).',
+    inputSchema: { type: 'object', required: ['kg'], properties: { kg: { type: 'number' }, date: { type: 'string', description: 'YYYY-MM-DD, default today.' }, not_fasted: { type: 'boolean' } } },
+    run: async (c, a) => {
+      const kg = Number(a.kg); if (!(kg >= 30 && kg <= 300)) throw new Error('Weight must be 30 to 300 kg.');
+      const date = isDate(a.date) ? a.date : localDay(c.tz);
+      const id = crypto.randomUUID();
+      const { error } = await db.from('weigh_ins').insert({ id, user_id: c.uid, date, measured_at: new Date().toISOString(), weight_kg: Math.round(kg * 100) / 100, not_fasted: !!a.not_fasted, source: 'coach' });
+      if (error) throw new Error(error.message);
+      await log(c, 'log_weigh_in', `Weigh-in ${kg} kg on ${date}`, a, { table: 'weigh_ins', id });
+      return { logged: `${kg} kg on ${date}` };
+    },
+  },
+  {
+    name: 'log_food',
+    write: true,
+    description: 'Add one food entry with its numbers (estimate them if the user didn\'t give them, and say so). Meal: breakfast, lunch, dinner or snacks. Prefer the app\'s food search for exact values; this is for quick logs from chat.',
+    inputSchema: {
+      type: 'object', required: ['name', 'kcal', 'protein', 'net_carbs', 'fat'],
+      properties: { name: { type: 'string' }, grams: { type: 'number' }, kcal: { type: 'number' }, protein: { type: 'number' }, net_carbs: { type: 'number' }, fat: { type: 'number' }, fibre: { type: 'number' },
+        meal: { type: 'string', enum: ['breakfast', 'lunch', 'dinner', 'snacks'] }, date: { type: 'string' } },
+    },
+    run: async (c, a) => {
+      const name = String(a.name ?? '').trim().slice(0, 120); if (!name) throw new Error('Give the food name.');
+      const kcal = Number(a.kcal), p = Number(a.protein), cb = Number(a.net_carbs), f = Number(a.fat);
+      if (![kcal, p, cb, f].every((x) => x >= 0 && x < 5000)) throw new Error('kcal, protein, net_carbs and fat must be numbers.');
+      const date = isDate(a.date) ? a.date : localDay(c.tz);
+      const meals = (c.settings.nutrition?.meals as { key: string }[] | undefined)?.map((m) => m.key) ?? ['breakfast', 'lunch', 'dinner', 'snacks'];
+      const meal = meals.includes(a.meal) ? a.meal : 'snacks';
+      const id = crypto.randomUUID();
+      const { error } = await db.from('food_entries').insert({ id, user_id: c.uid, date, meal, eaten_at: new Date().toISOString(), name, grams: num(a.grams),
+        kcal: Math.round(kcal), protein: Math.round(p * 10) / 10, net_carbs: Math.round(cb * 10) / 10, fat: Math.round(f * 10) / 10, fibre: num(a.fibre), note: 'Added by coach' });
+      if (error) throw new Error(error.message);
+      await log(c, 'log_food', `${name}${a.grams ? ` ${a.grams} g` : ''}: ${Math.round(kcal)} kcal, ${p} g protein (${meal}, ${date})`, a, { table: 'food_entries', id });
+      return { logged: `${name} in ${meal} on ${date}` };
+    },
+  },
+  {
+    name: 'log_drink',
+    write: true,
+    description: 'Add water (ml) or caffeine (mg) taken now.',
+    inputSchema: { type: 'object', required: ['kind', 'amount'], properties: { kind: { type: 'string', enum: ['water', 'caffeine'] }, amount: { type: 'number', description: 'ml of water or mg of caffeine.' } } },
+    run: async (c, a) => {
+      const kind = a.kind === 'caffeine' ? 'caffeine' : 'water';
+      const amount = Number(a.amount); if (!(amount > 0 && amount <= 5000)) throw new Error('Amount must be 1 to 5000.');
+      const id = crypto.randomUUID();
+      const { error } = await db.from('intake_logs').insert({ id, user_id: c.uid, kind, amount, taken_at: new Date().toISOString(), date: localDay(c.tz), source: 'coach' });
+      if (error) throw new Error(error.message);
+      await log(c, 'log_drink', `${kind === 'water' ? 'Water' : 'Caffeine'} ${amount} ${kind === 'water' ? 'ml' : 'mg'}`, a, { table: 'intake_logs', id });
+      return { logged: `${kind} ${amount}` };
+    },
+  },
+  {
+    name: 'log_morning',
+    write: true,
+    description: "Fill in this morning's check-in: alcohol last night, illness (none, cold_above_neck, fever_aches_chest), soreness 0-10, feel 1-5 (off to great), day tags. Only the fields given change.",
+    inputSchema: { type: 'object', properties: { date: { type: 'string' }, alcohol: { type: 'boolean' }, illness: { type: 'string', enum: ['none', 'cold_above_neck', 'fever_aches_chest'] },
+      soreness: { type: 'number' }, feel: { type: 'number' }, tags: { type: 'array', items: { type: 'string' } } } },
+    run: async (c, a) => {
+      const date = isDate(a.date) ? a.date : localDay(c.tz);
+      const ch: Args = {};
+      if (typeof a.alcohol === 'boolean') ch.alcohol = a.alcohol;
+      if (['none', 'cold_above_neck', 'fever_aches_chest'].includes(a.illness)) ch.illness = a.illness;
+      if (a.soreness !== undefined) { const s = Number(a.soreness); if (!(s >= 0 && s <= 10)) throw new Error('Soreness 0-10.'); ch.soreness = s; }
+      if (a.feel !== undefined) { const f = Math.round(Number(a.feel)); if (!(f >= 1 && f <= 5)) throw new Error('Feel 1-5.'); ch.feel = f; }
+      if (Array.isArray(a.tags)) ch.tags = a.tags.map(String).slice(0, 10);
+      if (!Object.keys(ch).length) throw new Error('Nothing to change.');
+      const id = await dayId(c.uid, date);
+      const { error } = await db.from('recovery_days').upsert({ id, user_id: c.uid, date, ...ch }, { onConflict: 'id' });
+      if (error) throw new Error(error.message);
+      await log(c, 'log_morning', `Check-in ${date}: ${Object.entries(ch).map(([k, v]) => `${k} ${Array.isArray(v) ? v.join('/') : v}`).join(', ')}`, a);
+      return { logged: ch, date };
+    },
+  },
+  {
+    name: 'save_note',
+    write: true,
+    description: 'Keep a short note for future chats (an agreement, an injury, a preference, a plan). Notes come back in every new chat; the user can see and delete them in the app.',
+    inputSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string', description: 'At most 500 characters.' }, topic: { type: 'string', description: 'One word: training, food, sleep, injury, goal...' } } },
+    run: async (c, a) => {
+      const text = String(a.text ?? '').trim().slice(0, 500); if (!text) throw new Error('Empty note.');
+      const { data, error } = await db.from('coach_notes').insert({ user_id: c.uid, text, topic: typeof a.topic === 'string' ? a.topic.slice(0, 40) : null }).select('id').single();
+      if (error) throw new Error(error.message);
+      await log(c, 'save_note', `Note: ${text}`, a, { table: 'coach_notes', id: data.id });
+      return { saved: data.id };
+    },
+  },
+  {
+    name: 'delete_note',
+    write: true,
+    description: 'Remove one of your notes that is no longer true (id from get_overview).',
+    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
+    run: async (c, a) => {
+      const { data, error } = await db.from('coach_notes').update({ deleted_at: new Date().toISOString() }).eq('id', a.id).eq('user_id', c.uid).is('deleted_at', null).select('text');
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new Error('No such note.');
+      await log(c, 'delete_note', `Removed note: ${data[0].text}`, a);
+      return { deleted: true };
+    },
   },
 ];
 
-const INSTRUCTIONS = 'Read-only data from the user\'s own gym app (training, recovery, food, body, cardio). Act as a coach: '
-  + 'look at the data, explain what you see and suggest changes. You cannot change anything; the user applies any change in the app. '
-  + 'Start with get_overview. Weights are kg as loaded (per side for plate-loaded machines, added load for bodyweight lifts).';
+// ------------------------------------------------------------------ ready-made prompts (idea 9)
+interface Prompt { name: string; title: string; description: string; arguments?: { name: string; description: string; required?: boolean }[]; text: (a: Args) => string }
+const PROMPTS: Prompt[] = [
+  { name: 'weekly_review', title: 'Weekly review', description: 'How did my week go and what should I change?',
+    text: () => 'Do my weekly review. Use get_overview, get_summary (week), get_app_numbers and get_tips. Tell me in short: what went well, what held me back (with numbers), and at most 3 changes for next week. If a change belongs in the program or targets, suggest it with suggest_change (if you can), otherwise tell me where to change it in the app.' },
+  { name: 'plan_my_week', title: 'Plan my week', description: 'Which days to train, rest and do cardio this week.',
+    text: () => 'Plan my next 7 days. Use get_overview, get_app_numbers (recovery, next_session, muscles), get_context (trips, party days) and get_cardio. Give a day-by-day plan (lift day, cardio or rest) that follows my rotation and recovery rules, and the calories for each day.' },
+  { name: 'stuck_lift', title: 'Why is this lift stuck?', description: 'Look at one lift that is not going up.', arguments: [{ name: 'exercise', description: 'The exercise name', required: true }],
+    text: (a) => `My ${a.exercise ?? 'lift'} is stuck. Use get_app_numbers (lifts), get_training with exercise "${a.exercise ?? ''}" for 90 days, get_recovery and get_nutrition. Find what differs between sessions where it went up and where it didn't (sleep, score, food, rest days, order in the session), then give me the most likely cause and one or two fixes. Use find_exercises with swap_for if a swap makes sense.` },
+  { name: 'fix_my_food', title: 'Fix my food this week', description: 'Hit calories and protein better.',
+    text: () => 'Look at my food. Use get_nutrition (14 days, detail) and get_overview for the target and weight trend. Tell me where I miss the target (which meals, which days), and give 3 concrete changes using foods I already eat. If the target itself looks wrong for my weight trend, say so and suggest a new one with suggest_change.' },
+  { name: 'train_today', title: 'Should I train today?', description: 'Today\'s recovery, plan and what to adjust.',
+    text: () => "Should I train today, and how? Use get_app_numbers (recovery, next_session, muscles) and get_context. Give me the app's verdict, whether you agree and why, and the session with any adjustments (the app never changes weights for recovery: only sets or stopping 2 short)." },
+  { name: 'monthly_review', title: 'Monthly review', description: 'This month\'s progress and next month\'s focus.',
+    text: () => 'Do my monthly review. Use get_summary (month), get_app_numbers (lifts, balance, weight) and get_body. Summarise strength, body and habits in a few lines, then pick one focus for next month and how to measure it. Save the focus with save_note if you can.' },
+];
 
+// ------------------------------------------------------------------ instructions (ideas 2 and 8)
+function instructions(c: Ctx, notes: { created_at: string; topic: string | null; text: string }[]) {
+  const parts = [
+    "You are the user's coach, working from their own gym app (training, recovery, food, body, cardio). Look at the data, explain what you see in plain words with numbers, and suggest changes.",
+    c.scope === 'coach'
+      ? 'You can suggest changes with suggest_change (the user taps Apply in the app; nothing changes before), log weigh-ins, food, drinks and the morning check-in, and keep notes with save_note. Ask before logging anything the user did not clearly ask for. Save a note when you agree on something that should carry over to future chats.'
+      : 'This address is read only: you cannot change or log anything; tell the user what to change in the app.',
+    'Start with get_overview. Weights are kg as loaded (per side for plate-loaded machines, added load for bodyweight lifts).',
+    RULES_TEXT,
+    `App numbers: ${snapAge(c)}`,
+  ];
+  if (notes.length) parts.push('Your notes from earlier chats (newest first):\n' + notes.map((n) => `- ${n.created_at.slice(0, 10)}${n.topic ? ` [${n.topic}]` : ''}: ${n.text}`).join('\n'));
+  return parts.join('\n\n');
+}
+
+// ------------------------------------------------------------------ server
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const secret = new URL(req.url).pathname.split('/').filter(Boolean).pop() ?? '';
   if (secret.length < 30) return json({ error: 'not found' }, 404);
-  const { data: tok } = await db.from('coach_tokens').select('user_id').eq('token_hash', await sha256(secret)).is('revoked_at', null).maybeSingle();
+  const hash = await sha256(secret);
+  // scope arrives with 0034; before it, every address is read only.
+  let { data: tok, error: tokErr } = await db.from('coach_tokens').select('user_id,scope').eq('token_hash', hash).is('revoked_at', null).maybeSingle();
+  if (tokErr) ({ data: tok } = await db.from('coach_tokens').select('user_id').eq('token_hash', hash).is('revoked_at', null).maybeSingle());
   if (!tok) return json({ error: 'This link was turned off. Make a new one in the app.' }, 401);
-  const uid = tok.user_id as string;
   if (req.method === 'GET') return new Response('Method not allowed', { status: 405, headers: cors });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
 
-  let msg: { jsonrpc: string; id?: number | string; method: string; params?: Record<string, any> } | unknown[];
+  let msg: unknown;
   try { msg = await req.json(); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
+
+  const uid = tok.user_id as string;
+  const scope: Scope = (tok as { scope?: string }).scope === 'coach' ? 'coach' : 'read';
+  let ctx: Ctx | null = null;
+  const context = async (): Promise<Ctx> => {
+    if (ctx) return ctx;
+    const [st] = await soft(rows(db.from('user_settings').select('settings').eq('user_id', uid).is('deleted_at', null).limit(1)), []);
+    const settings = (st?.settings ?? {}) as Record<string, any>;
+    const [sn] = await soft(rows(db.from('coach_snapshots').select('made_at,data').eq('user_id', uid).limit(1)), []);
+    ctx = { uid, scope, tz: settings.pushBrief?.tz || 'Europe/Bucharest', settings, snap: (sn?.data as Snapshot) ?? null, snapAt: sn?.made_at ?? null };
+    return ctx;
+  };
+  const tools = () => TOOLS.filter((t) => scope === 'coach' || !t.write);
+
   const handle = async (m: { id?: number | string; method: string; params?: Record<string, any> }) => {
     const ok = (result: unknown) => ({ jsonrpc: '2.0', id: m.id, result });
     const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } });
@@ -160,20 +559,30 @@ Deno.serve(async (req) => {
     switch (m.method) {
       case 'initialize': {
         const want = m.params?.protocolVersion;
-        db.from('coach_tokens').update({ last_used_at: new Date().toISOString() }).eq('user_id', uid).is('revoked_at', null).then(() => {}, () => {});
-        return ok({ protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'gym-coach', version: '1.0.0' }, instructions: INSTRUCTIONS });
+        db.from('coach_tokens').update({ last_used_at: new Date().toISOString() }).eq('token_hash', hash).then(() => {}, () => {});
+        const c = await context();
+        const notes = await soft(rows(db.from('coach_notes').select('created_at,topic,text').eq('user_id', uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)), []);
+        return ok({ protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {}, prompts: {} },
+          serverInfo: { name: 'gym-coach', version: '2.0.0' }, instructions: instructions(c, notes) });
       }
       case 'ping': return ok({});
-      case 'tools/list': return ok({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: true } })) });
+      case 'tools/list': return ok({ tools: tools().map(({ name, description, inputSchema, write }) => ({ name, description, inputSchema,
+        annotations: write ? { readOnlyHint: false, destructiveHint: false } : { readOnlyHint: true } })) });
       case 'tools/call': {
-        const t = TOOLS.find((x) => x.name === m.params?.name);
-        if (!t) return fail(-32602, `Unknown tool ${m.params?.name}`);
+        const t = tools().find((x) => x.name === m.params?.name);
+        if (!t) return fail(-32602, TOOLS.some((x) => x.name === m.params?.name) ? 'This address is read only. Make a coach address in the app to allow changes.' : `Unknown tool ${m.params?.name}`);
         try {
-          const out = await t.run(uid, (m.params?.arguments ?? {}) as Args);
+          const out = await t.run(await context(), (m.params?.arguments ?? {}) as Args);
           return ok({ content: [{ type: 'text', text: JSON.stringify(out) }] });
         } catch (e) {
-          return ok({ content: [{ type: 'text', text: `Could not read: ${(e as Error).message}` }], isError: true });
+          return ok({ content: [{ type: 'text', text: `${t.write ? 'Could not do it' : 'Could not read'}: ${(e as Error).message}` }], isError: true });
         }
+      }
+      case 'prompts/list': return ok({ prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args ?? [] })) });
+      case 'prompts/get': {
+        const p = PROMPTS.find((x) => x.name === m.params?.name);
+        if (!p) return fail(-32602, `Unknown prompt ${m.params?.name}`);
+        return ok({ description: p.description, messages: [{ role: 'user', content: { type: 'text', text: p.text(m.params?.arguments ?? {}) } }] });
       }
       default: return fail(-32601, `Method not found: ${m.method}`);
     }

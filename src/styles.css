@@ -1000,3 +1000,7 @@ img.blur { filter: blur(18px); }
 .muscle-row { display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0; border-bottom: 1px solid var(--line, rgba(0,0,0,0.06)); }
 .muscle-row .extra { color: #b26a00; }
 @media (prefers-color-scheme: dark) { .muscle-row .extra { color: #f5b942; } }
+
+/* Coach suggestions (0.57.0) */
+.coach-item { padding: 0.6rem 0; border-bottom: 1px solid var(--line, rgba(127,127,127,0.2)); }
+.coach-item:last-child { border-bottom: 0; }
