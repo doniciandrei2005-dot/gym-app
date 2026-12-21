@@ -94,7 +94,7 @@ const snapAge = (c: Ctx) => {
 
 // ------------------------------------------------------------------ how the app's rules work (idea 2)
 const RULES_TEXT = `How the user's app works (coach within this system, don't replace it):
-- Training: a push/pull/legs rotation (settings.training.rotation), abs every other push/pull session. Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
+- Training: a push/pull/legs rotation (settings.training.rotation), abs every other session (leg days included). Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
 - Recommended weights come from e1RM (Brzycki, sets up to maxRepsForProjection reps) over the last e1rmWindowDays days.
 - Stall: 3 counted sessions without a new best e1RM; deload watch when e1RM falls about 5% under the best. A deload is only for lifts with NO progress. Sessions adjusted for recovery don't count for stalls.
 - Push gate: the first set decides whether to stop 2 reps short on the rest of the sets ("2 short (first set)").
