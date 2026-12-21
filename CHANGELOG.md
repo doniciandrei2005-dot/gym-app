@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.59.0 (2026-12-21)
+Abs on leg days too (no migration).
+- Abs are now due every other session whatever the day: push, pull or legs. Leg days are no longer skipped.
+- Abs done on a leg day now count, so the next session is the off day and the exercises keep alternating.
+- A missed abs day still moves to the next session. The "Abs today" switch on Train still lets you turn them on or off for one session.
+- The Claude coach's rules text says the same (takes effect next time the coach function is deployed).
+
 ## 0.58.0 (2026-12-19)
 Morning weigh-in reminder on Today (no migration).
 - Until you weigh in, Today shows a "Step on the scale" card with the weight box right there (and Not fasted), plus your last weigh-in. Adding a weight saves it and the card goes away.

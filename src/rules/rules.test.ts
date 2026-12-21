@@ -122,14 +122,15 @@ describe('rotation and abs', () => {
     expect(daysInARow(['2026-12-11', '2026-12-12', '2026-12-13'], '2026-12-14')).toBe(3);
     expect(daysInARow(['2026-12-11', '2026-12-13'], '2026-12-14')).toBe(1);
   });
-  it('abs every other non-leg session, alternating', () => {
+  it('abs every other session, leg days included, alternating', () => {
     const abs = ['Hanging Straight Leg-Hip Raise', 'Weighted Incline Sit-Up'];
-    expect(absToday('legs', [null], abs)).toBeNull();
-    expect(absToday('push', ['Weighted Incline Sit-Up'], abs)).toBeNull();
-    expect(absToday('push', ['Weighted Incline Sit-Up', null], abs)).toBe('Hanging Straight Leg-Hip Raise');
+    expect(absToday([null], abs)).toBe('Hanging Straight Leg-Hip Raise');
+    expect(absToday(['Weighted Incline Sit-Up'], abs)).toBeNull();
+    expect(absToday(['Weighted Incline Sit-Up', null], abs)).toBe('Hanging Straight Leg-Hip Raise');
     // Missed abs day: due one session later, then the off day follows.
-    expect(absToday('pull', ['Weighted Incline Sit-Up', null, null], abs)).toBe('Hanging Straight Leg-Hip Raise');
-    expect(absToday('push', [null, 'Hanging Straight Leg-Hip Raise'], abs)).toBeNull();
+    expect(absToday(['Weighted Incline Sit-Up', null, null], abs)).toBe('Hanging Straight Leg-Hip Raise');
+    expect(absToday([null, 'Hanging Straight Leg-Hip Raise'], abs)).toBeNull();
+    expect(absToday([], [])).toBeNull();
   });
 });
 

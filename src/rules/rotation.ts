@@ -18,14 +18,14 @@ export function daysInARow(sessionDates: string[], today: string): number {
 }
 
 /**
- * Abs every other non-leg session, alternating exercises.
- * history: non-leg sessions, oldest first, each with the abs exercise done (or null).
+ * Abs every other session (push, pull and legs alike), alternating exercises.
+ * history: rotation sessions, oldest first, each with the abs exercise done (or null).
  */
-export function absToday(dayType: string, nonLegHistory: (string | null)[], absExercises: string[]): string | null {
-  if (dayType === 'legs' || !absExercises.length) return null;
-  const last = nonLegHistory[nonLegHistory.length - 1];
-  if (last !== undefined && last !== null) return null; // abs last non-leg session: off today
-  const lastDone = [...nonLegHistory].reverse().find((x) => x !== null) ?? null;
+export function absToday(history: (string | null)[], absExercises: string[]): string | null {
+  if (!absExercises.length) return null;
+  const last = history[history.length - 1];
+  if (last !== undefined && last !== null) return null; // abs last session: off today
+  const lastDone = [...history].reverse().find((x) => x !== null) ?? null;
   if (lastDone === null) return absExercises[0];
   const i = absExercises.indexOf(lastDone);
   return absExercises[(i + 1) % absExercises.length];

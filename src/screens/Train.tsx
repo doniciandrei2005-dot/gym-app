@@ -103,7 +103,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const countSets = (id: string) => d.sets.filter((x) => x.session_id === id).length;
   const [day, setDay] = useState(sug.dayType);
   useEffect(() => setDay(sug.dayType), [sug.dayType]);
-  const ab = useMemo(() => absPlan(d, s, day), [d, s, day]);
+  const ab = useMemo(() => absPlan(d, s), [d, s]);
   const [absOn, setAbsOn] = useState(!!ab.suggested);
   useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
   const [body] = useBody();
@@ -327,7 +327,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
         </ol>
         {ab.next && (
           <Switch label="Abs today" checked={absOn} onChange={setAbsOn}
-            hint={ab.suggested ? 'Due this session' : day === 'legs' ? 'Off on leg days' : 'Not due, done last session'} />
+            hint={ab.suggested ? 'Due this session' : 'Not due, done last session'} />
         )}
       </section>
       <Freshness d={d} s={s} model={model} planned={preview.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))} />
