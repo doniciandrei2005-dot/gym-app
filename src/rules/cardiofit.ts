@@ -94,23 +94,27 @@ export function findIntervals(hr: Hr[], n: number, hardMin: number, easyMin: num
 }
 
 export interface Efficiency { date: string; wpb: number; /** Last peak minus the first, bpm. */ climb: number }
-/** Hard watts ÷ average peak heart rate, per 4x4 with a peak on every interval. Up over months = fitter. */
-export function wattsPerBeat(cardio: CardioLite[]): Efficiency[] {
+/**
+ * Hard watts for each beat above resting, per 4x4 with a peak on every interval. Up over months = fitter. Dividing by
+ * the whole heart rate (before 0.64) rose with harder riding alone, because the resting part does not grow with work.
+ */
+export function wattsPerBeat(cardio: CardioLite[], rest: number): Efficiency[] {
   return cardio.filter((c) => c.kind === '4x4' && c.hard_watts && c.intervals.length >= 3 && c.intervals.every((i) => i.peak_hr))
     .map((c) => {
       const p = c.intervals.map((i) => i.peak_hr!);
-      return { date: c.date, wpb: Math.round((c.hard_watts! / mean(p)!) * 1000) / 1000, climb: p[p.length - 1] - p[0] };
+      return { date: c.date, wpb: Math.round((c.hard_watts! / Math.max(20, mean(p)! - rest)) * 1000) / 1000, climb: p[p.length - 1] - p[0] };
     }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** What the trend says: from 4 sessions, the last two against the first two of the latest 8. Heart rate at the same
- *  work varies by about 3% from day to day (Buchheit 2014), so smaller changes read as no clear change. */
+ *  work varies by about 3% from day to day (Buchheit 2014), which is about 5% of the beats above resting, so smaller
+ *  changes read as no clear change. */
 export function efficiencyTrend(xs: Efficiency[]): { pct: number; dir: 'up' | 'down' | 'flat' } | { need: number } {
   if (xs.length < 4) return { need: 4 - xs.length };
   const y = xs.slice(-8).map((x) => x.wpb);
   const a = mean(y.slice(0, 2))!, b = mean(y.slice(-2))!;
   const pct = r1((b / a - 1) * 100);
-  return { pct, dir: pct >= 3 ? 'up' : pct <= -3 ? 'down' : 'flat' };
+  return { pct, dir: pct >= 5 ? 'up' : pct <= -5 ? 'down' : 'flat' };
 }
 
 // ---------------------------------------------------------------- monthly bike check
@@ -128,6 +132,17 @@ export function checkVo2max(watts: number, hr: number, kg: number, max: number, 
   const s = share(hr, max, rest);
   if (s < 0.5 || s > 0.85 || kg <= 0) return null;
   return r1((bikeVo2(watts, kg, sex) - 3.5) / s + 3.5);
+}
+
+/**
+ * VO2max from a 4x4 (idea 111): the same method with the highest peak of the ride. It leans on your max heart rate and
+ * on 4 minutes being nearly steady, so the level is rough and only the trend over rides says something.
+ */
+export function rideVo2max(c: CardioLite, kg: number | null, max: number | null, rest: number, sex: 'male' | 'female'): number | null {
+  const ps = c.intervals.map((i) => i.peak_hr).filter((x): x is number => !!x);
+  if (c.kind !== '4x4' || !c.hard_watts || ps.length < 3 || !kg || !max) return null;
+  const s = share(Math.max(...ps), max, rest);
+  return s < 0.6 ? null : r1((bikeVo2(c.hard_watts, kg, sex) - 3.5) / s + 3.5);
 }
 
 /** Watts for the check: the same as last time (so checks compare), else the watts expected at 70% of your range from the last 4x4. */
@@ -163,10 +178,15 @@ export function sessionPoints(c: ScoreRow, hr: Hr[], max: number, rest: number, 
   return Math.round((c.minutes ?? 0) * s * a * Math.exp(k * s));
 }
 
-/** This week's points against the average of the 4 weeks before (null with under 2 weeks of history). */
-export function weekScore(rows: { date: string; points: number }[], monday: string): { now: number; usual: number | null } {
-  const sum = (from: string) => rows.filter((r) => r.date >= from && r.date <= addDays(from, 6)).reduce((n, r) => n + r.points, 0);
+export interface WeekScore { now: number; /** The usual week up to the same weekday. */ sameDays: number | null; /** A whole usual week. */ usual: number | null; /** Lowest and highest of those weeks. */ range: { lo: number; hi: number } | null }
+/** This week's points against the 4 weeks before: up to the same weekday, and whole (null with under 2 weeks of history). */
+export function weekScore(rows: { date: string; points: number }[], monday: string, today: string): WeekScore {
+  const sum = (from: string, days = 6) => rows.filter((r) => r.date >= from && r.date <= addDays(from, days)).reduce((n, r) => n + r.points, 0);
   const first = rows.reduce<string | null>((m, r) => (!m || r.date < m ? r.date : m), null);
   const weeks = [1, 2, 3, 4].map((i) => addDays(monday, -7 * i)).filter((w) => first !== null && addDays(w, 6) >= first);
-  return { now: sum(monday), usual: weeks.length >= 2 ? Math.round(mean(weeks.map(sum))!) : null };
+  const now = sum(monday);
+  if (weeks.length < 2) return { now, sameDays: null, usual: null, range: null };
+  const day = Math.min(6, Math.max(0, Math.round((Date.parse(today) - Date.parse(monday)) / 864e5)));
+  const full = weeks.map((w) => sum(w));
+  return { now, sameDays: Math.round(mean(weeks.map((w) => sum(w, day)))!), usual: Math.round(mean(full)!), range: { lo: Math.min(...full), hi: Math.max(...full) } };
 }

@@ -32,7 +32,7 @@ import { countsAs } from '../rules/cardioplan';
 import { weekStart } from '../rules/stats';
 import { PlanWeek } from './today/PlanWeek';
 import { nextWatts } from '../rules/cardio';
-import { cardioPlanFor, maxHrOf, restHr } from '../data/cardioplan';
+import { cardioPlanFor, fourByFourOf, maxHrOf, restHr } from '../data/cardioplan';
 import { SleepCard } from './today/SleepSteps';
 import { DrinksCard } from './today/Drinks';
 import { MovementCard } from './today/Movement';
@@ -435,7 +435,7 @@ function CheckinDue({ s, log }: { s: Settings; log: BodyLog | null }) {
 function CardioCard({ s, log, t, b }: { s: Settings; log: BodyLog | null; t: TrainingData | null; b: BodyData }) {
   const plan = cardioPlanFor(s, t, b, log);
   if (!plan?.today) return null;
-  const w = nextWatts(log!.cardio, s.cardio.fourByFour, localDate()).watts;
+  const w = nextWatts(log!.cardio, fourByFourOf(s, log!.cardio), localDate()).watts;
   return (
     <section class="card next" onClick={() => go('cardio')}>
       <div>

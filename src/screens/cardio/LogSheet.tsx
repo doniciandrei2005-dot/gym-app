@@ -5,7 +5,7 @@ import type { Settings } from '../../config/defaults';
 import type { BodyLog, Cardio as CardioRow, Interval } from '../../data/bodylog';
 import { save, patch } from '../../data/outbox';
 import { watchTwin } from '../../data/cardioplan';
-import { isHardKind, sprintReps } from '../../rules/cardio';
+import { isHardKind, MAX_NOTE, sprintReps } from '../../rules/cardio';
 import { SHORT } from '../../rules/cardioplan';
 import type { IntervalHr } from '../../rules/cardiofit';
 import type { RideResult } from './Ride';
@@ -24,7 +24,7 @@ export function LogSheet({ s, log, update, spec, watts, onClose }: {
   const { row, ride, found } = spec;
   const fb = s.cardio.fourByFour;
   const [kind, setKind] = useState(spec.kind);
-  const hardKind = isHardKind(kind);
+  const hardKind = isHardKind(kind), isMax = ride?.kind === 'max';
   const [date, setDate] = useState(row?.date ?? (ride ? localDate(new Date(ride.from)) : localDate()));
   const [hard, setHard] = useState(str(row?.hard_watts ?? ride?.watts ?? (kind === 'short' ? watts.short : watts['4x4'])));
   const [easy, setEasy] = useState(str(row?.easy_watts));
@@ -32,28 +32,28 @@ export function LogSheet({ s, log, update, spec, watts, onClose }: {
     : fb.warmupMin + fb.intervals * fb.hardMin + (fb.intervals - 1) * fb.easyMin + fb.cooldownMin;
   const [minutes, setMinutes] = useState(str(row?.minutes ?? (ride ? Math.round((ride.to - ride.from) / 60000) : null)));
   const [avg, setAvg] = useState(str(row?.hr_avg));
-  const [note, setNote] = useState(row?.note ?? '');
+  const [note, setNote] = useState(row?.note ?? (isMax ? MAX_NOTE : ''));
   const [checkHr, setCheckHr] = useState('');
   const count = kind === 'short' ? SHORT.sets : fb.intervals;
   const [ivs, setIvs] = useState(() => {
     if (row && isHardKind(row.kind) && row.intervals.length) return row.intervals.map((i) => ({ ...i, done: true, hr: str(i.peak_hr) }));
     return [...Array(count).keys()].map((k) => {
       const w = ride?.intervals.find((x) => x.n === k + 1), f = found?.[k];
-      return { n: k + 1, watts: null as number | null, peak_hr: null as number | null, arm_help: w?.arm_help ?? false, from: w?.from ?? f?.from, to: w?.to ?? f?.to, done: !ride || !!w, hr: str(f?.peak) };
+      return { n: k + 1, watts: null as number | null, peak_hr: null as number | null, arm_help: w?.arm_help ?? false, from: w?.from ?? f?.from, to: w?.to ?? f?.to, drop: f?.drop as number | null | undefined, done: !ride || !!w, hr: str(f?.peak) };
     });
   });
   const [reps, setReps] = useState(row?.kind === 'sprint' ? row.intervals.length : sprintReps(s.cardio.sprint));
   const setIv = (n: number, ch: Partial<(typeof ivs)[number]>) => setIvs(ivs.map((x) => (x.n === n ? { ...x, ...ch } : x)));
 
   // The Watch already added this ride as a plain one: put the watts on that entry.
-  const twin = !row && hardKind ? watchTwin(log.cardio, date, ride) : null;
+  const twin = !row && (hardKind || isMax) ? watchTwin(log.cardio, date, ride) : null;
   const [same, setSame] = useState(true);
   const target = row ?? (twin && same ? twin : null);
 
   function submit() {
     const hw = num(hard);
     const intervals: Interval[] = hardKind
-      ? ivs.filter((x) => x.done).map((x) => ({ n: x.n, watts: hw, peak_hr: num(x.hr), arm_help: x.arm_help, ...(x.from && x.to ? { from: x.from, to: x.to } : {}) }))
+      ? ivs.filter((x) => x.done).map((x) => ({ n: x.n, watts: hw, peak_hr: num(x.hr), arm_help: x.arm_help, ...(x.from && x.to ? { from: x.from, to: x.to } : {}), ...(x.drop !== undefined ? { drop: x.drop } : {}) }))
       : kind === 'sprint' ? [...Array(reps).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: null, arm_help: false })) : [];
     const peak = Math.max(0, ...intervals.map((i) => i.peak_hr ?? 0));
     const fields = {
@@ -82,13 +82,13 @@ export function LogSheet({ s, log, update, spec, watts, onClose }: {
 
   const time = (x: string | null) => (x ? new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
   return (
-    <Sheet title={ride ? 'Save your ride' : row && row.kind === kind ? 'Edit cardio' : `Log ${hardKind ? KIND[kind] : 'cardio'}`} onClose={onClose} closeLabel={ride ? 'Discard' : 'Cancel'} full>
+    <Sheet title={isMax ? 'Save your test' : ride ? 'Save your ride' : row && row.kind === kind ? 'Edit cardio' : `Log ${hardKind ? KIND[kind] : 'cardio'}`} onClose={onClose} closeLabel={ride ? 'Discard' : 'Cancel'} full>
       <div class="form">
         {!row && !ride && (
           <div class="segmented small-seg">
             {(['4x4', 'short', 'easy', 'sprint', 'other'] as const).map((x) => <button class={kind === x ? 'seg on' : 'seg'} onClick={() => {
               setKind(x);
-              if (isHardKind(x)) { setHard(str(x === 'short' ? watts.short : watts['4x4'])); setIvs([...Array(x === 'short' ? SHORT.sets : fb.intervals).keys()].map((k) => ({ n: k + 1, watts: null, peak_hr: null, arm_help: false, from: undefined, to: undefined, done: true, hr: '' }))); }
+              if (isHardKind(x)) { setHard(str(x === 'short' ? watts.short : watts['4x4'])); setIvs([...Array(x === 'short' ? SHORT.sets : fb.intervals).keys()].map((k) => ({ n: k + 1, watts: null, peak_hr: null, arm_help: false, from: undefined, to: undefined, drop: undefined, done: true, hr: '' }))); }
             }}>{KIND[x]}</button>)}
           </div>
         )}

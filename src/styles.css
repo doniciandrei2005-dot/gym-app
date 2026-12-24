@@ -1123,3 +1123,21 @@ img.blur { filter: blur(18px); }
 .link { padding-inline: 0.5rem; } .link.inline { min-height: 0; padding: 0.7rem 0; margin: -0.7rem 0; }
 .icon-sm, .icon-btn, .mini-stepper button, .zoom-btn { min-width: 44px; min-height: 44px; }
 button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
+
+/* Cardio numbers (0.64.0) */
+.chart .band { fill: var(--accent); opacity: 0.12; }
+.multi .mline { fill: none; stroke: var(--ms); stroke-width: 2; stroke-linejoin: round; }
+.multi .mdot { fill: var(--ms); stroke: var(--card); stroke-width: 1; } .multi .mdot.hollow { fill: var(--card); stroke: var(--ms); stroke-width: 1.5; }
+.ms-a { --ms: var(--accent); } .ms-b { --ms: var(--down); } .ms-c { --ms: var(--green); }
+.mkey { display: grid; gap: 0.15rem; font-size: 0.875rem; margin-top: 0.35rem; }
+.mkey > span { display: flex; align-items: baseline; gap: 0.4rem; } .mkey strong { margin-left: auto; font-variant-numeric: tabular-nums; } .mkey small { min-width: 3.4rem; text-align: right; }
+.mkey i { width: 0.65rem; height: 0.65rem; background: var(--ms); border-radius: 50%; } .mkey .ms-b i { border-radius: 2px; } .mkey .ms-c i { border-radius: 1px; transform: rotate(45deg) scale(0.85); }
+.ride-graph .iv { fill: var(--accent); opacity: 0.1; }
+.chart .line.was { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.need { margin: 0.7rem 0 0.3rem; } .need p { margin: 0 0 0.4rem; }
+.seg-3 { display: grid; grid-template-columns: repeat(3, 1fr); }
+.card .segmented + .chart, .card .segmented + .zoomable { margin-top: 0.7rem; }
+.secondary.ride-go { width: 100%; }
+.totals td:first-child { text-align: left; }
+.multi { padding-top: 2.4rem; }
+.stat-tiles + .card { margin-top: 0.6rem; }

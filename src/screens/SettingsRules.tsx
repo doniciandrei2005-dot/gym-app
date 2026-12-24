@@ -84,8 +84,9 @@ export const GROUPS: Group[] = [
     fields: [
       { path: 'cardio.fourByFour.startWatts', label: '4x4 start watts', kind: 'int', unit: 'W', nullable: true, hint: 'Only used before your first 4x4.' },
       { path: 'cardio.fourByFour.wattsStep', label: 'Watts added after a clean 4x4', kind: 'int', unit: 'W', hint: 'Double when heart rate stayed under the band.' },
-      { path: 'cardio.fourByFour.hrBand.min', label: 'Peak HR band from', kind: 'int', unit: 'bpm', nullable: true },
-      { path: 'cardio.fourByFour.hrBand.max', label: 'Peak HR band to', kind: 'int', unit: 'bpm', nullable: true },
+      { path: 'cardio.fourByFour.hrBandAuto', label: 'Peak HR band follows my max heart rate', kind: 'bool' },
+      { path: 'cardio.fourByFour.hrBand.min', label: 'My own peak HR band from', kind: 'int', unit: 'bpm', nullable: true, hint: 'Changing it turns "follows my max" off.' },
+      { path: 'cardio.fourByFour.hrBand.max', label: 'My own peak HR band to', kind: 'int', unit: 'bpm', nullable: true },
       { path: 'cardio.sprint.enabled', label: 'Sprint finisher after push and pull', kind: 'bool' },
       { path: 'cardio.steps.dailyGoal', label: 'Daily steps goal', kind: 'int', nullable: true, placeholder: 'none: my 4-week average' },
     ],
@@ -204,7 +205,7 @@ function GroupSheet({ g, s, onClose, onSaved }: { g: Group; s: Settings; onClose
       const fb = ((change.cardio as Record<string, unknown> | undefined)?.fourByFour ?? {}) as Record<string, unknown>;
       delete fb.hrBand;
       if (lo !== (s.cardio.fourByFour.hrBand?.min ?? null) || hi !== (s.cardio.fourByFour.hrBand?.max ?? null)) {
-        change = mergeInto(change, { cardio: { fourByFour: { hrBand: lo !== null && hi !== null ? { min: lo, max: hi } : null } } });
+        change = mergeInto(change, { cardio: { fourByFour: { hrBand: lo !== null && hi !== null ? { min: lo, max: hi } : null, ...(lo !== null && hi !== null ? { hrBandAuto: false } : {}) } } });
       }
     }
     if (!Object.keys(change).length) { onClose(); return; }

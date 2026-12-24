@@ -9,6 +9,7 @@ import { suggestedDay } from './plan';
 import { verdictFor } from '../rules/recovery';
 import { outlook, type OutlookDay } from '../rules/habits5';
 import { tripDates } from '../rules/plan5';
+import { withBand } from '../rules/cardio';
 import { weekStart } from '../rules/stats';
 import { ownHrMax } from '../rules/cardiofit';
 import { countsAs, weekPlan, type CardioPlan } from '../rules/cardioplan';
@@ -20,7 +21,19 @@ export function restHr(): number { const v = Number(localStorage.getItem(REST_KE
 export function storeRestHr(v: number) { localStorage.setItem(REST_KEY, String(v)); }
 
 export const ageOf = (s: Settings) => (s.profile.birthYear ? new Date().getFullYear() - s.profile.birthYear : null);
+/** Weeks of Watch workouts the cardio numbers load. */
+export const CARDIO_WEEKS = 12;
+
 export const maxHrOf = (s: Settings, cardio: Cardio[]) => ownHrMax(cardio.map((c) => c.hr_peak), ageOf(s), s.profile.hrMax);
+
+/** The 4x4 settings with your heart-rate band. */
+export const fourByFourOf = (s: Settings, cardio: Cardio[]) => withBand(s.cardio.fourByFour, maxHrOf(s, cardio), !!s.profile.hrMax);
+
+/** Your weight on a day: the weigh-in closest to it within 30 days. */
+export function weightOn(b: BodyData | null, date: string): number | null {
+  const gap = (d: string) => Math.abs(Date.parse(d) - Date.parse(date)) / 864e5;
+  return (b?.weighIns ?? []).filter((w) => gap(w.date) <= 30).sort((p, q) => gap(p.date) - gap(q.date))[0]?.weight_kg ?? null;
+}
 
 /** The lifting outlook of the next `n` days, with `rest` as the days you marked as rest. */
 export function daysAhead(s: Settings, t: TrainingData, b: BodyData, n: number, rest: string[], party: string[], checkinDue: string | null = null): OutlookDay[] {

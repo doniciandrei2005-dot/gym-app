@@ -159,7 +159,7 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
 
 /** Daily bars from a baseline, each with its own colour class; optional reference line. */
 type BarProps = {
-  bars: { date: string; y: number | null; cls: string; note?: string }[]; unit: string; height?: number; ref?: number; refLabel?: string;
+  bars: { date: string; y: number | null; cls: string; note?: string }[]; unit: string; height?: number; ref?: number; refLabel?: string; /** Shaded range behind the bars. */ band?: { lo: number; hi: number };
   yMax?: number; label: string; fmt?: (v: number) => string; summary?: string | false; trend?: boolean; flat?: number;
 };
 export function BarChart(p: BarProps) {
@@ -169,14 +169,14 @@ export function BarChart(p: BarProps) {
     return bars.filter((b) => b.y !== null).length < 2 ? <p class="muted small">Not enough data in this range.</p> : <Bars {...p} bars={bars} height={h ?? p.height} />;
   }} />;
 }
-function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: number) => String(Math.round(v)), summary, trend = true, flat }: BarProps) {
+function Bars({ bars, unit, height = 130, ref, refLabel, band, yMax, label, fmt = (v: number) => String(Math.round(v)), summary, trend = true, flat }: BarProps) {
   const vals = bars.filter((b) => b.y !== null);
   const pts = vals.map((b) => ({ date: b.date, y: b.y! }));
   const fit = trend ? linFit(pts) : null;
   const tt = trendText(fit, unit, fmt, flat ?? spanOf(pts) * 0.03);
   const sum0 = summary === false ? null : summary ?? barSummary(bars, unit, fmt);
   const sum = [sum0, tt ? (tt === 'no clear trend' ? tt : `trend ${tt}`) : null].filter(Boolean).join(' · ') || null;
-  const f = frame(bars.map((b) => b.date), [...vals.map((b) => b.y!), yMax ?? 0, ref ?? 0], height, 0, yMax);
+  const f = frame(bars.map((b) => b.date), [...vals.map((b) => b.y!), yMax ?? 0, ref ?? 0, band?.hi ?? 0], height, 0, yMax);
   const n = bars.length;
   // Each bar gets its own slot: the first and last sit half a slot in from the edges, so none overlap.
   const slot = (W - PAD_L - PAD_R) / n;
@@ -196,6 +196,7 @@ function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: 
             <text class="axis" x={PAD_L - 5} y={f.sy(v) + 3.5} text-anchor="end">{v}</text>
           </g>
         ))}
+        {band && <rect class="band" x={PAD_L} width={W - PAD_L - PAD_R} y={f.sy(band.hi)} height={Math.max(2, f.sy(band.lo) - f.sy(band.hi))} />}
         {bars.map((b) => b.y !== null && (
           <rect class={'bar ' + b.cls + (b.date === show ? ' on' : '')} x={sx(b.date) - bw / 2} width={bw}
             y={f.sy(b.y)} height={Math.max(1, f.sy(0) - f.sy(b.y))} rx={Math.min(3, bw / 2)} />
@@ -209,6 +210,50 @@ function Bars({ bars, unit, height = 130, ref, refLabel, yMax, label, fmt = (v: 
       <figcaption class="readout">
         <strong>{fmtDay(show, false)}</strong>
         <span>{at && at.y !== null ? `${fmt(at.y)} ${unit}` : 'no data'}{at?.note ? ` (${at.note})` : ''}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Up to 3 series of the same unit on one chart; each has its own colour and dot shape, and a key that shows the value picked. */
+export interface Series { name: string; cls: 'a' | 'b' | 'c'; pts: Pt[] }
+export function MultiLine({ label, unit, series, fmt = (v: number) => v.toFixed(1), height = 190 }: { label: string; unit: string; series: Series[]; fmt?: (v: number) => string; height?: number }) {
+  if (series.reduce((n, s) => n + s.pts.length, 0) < 2) return <p class="muted small">Not enough data for a chart yet.</p>;
+  return <Zoomable label={label} render={(from, h) => {
+    const xs = series.map((s) => ({ ...s, pts: from ? s.pts.filter((p) => p.date >= from) : s.pts }));
+    return xs.reduce((n, s) => n + s.pts.length, 0) < 2 ? <p class="muted small">Not enough data in this range.</p> : <Multi label={label} unit={unit} series={xs} fmt={fmt} height={h ?? height} />;
+  }} />;
+}
+function Multi({ label, unit, series, fmt, height }: { label: string; unit: string; series: Series[]; fmt: (v: number) => string; height: number }) {
+  const all = series.flatMap((s) => s.pts);
+  const f = frame(all.map((p) => p.date), all.map((p) => p.y), height);
+  const dates = [...new Set(all.map((p) => p.date))].sort();
+  const { pick, onPointer } = usePick(dates, f.sx);
+  const show = pick && dates.includes(pick) ? pick : dates[dates.length - 1];
+  const dot = (s: Series, p: Pt) => {
+    const x = f.sx(p.date), y = f.sy(p.y), r = p.date === show ? 5 : 3.5;
+    const c = p.hollow ? 'mdot hollow' : 'mdot';
+    return s.cls === 'a' ? <circle class={c} cx={x} cy={y} r={r} /> : s.cls === 'b' ? <rect class={c} x={x - r} y={y - r} width={2 * r} height={2 * r} rx={1} />
+      : <path class={c} d={`M${x},${y - r * 1.3}L${x + r * 1.3},${y}L${x},${y + r * 1.3}L${x - r * 1.3},${y}Z`} />;
+  };
+  /** The value on the picked day, else the latest one before it. */
+  const at = (s: Series) => [...s.pts].filter((p) => p.date <= show).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  return (
+    <figure class="chart multi">
+      <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} onPointerDown={onPointer} onPointerMove={(e) => e.buttons && onPointer(e)}>
+        {f.ticks.map((v) => <g><line class="grid" x1={PAD_L} x2={W - PAD_R} y1={f.sy(v)} y2={f.sy(v)} /><text class="axis" x={PAD_L - 5} y={f.sy(v) + 3.5} text-anchor="end">{v}</text></g>)}
+        <text class="axis" x={PAD_L} y={height - 4}>{fmtDay(dates[0], false)}</text>
+        <text class="axis" x={W - PAD_R} y={height - 4} text-anchor="end">{fmtDay(dates[dates.length - 1], false)}</text>
+        <line class="cursor" x1={f.sx(show)} x2={f.sx(show)} y1={PAD_T} y2={height - PAD_B} />
+        {series.map((s) => (
+          <g class={'ms-' + s.cls}>
+            {s.pts.length > 1 && <path class="mline" d={'M' + s.pts.map((p) => `${f.sx(p.date).toFixed(1)},${f.sy(p.y).toFixed(1)}`).join('L')} />}
+            {s.pts.map((p) => dot(s, p))}
+          </g>
+        ))}
+      </svg>
+      <figcaption class="mkey">
+        {series.filter((s) => s.pts.length).map((s) => { const p = at(s); return <span class={'ms-' + s.cls}><i /><span>{s.name}</span><strong>{p ? `${fmt(p.y)} ${unit}` : '–'}</strong>{p && <small class="muted">{fmtDay(p.date, false)}</small>}</span>; })}
       </figcaption>
     </figure>
   );

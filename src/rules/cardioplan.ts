@@ -1,7 +1,7 @@
 // The week's cardio around lifting (24 Dec), and the steps of the interval timer.
 import type { Settings } from '../config/defaults';
 import { addDays } from '../lib/dates';
-import { isHardKind } from './cardio';
+import { isHardKind, isMaxTest } from './cardio';
 import type { OutlookDay } from './habits5';
 import { effortOf } from './cardiofit';
 
@@ -15,11 +15,11 @@ export type Goal = 'hold' | 'build';
 export const GOALS: Record<Goal, { hard: number; total: number }> = { hold: { hard: 1, total: 2 }, build: { hard: 2, total: 3 } };
 export const BUILD_WEEKS = 8;
 
-export interface PlanRow { date: string; kind: string; minutes: number | null; hr_avg: number | null; modality?: string | null }
+export interface PlanRow { date: string; kind: string; minutes: number | null; hr_avg: number | null; modality?: string | null; note?: string | null }
 
 /** What a session counts as in the weekly plan. Walks count only when they get you to a moderate heart rate. */
 export function countsAs(c: PlanRow, max: number | null, rest: number): 'hard' | 'easy' | null {
-  if (isHardKind(c.kind)) return 'hard';
+  if (isHardKind(c.kind) || isMaxTest(c)) return 'hard';
   if (c.kind === 'sprint') return 'easy';
   if (c.kind === 'check' || (c.minutes ?? 0) < 20) return null;
   const e = c.hr_avg && max ? effortOf(c.hr_avg, max, rest) : null;
@@ -135,6 +135,21 @@ export function timerSteps(kind: '4x4' | 'short', fb: FourByFour, watts: number 
   }
   out.push({ kind: 'cool', label: 'Cool down', sec: fb.cooldownMin * 60, watts: null });
   return out;
+}
+
+/**
+ * The max heart rate test (idea 113), as NTNU's exercise group describes it: a good warm-up, two hard 4-minute
+ * intervals with 3 easy minutes, then a third where you speed up after 2 minutes and go on until you can't.
+ */
+export function maxTestSteps(fb: FourByFour, watts: number | null): Step[] {
+  const hard = (n: number, sec: number, label: string, w = watts): Step => ({ kind: 'hard', label, sec, watts: w, n });
+  const easy: Step = { kind: 'easy', label: 'Easy', sec: 180, watts: null };
+  return [
+    { kind: 'warm', label: 'Warm up until you sweat', sec: Math.max(10, fb.warmupMin) * 60, watts: null },
+    hard(1, 240, 'Hard 1 of 2'), easy, hard(2, 240, 'Hard 2 of 2'), easy,
+    hard(3, 120, 'Hard, then all out'), hard(4, 240, 'All out: keep adding watts', null),
+    { kind: 'cool', label: 'Cool down', sec: 600, watts: null },
+  ];
 }
 
 export const totalSec = (steps: Step[]) => steps.reduce((n, s) => n + s.sec, 0);
