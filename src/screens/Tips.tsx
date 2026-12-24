@@ -239,8 +239,9 @@ function TipCard({ tip, open, onToggle, onSnooze, onApply, days }: { tip: Tip; o
       )}
       <div class="tip-foot">
         {tip.sources.length > 0 && <button class="link inline" onClick={onToggle}>{open ? 'Hide source' : 'Source'}</button>}
-        {tip.route && <button class="link inline" onClick={() => go(tip.route!)}>Open</button>}
+        {tip.route && !tip.cta && <button class="link inline" onClick={() => go(tip.route!)}>Open</button>}
         {tip.group !== 'patterns' && <button class="link inline muted" onClick={onSnooze} title={`Hide for ${days} days`}>Not now</button>}
+        {tip.cta && <button class="primary pill" onClick={() => go(tip.route!)}>{tip.cta}</button>}
         {tip.apply && (applied
           ? <span class="ok-text small">Saved</span>
           : <button class="primary pill" onClick={() => { onApply(); setApplied(true); }}>{applyLabel(tip.apply)}</button>)}

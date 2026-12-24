@@ -8,8 +8,8 @@ const S = (date: string, sets: [number, number][], counted = true): StatSession 
   ({ id: 's' + n++, date, counted, sets: sets.map(([weight, reps], i) => ({ weight, reps, bodyweight: null, set_number: i + 1 })) });
 
 describe('e1RM and change', () => {
-  it('uses sets of 10 or fewer; longer sets count as 10 when alone', () => {
-    expect(sessionE1rm(ex, [{ weight: 100, reps: 12, bodyweight: null, set_number: 1 }, { weight: 100, reps: 8, bodyweight: null, set_number: 2 }], 10)).toBeCloseTo(124.14, 1);
+  it('longer sets count as 10, also next to a shorter one (idea 157, was: only when alone)', () => {
+    expect(sessionE1rm(ex, [{ weight: 100, reps: 12, bodyweight: null, set_number: 1 }, { weight: 100, reps: 8, bodyweight: null, set_number: 2 }], 10)).toBeCloseTo(133.33, 1);
     expect(sessionE1rm(ex, [{ weight: 100, reps: 12, bodyweight: null, set_number: 1 }], 10)).toBeCloseTo(133.33, 1);
   });
   it('change = first session since start vs best of the last 2', () => {

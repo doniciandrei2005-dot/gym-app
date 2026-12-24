@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.72.1 (2026-12-24)
+Four misleading numbers (ideas 157-160) and one volume tip instead of two (162). No migration.
+- Strength: a set of more than 10 reps now counts as at least 10 in the charts, records and stalls, also when the session has a shorter set. One more rep at the same weight no longer reads as a drop. The weights the app plans are worked out as before.
+- A lift that is on two days: when the other day did clearly better in the last 3 weeks, today's plan meets it halfway, at most one step heavier. The reason says so.
+- Target check: one that had too few weigh-ins comes back as soon as both weeks have enough, instead of two weeks later.
+- Tips: muscles you are resting because of an injury or a sore lift get no advice to add sets or swap. The two long lists about sets and days are one tip on the three muscles that get least, with a button to a ready draft in the program lab.
+
 ## 0.72.0 (2026-12-24)
 Faster, cleaner logging (ideas 152-156, no migration).
 - Food search: 188 everyday foods come first, with short names, and are found by their Romanian names too, with or without accents. Words match from their start, so "unt" no longer finds "mountain". The rest of the USDA list is still there below.

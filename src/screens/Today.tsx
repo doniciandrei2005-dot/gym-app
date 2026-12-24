@@ -1,5 +1,5 @@
 import { stepsSummary } from '../rules/cardio';
-import { checkSchedule } from '../rules/target';
+import { openCheck } from '../rules/target';
 import { dayLoad, effortTarget, effortText, unloggedMinutes } from '../rules/effort';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Fragment } from 'preact';
@@ -160,7 +160,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
             <button class="primary pill">{v.verdict === 'rest' ? 'Plan' : 'Start'}</button>
           </section>
         ));
-      case 'glance': return <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
+      case 'glance': return <Glance checkReady={!!f && !!openCheck(today, s.nutrition.targetCheck, f.targets, flagged)?.open} s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
       case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} />;
       case 'drinks': return <DrinksCard food={f} d={d} s={s} weight={avg.avg} update={update}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
@@ -194,7 +194,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     on('next') && (active ? { key: 'session', label: `${dayName(active.dayType)} in progress`, state: 'todo' } : doneToday.length ? { key: 'session', label: `${doneToday.map((x) => dayName(x.day_type)).join(' + ')} done`, state: 'done' }
       : next && { key: 'session', label: dayName(next.dayType), detail: restDay ? 'Rest is better today' : pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : 'Today\'s session', state: restDay ? 'soft' : 'todo' }),
     on('cardio') && (rode ? { key: 'ride', label: 'Ride done', state: 'done' } : rides?.today && { key: 'ride', label: rides.today === 'hard' ? '4x4 ride' : 'Easy ride', detail: rides.today === 'hard' ? 'Best day for the hard one' : '20 to 45 min, talking pace', state: 'todo' }),
-    !!f && !!checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && { key: 'target', label: 'Calorie target check', detail: 'Ready: takes a minute', state: 'todo' },
+    !!f && !!openCheck(today, s.nutrition.targetCheck, f.targets, flagged)?.open && { key: 'target', label: 'Calorie target check', detail: 'Ready: takes a minute', state: 'todo' },
     sunday && (s.training.weekPlanned === nextMonday ? { key: 'plan', label: 'Next week planned', state: 'done' } : { key: 'plan', label: 'Plan next week', detail: 'Rest days, rides, parties and trips', state: 'todo' }),
     !!f && { key: 'creatine', label: foodDay?.creatine ? 'Creatine' : 'Take creatine', state: foodDay?.creatine ? 'done' : 'todo' },
     !!f && hour >= 20 && f.entries.some((e) => e.date === today) && (foodDay?.status === 'logged' ? { key: 'finish', label: 'Food log finished', state: 'done' } : { key: 'finish', label: 'Finish today\'s food log', detail: 'So today counts in your averages', state: 'todo' }),
@@ -392,7 +392,8 @@ function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk
 }
 
 /** Three headline numbers (idea 3): food left, steps, weight. Each opens its screen; creatine tick below. */
-function Glance({ s, f, update, log, weight, weightLow, weighedToday, parties, allowed }: {
+function Glance({ checkReady, s, f, update, log, weight, weightLow, weighedToday, parties, allowed }: {
+  checkReady: boolean;
   s: Settings; f: FoodData | null; update: (d: FoodData) => void; log: BodyLog | null;
   weight: number | null; weightLow: boolean; weighedToday: boolean; parties: number; allowed: number;
 }) {
@@ -430,7 +431,7 @@ function Glance({ s, f, update, log, weight, weightLow, weighedToday, parties, a
           <button class={took ? 'toggle on' : 'toggle'} aria-pressed={took} onClick={async () => update(await saveDay(f, today, { creatine: !took }))}>
             {took ? 'Creatine taken' : 'Creatine'}{streak > 1 ? ` · ${streak} days` : ''}
           </button>
-          {checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && (
+          {checkReady && (
             <button class="link" onClick={() => goStats('Food')}>Target check ready</button>
           )}
         </div>

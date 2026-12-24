@@ -37,6 +37,8 @@ export interface Tip {
   /** Which parts of the app it links, e.g. "Food ← Body". */
   link: string;
   route?: Route;
+  /** A button that opens the route, instead of the small link. */
+  cta?: string;
   /** A one-tap change the user can apply (new protein floor). */
   apply?: { kind: 'proteinFloor'; grams: number } | { kind: 'deload' }
     | { kind: 'scoreWeights'; weights: { hrv: number; restingHr: number; sleep: number } }
@@ -70,6 +72,8 @@ export interface TipsInput {
   cardioToday?: string | null;
   /** The weekly scorecard's own actions for this week. */
   weekActions: string[];
+  /** Muscles resting because an injury or a sore lift keeps their lifts out (idea 160). */
+  resting?: string[];
   /** Round 3 links (src/data/tips.ts round3). */
   r3?: Round3;
   /** Strength balance now, and the month-end review when one is due (src/data/strengthbalance.ts). */
@@ -210,22 +214,22 @@ export function buildTips(x: TipsInput): Tip[] {
   }
 
   // ------------------------------------------------ this week: training
+  const resting = new Set(x.resting ?? []);
+  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
   const pm = programMuscles(x.slots, x.exercises);
   if (pm.size) {
     const loads = muscleLoad(fullWeeks(today, 4, x.ctx.trips, s.game.streak.pauseDays), x.sessions, x.sets, x.exercises, pm);
-    // 7. Sets per muscle.
-    const low = loads.filter((l) => l.setsPerWeek < t.setsPerMuscle.min), high = loads.filter((l) => l.setsPerWeek > t.setsPerMuscle.max);
-    if (low.length) add({ id: 'sets-low', group: 'week', tone: 'info', rank: 45, title: `${low.length} muscle${low.length > 1 ? 's' : ''} under ${t.setsPerMuscle.min} sets a week`,
-      body: `Growth keeps rising with weekly sets up to about ${t.setsPerMuscle.min} to ${t.setsPerMuscle.max} hard sets per muscle, with smaller gains after. Add a set or two where it is cheap.`,
-      numbers: low.map((l) => `${muscleName(l.muscle)} ${l.setsPerWeek}`).concat('Last 4 full weeks, trip weeks left out'), sources: ['volume'], link: 'Training', route: 'program' });
+    // 7 and 15. Sets per muscle and how often, in one tip: the three that would gain most (idea 162).
+    const high = loads.filter((l) => l.setsPerWeek > t.setsPerMuscle.max);
+    const low = loads.filter((l) => l.setsPerWeek < t.setsPerMuscle.min && !resting.has(l.muscle)).sort((a, b) => a.setsPerWeek - b.setsPerWeek);
+    if (low.length) add({ id: 'sets-low', group: 'week', tone: 'info', rank: 45, title: `More sets would help ${list(low.slice(0, 3).map((l) => muscleName(l.muscle).toLowerCase()))}`,
+      body: `These get the fewest hard sets a week. Growth keeps rising up to about ${t.setsPerMuscle.min} to ${t.setsPerMuscle.max} a week per muscle, and it helps to spread them over at least ${t.minTimesPerWeek} days. The draft moves sets here from muscles that get plenty, so your sessions stay the same length.${resting.size ? ' Muscles you are resting are left out.' : ''}`,
+      numbers: low.slice(0, 3).map((l) => `${muscleName(l.muscle)} ${l.setsPerWeek} sets, ${l.timesPerWeek}× a week`)
+        .concat(low.length > 3 ? [`Also under ${t.setsPerMuscle.min}: ${low.slice(3).map((l) => `${muscleName(l.muscle).toLowerCase()} ${l.setsPerWeek}`).join(', ')}`] : [], 'Last 4 full weeks, trip weeks left out'),
+      sources: ['volume', 'frequency'], link: 'Training', route: 'programlab', cta: 'See a ready draft' });
     if (high.length) add({ id: 'sets-high', group: 'week', tone: 'info', rank: 30, title: `${high.length} muscle${high.length > 1 ? 's' : ''} over ${t.setsPerMuscle.max} sets a week`,
       body: 'Past about 20 hard sets a week the extra growth is small and recovery costs more. Fine if recovery holds; first place to cut if it does not.',
       numbers: high.map((l) => `${muscleName(l.muscle)} ${l.setsPerWeek}`), sources: ['volume'], link: 'Training ← Recovery', route: 'program' });
-    // 15. Frequency.
-    const rare = loads.filter((l) => l.timesPerWeek < t.minTimesPerWeek);
-    if (rare.length) add({ id: 'frequency', group: 'week', tone: 'info', rank: 25, title: `${rare.length} muscle${rare.length > 1 ? 's' : ''} trained under ${t.minTimesPerWeek} times a week`,
-      body: `For the same weekly sets, training a muscle at least ${t.minTimesPerWeek} times a week grew it more than once a week. With your rotation, a set or two on another day helps.`,
-      numbers: rare.map((l) => `${muscleName(l.muscle)} ${l.timesPerWeek}×`), sources: ['frequency'], link: 'Training', route: 'program' });
   }
   // 16. Deload signal: a stalled lift plus a low 7-day HRV.
   const hrv = hrvTrend(x.recovery, today, x.ctx, t);
@@ -244,7 +248,7 @@ export function buildTips(x: TipsInput): Tip[] {
       if (!ss.some((q) => q.date >= addDays(today, -14))) continue;
       const st = stallStatus(e, ss, s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw: x.bw,
         stallAfter: s.training.stall.sessionsWithoutProgress, deloadPct: s.training.stall.deloadDropPct / 100 });
-      if (!st.stalled) continue;
+      if (!st.stalled || (e.muscle && resting.has(e.muscle))) continue;
       const o = swapOptions(e, x.exercises.filter((z) => !inProgram.has(z.id)), lib);
       const mine = o.sameMine[0], l = o.sameLib[0];
       const to = mine ? { to: mine.id, lib: false, label: mine.name } : l ? { to: l.key, lib: true, label: l.name } : null;
@@ -404,7 +408,7 @@ export function buildTips(x: TipsInput): Tip[] {
     if (r3.foodPat) add({ id: 'food-patterns', group: 'patterns', tone: 'info', rank: 35, title: fp.length ? `${fp[0].label}: ${sgn(fp[0].points!, 0)} score points` : 'Food vs recovery: nothing clear yet',
       body: 'What yesterday\'s food did to your morning score, from complete days of the last 2 months.',
       numbers: r3.foodPat.map((p) => `${p.label}: ${p.points === null ? 'not enough data' : `${sgn(p.points, 0)} points`} (${p.n} mornings)`), sources: ['own'], link: 'Recovery ← Food', route: 'today' });
-    for (const a of r3.setsAdvice) add({ id: `sets-${a.muscle}`, group: 'week', tone: 'info', rank: 42, title: `${muscleName(a.muscle)}: ${a.change > 0 ? 'one set more' : 'one set fewer'} a week`,
+    for (const a of r3.setsAdvice.filter((z) => z.change < 0 || !resting.has(z.muscle))) add({ id: `sets-${a.muscle}`, group: 'week', tone: 'info', rank: 42, title: `${muscleName(a.muscle)}: ${a.change > 0 ? 'one set more' : 'one set fewer'} a week`,
       body: `${muscleName(a.muscle)} is ${a.why} over the last 4 weeks. ${a.change > 0 ? 'More weekly sets give more growth when you recover from them.' : 'Fewer sets let it recover so it can progress again.'}`,
       numbers: [`${a.exercise}: ${a.from} to ${a.to} sets`], sources: ['volume', 'own'], link: 'Training ← Recovery', route: 'program',
       apply: { kind: 'sets', slotId: a.slotId, sets: a.to, label: `${a.exercise}: ${a.to} sets` } });
@@ -430,6 +434,7 @@ export function buildTips(x: TipsInput): Tip[] {
     const byResponse = new Set((x.r3?.setsAdvice ?? []).filter((a) => a.change > 0).map((a) => a.muscle));
     const dv = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(0)}%`;
     for (const c of rv.changes) {
+      if (c.kind !== 'less' && resting.has(c.muscle)) continue;
       const name = muscleName(c.muscle);
       const base = { id: `balance-${rv.month}-${c.muscle}`, group: 'week' as const, tone: 'info' as const, rank: 55, link: `${monthName} review: Training ← Body`, route: 'program' as const };
       if (c.kind === 'less') {

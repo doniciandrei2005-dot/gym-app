@@ -60,7 +60,8 @@ export function effectiveLoad(ex: Exercise, s: Pick<PastSet, 'weight' | 'bodywei
 
 /**
  * Base e1RM: best e1RM from sets of <= maxReps reps (all sets for high-rep lifts) inside the window.
- * If only longer sets exist, the best of them is counted as if it were a maxReps-rep set.
+ * If only longer sets exist, the best of them is counted as if it were a maxReps-rep set. The charts and stalls count
+ * longer sets too (stats.ts sessionE1rm); the plan stays on the careful side, as in the spec.
  */
 export function baseE1rm(ex: Exercise, history: PastSession[], bw: number | null, maxReps: number, windowStart: string): number | null {
   const highRep = ex.rep_max > maxReps;
@@ -78,7 +79,36 @@ export function baseE1rm(ex: Exercise, history: PastSession[], bw: number | null
   return bestLong > 0 ? bestLong : null;
 }
 
+/** Days back a session of the same lift on another day still says something about today. */
+const CROSS_DAYS = 21;
+/** Your other day must be this much stronger before it moves the plan (a rep or so is noise). */
+const CROSS_MIN = 1.03;
+
+/**
+ * The plan for today. A lift that is on two days (lateral raises on push and pull) used to look only at its own day, so
+ * one day could stay behind for good (idea 158). When the other day did clearly better lately, today meets it halfway:
+ * the average of both days' sets, at most one step heavier than this day's last weight.
+ */
 export function recommend(inp: RecommendInput): Recommendation {
+  const own = ownDayPlan(inp);
+  const { exercise: ex } = inp;
+  if (BODYWEIGHT_LOADINGS.includes(ex.loading) || own.maxed) return own;
+  const done = inp.history.filter((s) => s.sets.length);
+  const mine = done.filter((s) => s.day_type === inp.dayType).at(-1), other = done.filter((s) => s.day_type !== inp.dayType).at(-1);
+  if (!mine || !other || Date.parse(done.at(-1)!.date) - Date.parse(other.date) > CROSS_DAYS * 864e5) return own;
+  const at = (s: PastSession, i: number) => { const x = s.sets[Math.min(i, s.sets.length - 1)]; return e1rm(x.weight, x.reps); };
+  if (at(other, 0) < at(mine, 0) * CROSS_MIN) return own;
+  const base = mine.sets[0].weight;
+  const step = atLimit(ex, base) ? base : roundToStep(base + ex.weight_step, ex.weight_step);
+  const mid = Array.from({ length: inp.sets }, (_, i) => (at(mine, i) + at(other, i)) / 2);
+  const w = other.sets[0].weight >= step - 1e-9 && projectedReps(step, mid[0]) >= ex.rep_min ? step : base;
+  const sets = mid.map((e) => ({ weight: w, reps: Math.max(1, projectedReps(w, e)), min: false }));
+  if (e1rm(w, sets[0].reps) <= e1rm(own.sets[0].weight, own.sets[0].reps) * 1.0001) return own;
+  const o = other.sets[0];
+  return { ...own, sets, reason: `Between this day's last sets and your better ones on ${other.day_type} day (${o.weight} kg x ${o.reps}, ${other.date}).` };
+}
+
+function ownDayPlan(inp: RecommendInput): Recommendation {
   const { exercise: ex, sets: n } = inp;
   const E = baseE1rm(ex, inp.history, inp.bodyweight, inp.maxRepsForProjection, inp.windowStart);
   const last = [...inp.history].reverse().find((s) => s.day_type === inp.dayType && s.sets.length)
