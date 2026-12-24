@@ -11,6 +11,7 @@ Week kitchen: plan a week of meals around one big cook (idea 136). Needs migrati
 - When a day goes differently, "Refit the rest" moves uneaten portions to later meals and fills today around what you logged. Spare frozen portions go into your next plan.
 - Shopping list from the plan, with ticks that are kept. The list of what you usually eat is still there.
 
+## 0.66.0 (2026-12-24)
 Program lab: other versions of your program next to the one you run now (no migration). Opens from Train > Edit program.
 - Three drafts made from your own sets. Evener: same length, sets move from muscles that get plenty to the ones that get least. Shorter: about a fifth fewer sets, taken where they cost least. Focus: one or two muscles you pick get more, the others give some up.
 - For each: sets a week per muscle against now, minutes per session and per week, how often a muscle is trained and how recovered it is, and the reason for every changed exercise. No session gets longer than your longest one now, and a lift that hurts never gains sets.
