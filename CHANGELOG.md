@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.0 (2026-12-24)
+Ride alerts with the phone locked. Needs migration 0036_ride_alerts.sql, then redeploy rest-push.
+- During a ride started in the app, each change (hard, easy, cool down, done) comes as a notification with the minutes and watts. The 30/15 only sends the start and end of each set.
+- Pause, skip and end move or cancel the alerts. An alert more than 30 seconds late is dropped.
+- Works on phones with notifications on; tapping one opens Cardio.
+
 ## 0.62.0 (2026-12-24)
 Easier screens, more numbers (no migration).
 - Progress > Numbers: your numbers big on an overview you choose, the biggest moves of the last weeks, and one tab per topic (Training, Body, Food, Recovery, Cardio) with every number the app tracks: value, change, trend and range over 4 weeks, 12 weeks or 6 months. Every old chart is still there. New: strength index, strength for your weight, new bests, weight moved, sleep regularity, watts per heartbeat and more, and any two numbers compared side by side.

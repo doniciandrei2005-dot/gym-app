@@ -58,6 +58,15 @@ export async function setRestAlert(endsAt: number | null, label?: string): Promi
   }, { onConflict: 'user_id' }).then(() => {}, () => {});
 }
 
+/** The rest of the ride's lock-screen alerts, replacing any set before; an empty list cancels them (needs migration 0036). */
+export async function setRideAlerts(alerts: { at: string; title: string; body: string }[]): Promise<void> {
+  if (!supabase || localStorage.getItem(KEY) !== 'on') return;
+  const { data } = await supabase.auth.getSession();
+  const uid = data.session?.user.id;
+  if (!uid) return;
+  await supabase.from('ride_alerts').upsert({ user_id: uid, alerts, sent: 0, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }).then(() => {}, () => {});
+}
+
 /** Puts a test notification in the outbox; the server sends it within a few seconds (needs migration 0020). */
 export async function sendTestPush(): Promise<void> {
   if (!supabase) throw new Error('No database.');

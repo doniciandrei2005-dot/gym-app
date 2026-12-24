@@ -104,7 +104,7 @@ function RestPushCard({ s, onSaved }: { s: S | null; onSaved: () => void }) {
   return (
     <section class="card">
       <h2 class="card-title">Notifications</h2>
-      <p class="muted small">On the lock screen, even with the app closed: rest over, a morning summary and a bedtime reminder.</p>
+      <p class="muted small">On the lock screen, even with the app closed: rest over, each interval of a ride, a morning summary and a bedtime reminder.</p>
       {state === 'install' && <p class="hint">Works in the app added to the Home Screen (Share › Add to Home Screen), not in Safari.</p>}
       {state === 'unsupported' && <p class="hint">This phone can't get web notifications (needs iOS 16.4 or later).</p>}
       {state === 'denied' && <p class="hint">Notifications are blocked: allow them in iPhone Settings › Notifications › Gym.</p>}

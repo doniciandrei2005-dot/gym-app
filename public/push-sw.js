@@ -4,7 +4,7 @@ self.addEventListener('push', (event) => {
   try { d = { ...d, ...event.data.json() }; } catch (e) { /* plain push */ }
   event.waitUntil(self.registration.showNotification(d.title, {
     body: d.body, tag: d.tag, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
-    data: { url: d.tag === 'rest' ? '/#train' : '/#today' },
+    data: { url: d.tag === 'rest' ? '/#train' : d.tag === 'ride' ? '/#cardio' : '/#today' },
   }));
 });
 self.addEventListener('notificationclick', (event) => {
