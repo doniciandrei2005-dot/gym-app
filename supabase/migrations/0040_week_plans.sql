@@ -1,4 +1,4 @@
--- 0039: week kitchen (idea 136).
+-- 0040: week kitchen (idea 136).
 -- - week_plans: one row per planned week. plan (jsonb) holds the meals, the dishes for the big cook, spare boxes, meals out and
 --   shopping ticks. One row, so a change made without signal is sent whole.
 -- - foods.prep: for a recipe, {"freezes": bool, "fridge_days": 1-4, "how": text}. Empty = freezes well, 3 days in the fridge.

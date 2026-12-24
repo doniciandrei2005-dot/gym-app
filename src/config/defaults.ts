@@ -146,6 +146,8 @@ export interface Settings {
   today?: { order?: string[]; hidden?: string[] };
   /** Progress: the numbers shown big on its overview (keys of data/metrics.ts). Empty = the default eight. */
   stats?: { pins?: string[] };
+  /** Progress > Lab: your dashboards. Empty = three to start from. */
+  lab?: { boards?: import('../rules/lab').Board[] };
   /** About you, for age- and sex-based norms (VO2max). Filled per user. */
   profile: { birthYear: number | null; sex: 'male' | 'female'; /** Your measured max heart rate; empty = worked out from age and your highest readings. */ hrMax?: number | null };
   /** Tips tab: thresholds of the science-based links (src/rules/links.ts). Sources are named there. */

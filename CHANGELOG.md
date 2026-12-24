@@ -1,7 +1,7 @@
 # Changelog
 
-## 0.66.0 (2026-12-24)
-Week kitchen: plan a week of meals around one big cook (idea 136). Needs migration 0039_week_plans.sql.
+## 0.68.0 (2026-12-24)
+Week kitchen: plan a week of meals around one big cook (idea 136). Needs migration 0040_week_plans.sql.
 - Food > Plan a week of meals: tap the meals you eat out, pick the cooking day and how many dishes. The app plans the rest against your calories, protein, net carbs and fat, on the phone and without signal.
 - A meal out counts as the middle of your biggest single meals in the log (or your own number); the rest of that day is filled around it.
 - Big cook: raw amounts for exactly the portions you need, sized to your calorie target. Weigh the pot once and every portion has its real numbers. The first 3 days stay in the fridge, the rest is frozen; cooked rice keeps 1 day.
@@ -10,6 +10,30 @@ Week kitchen: plan a week of meals around one big cook (idea 136). Needs migrati
 - "Ate it" on the Food tab logs a planned meal in one tap; deleting the entry undoes it.
 - When a day goes differently, "Refit the rest" moves uneaten portions to later meals and fills today around what you logged. Spare frozen portions go into your next plan.
 - Shopping list from the plan, with ticks that are kept. The list of what you usually eat is still there.
+
+Program lab: other versions of your program next to the one you run now (no migration). Opens from Train > Edit program.
+- Three drafts made from your own sets. Evener: same length, sets move from muscles that get plenty to the ones that get least. Shorter: about a fifth fewer sets, taken where they cost least. Focus: one or two muscles you pick get more, the others give some up.
+- For each: sets a week per muscle against now, minutes per session and per week, how often a muscle is trained and how recovered it is, and the reason for every changed exercise. No session gets longer than your longest one now, and a lift that hurts never gains sets.
+- Take each day from a different version, or change sets by hand. Nothing changes until you tap Use this program. Your old program is kept, with "Go back to this".
+- Four weeks after a switch: strength, session length and sets, before and since.
+- Fixed: "Cable straight one arm pulldown" was read as a normal pulldown, so it added biceps sets that were not there. It now counts for lats only.
+
+## 0.65.1 (2026-12-24)
+Experiments on yourself. Needs migration 0038_experiments.sql, then redeploy the coach function.
+- Progress > Tips > Experiments: the first test is late or early dinner, judged on your heart rate while asleep. The app draws at random which evenings are early or late, 2 of each in every 4.
+- Today shows tonight's version, with an evening notification if you want it. The morning check-in asks if the evening went as drawn.
+- Nights with drinks, illness, a trip or no Watch data are replaced, until 20 count. There is no score while it runs.
+- The verdict says how big the difference is, the range it likely lies in and how sure it is, and keeps "no difference that matters" apart from "can't tell". Every night is a dot on a chart.
+- The draw, the times and the number of nights are locked in the database once a test starts.
+- The coach can read finished tests. The weekly backup now has experiments, and the water and caffeine log it missed.
+
+## 0.65.0 (2026-12-24)
+Stats lab, a new tab in Progress (no migration).
+- Dashboards: as many as you like, each with its own numbers, charts and comparisons. Three to start from: Pull day, Sleep and Bulk. New numbers for them: strength per kind of session and every lift's estimated max.
+- Compare: two numbers by day, session or week, with a delay (sleep before the session, steps before the night), only on push, pull or legs days, and without party days or trips. Every day is a dot; bars show what follows a low, middle and high value. It replaces "Compare two numbers" on the overview.
+- Links: the app searches all pairs in every second two-week block and checks what it finds in the blocks between. Links that hold up come first; unproven ones are listed apart as Maybe, with how many weeks they need. Updates every Monday.
+- Slow trends are taken out first, so two numbers that both climb for months are not called linked. Resting heart rate uses whole nights only, because earlier mornings were measured another way.
+- The lab loads up to 400 days of history.
 
 ## 0.64.1 (2026-12-24)
 Bug test of 0.61 to 0.64 (no migration).

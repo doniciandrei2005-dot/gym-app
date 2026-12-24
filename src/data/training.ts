@@ -13,7 +13,9 @@ export interface Slot {
 }
 export interface SessionRow { id: string; date: string; day_type: string; started_at?: string | null; ended_at?: string | null; exclude_reason?: string | null; readiness?: string | null; /** How hard it felt, 0-10 (0031). */ rpe?: number | null;
   /** Pump and joints per exercise (0033, idea 71). */ feedback?: SessionFeedback | null }
-export interface HistSet { id?: string; session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null; /** When the set was logged (ms). */ at?: number }
+export interface HistSet { id?: string; session_id: string; exercise_id: string; set_number: number; weight: number; reps: number; bodyweight: number | null; /** When the set was logged (ms). */ at?: number; /** Marked as painful. */ pain?: boolean }
+/** One version of your program; the active one is what you train (Program lab keeps the old ones). */
+export interface ProgramVersion { id: string; name: string; start_date: string; active: boolean }
 export interface WeighIn { date: string; weight_kg: number }
 
 export interface TrainingData {
@@ -21,6 +23,8 @@ export interface TrainingData {
   exercises: Exercise[];
   slots: Slot[];
   programVersionId: string | null;
+  /** Every program you have, newest first. */
+  versions?: ProgramVersion[];
   sessions: SessionRow[];
   sets: HistSet[];
   weighIns: WeighIn[];
@@ -47,26 +51,36 @@ export async function all<T>(q: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
+/** The slots of one program version, with this phone's unsent changes. */
+export async function loadSlots(versionId: string): Promise<Slot[]> {
+  const rows = await all<Slot>((a, b) => supabase!.from('template_slots').select('id,day_type,position,label,exercise_id,sets,start_weight,backup_for,abs_rotation')
+    .eq('program_version_id', versionId).is('deleted_at', null).order('position').range(a, b));
+  return withPending('template_slots', rows, (x) => (x.program_version_id !== versionId ? null : {
+    id: x.id as string, day_type: x.day_type as string, position: Number(x.position), label: (x.label as string) ?? null, exercise_id: x.exercise_id as string,
+    sets: Number(x.sets), start_weight: x.start_weight == null ? null : Number(x.start_weight), backup_for: (x.backup_for as string) ?? null, abs_rotation: !!x.abs_rotation,
+  })).map((s) => ({ ...s, start_weight: s.start_weight == null ? null : Number(s.start_weight) })).sort((a, b) => a.position - b.position);
+}
+
 export async function loadTraining(): Promise<TrainingData> {
   const sb = supabase!;
   const since = addDays(localDate(), -HISTORY_DAYS);
   const [exercises, pv, sessions, weighIns] = await Promise.all([
     all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,secondary_muscles,day_type,rep_min,rep_max,weight_step,loading,bar_weight,movement,max_weight,rest_seconds,note,active').is('deleted_at', null).order('name').range(a, b)),
-    sb.from('program_versions').select('id').eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1),
+    all<ProgramVersion>((a, b) => sb.from('program_versions').select('id,name,start_date,active').is('deleted_at', null).order('start_date', { ascending: false }).order('created_at', { ascending: false }).range(a, b)),
     all<SessionRow>((a, b) => sb.from('sessions').select('id,date,day_type,started_at,ended_at,exclude_reason,readiness,rpe,feedback').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
     all<WeighIn>((a, b) => sb.from('weigh_ins').select('date,weight_kg').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
   ]);
-  const programVersionId = pv.data?.[0]?.id ?? null;
-  const slots = programVersionId
-    ? await all<Slot>((a, b) => sb.from('template_slots').select('id,day_type,position,label,exercise_id,sets,start_weight,backup_for,abs_rotation')
-        .eq('program_version_id', programVersionId).is('deleted_at', null).order('position').range(a, b))
-    : [];
+  // Unsent changes count here too: a version you just applied is the active one before the database has it.
+  const versions = withPending('program_versions', pv, (x) => ({ id: x.id as string, name: x.name as string, start_date: x.start_date as string, active: !!x.active }))
+    .sort((a, b) => Number(b.active) - Number(a.active) || b.start_date.localeCompare(a.start_date));
+  const programVersionId = versions[0]?.active ? versions[0].id : null;
+  const slots = programVersionId ? await loadSlots(programVersionId) : [];
   const ids = new Set(sessions.map((s) => s.id));
   const sets = (await all<HistSet & { kind: string; logged_at?: string }>((a, b) => sb.from('sets')
-      .select('id,session_id,exercise_id,set_number,weight,reps,bodyweight,kind,logged_at,sessions!inner(date)')
+      .select('id,session_id,exercise_id,set_number,weight,reps,bodyweight,pain,kind,logged_at,sessions!inner(date)')
       .is('deleted_at', null).eq('kind', 'working').gte('sessions.date', since).order('logged_at').range(a, b)))
     .filter((s) => ids.has(s.session_id))
-    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight, logged_at }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight == null ? null : Number(bodyweight), at: logged_at ? Date.parse(logged_at) : undefined }));
+    .map(({ id, session_id, exercise_id, set_number, weight, reps, bodyweight, pain, logged_at }) => ({ id, session_id, exercise_id, set_number, weight: Number(weight), reps, bodyweight: bodyweight == null ? null : Number(bodyweight), at: logged_at ? Date.parse(logged_at) : undefined, ...(pain ? { pain: true } : {}) }));
   // Unsent changes from this phone (a session just finished, a fixed or deleted set) stay visible.
   const pendSessions = withPending('sessions', sessions, (x) => ({
     id: x.id as string, date: x.date as string, day_type: x.day_type as string, started_at: (x.started_at as string) ?? null,
@@ -76,13 +90,13 @@ export async function loadTraining(): Promise<TrainingData> {
   const pendSets = withPending('sets', sets as (HistSet & { id: string })[], (x) => (x.kind && x.kind !== 'working' ? null : {
     id: x.id as string, session_id: x.session_id as string, exercise_id: x.exercise_id as string, set_number: Number(x.set_number),
     weight: Number(x.weight), reps: Number(x.reps), bodyweight: x.bodyweight == null ? null : Number(x.bodyweight),
-    at: x.logged_at ? Date.parse(x.logged_at as string) : undefined,
+    at: x.logged_at ? Date.parse(x.logged_at as string) : undefined, ...(x.pain ? { pain: true } : {}),
   } as HistSet & { id: string })).filter((x) => sessionIds.has(x.session_id));
   const d: TrainingData = {
     loadedAt: Date.now(),
     exercises: exercises.map((e) => ({ ...e, weight_step: Number(e.weight_step), bar_weight: e.bar_weight == null ? null : Number(e.bar_weight), max_weight: e.max_weight == null ? null : Number(e.max_weight), secondary_muscles: e.secondary_muscles ?? [] })),
-    slots: slots.map((s) => ({ ...s, start_weight: s.start_weight === null ? null : Number(s.start_weight) })),
-    programVersionId, sessions: pendSessions, sets: pendSets,
+    slots,
+    programVersionId, versions, sessions: pendSessions, sets: pendSets,
     weighIns: weighIns.map((w) => ({ date: w.date, weight_kg: Number(w.weight_kg) })),
   };
   storeCache(d);

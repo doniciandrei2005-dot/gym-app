@@ -24,7 +24,7 @@ import { MuscleFigure } from './stats/figure';
 import { muscleLevel } from '../rules/game';
 import { NutritionStats } from './stats/nutrition';
 import { WeekScorecard } from './stats/scorecard';
-import { Compare, Movers, RangePick, Scoreboard, TopicMetrics, savePins } from './stats/metrics';
+import { Movers, RangePick, Scoreboard, TopicMetrics, savePins } from './stats/metrics';
 import { useMetrics, DEFAULT_PINS } from '../data/metrics';
 import { go, takeTopic } from '../lib/route';
 
@@ -40,7 +40,7 @@ export function Stats() {
   return <StatsView s={s} t={t} b={b} />;
 }
 
-/** Overview: your numbers big, the biggest moves, last week, two numbers side by side. Then one tab per topic: every
+/** Overview: your numbers big, the biggest moves, last week. Then one tab per topic: every
  *  number first, its charts under it. */
 function StatsView({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData | null }) {
   const [tab, setTab] = useState<Tab>(() => (takeTopic() as Tab | null) ?? 'overview');
@@ -59,7 +59,7 @@ function StatsView({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData | nu
           <Scoreboard ms={ms} pins={pins} setPins={setPins} days={days} />
           <Movers ms={ms} />
           <WeekScorecard s={s} b={b} t={t} />
-          <Compare ms={ms} />
+          <section class="card"><div class="row-between"><div><strong>Stats lab</strong><p class="muted small">Compare two numbers, build your own dashboards and see which links hold up.</p></div><button class="primary pill" onClick={() => go('lab')}>Open</button></div></section>
           <CopyWeek t={t} b={b} s={s} />
         </>
       ) : <TopicMetrics key={tab} ms={ms} topic={tab} days={days} pins={pins} setPins={setPins} />}

@@ -14,7 +14,7 @@ No AI inside: every rule is deterministic code. Daily use costs nothing.
 | --- | --- |
 | `src/app.tsx` | App shell, tabs, login gate |
 | `src/screens/` | One file per screen |
-| `src/rules/` | Pure, tested rules: training (recommendation, gate, rotation, warm-ups, plates), weight, recovery, nutrition. `links.ts` = science-based links between parts (each with its source), `tips.ts` = the Tips tab, `trials.ts` = "Did it help?", `metrics.ts` = Progress numbers, `sore.ts` = working around a sore lift |
+| `src/rules/` | Pure, tested rules: training (recommendation, gate, rotation, warm-ups, plates), weight, recovery, nutrition. `links.ts` = science-based links between parts (each with its source), `tips.ts` = the Tips tab, `trials.ts` = "Did it help?", `experiments.ts` = randomised tests on yourself, `metrics.ts` = Progress numbers, `lab.ts` = the stats lab (comparing with a delay, the search for links and its check on weeks it did not search), `sore.ts` = working around a sore lift |
 | `src/data/` | Loading, phone cache, offline write queue, active session |
 | `src/lib/` | Supabase client, auth, router, export/import |
 | `src/config/` | App constants and rule defaults (one place for rules) |

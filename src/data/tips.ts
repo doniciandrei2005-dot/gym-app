@@ -87,6 +87,30 @@ export function useSnoozed(days: number): [Record<string, string>, (id: string) 
   return [m, (id) => write({ ...m, [id]: addDays(localDate(), days) }), (id) => { const n = { ...m }; delete n[id]; write(n); }];
 }
 
+/** How each main muscle of the program did over the last 4 weeks: sets, strength, recovery before sessions, pump. */
+export function responses(t: TrainingData, s: Settings, cardio: BodyLog['cardio'], today: string, bw: number | null): MuscleResponse[] {
+  const per = byExercise(t, s.training.sore);
+  const progEx = [...new Set(t.slots.filter((x) => !x.backup_for && !x.abs_rotation).map((x) => x.exercise_id))];
+  const scales = Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection)).map(([m, v]) => [m, v.scale]));
+  const all = freshSessions(t, cardio);
+  const from = addDays(today, -28);
+  const exById = new Map(t.exercises.map((e) => [e.id, e]));
+  const muscles = [...new Set(progEx.map((id) => exById.get(id)?.muscle).filter((m): m is string => !!m && m !== 'abs'))];
+  const pumps = pumpByMuscle(t.sessions, (id) => exById.get(id)?.muscle ?? null, from);
+  return muscles.map((m) => {
+    const recent = t.sessions.filter((x) => x.date >= from && x.date < today);
+    let sets = 0; const fr: number[] = [];
+    for (const x of recent) {
+      const ss = t.sets.filter((z) => z.session_id === x.id);
+      const load = ss.reduce((a, z) => a + (muscleWeights(exById.get(z.exercise_id)).find(([k]) => k === m)?.[1] ?? 0), 0);
+      sets += load;
+      if (ss.some((z) => exById.get(z.exercise_id)?.muscle === m)) fr.push(freshAt(all, Date.parse(x.started_at ?? `${x.date}T17:00:00`), scales)[m] ?? 100);
+    }
+    const pcts = progEx.filter((id) => exById.get(id)?.muscle === m).map((id) => change(series(exById.get(id)!, per.get(id) ?? [], s.training.maxRepsForProjection, bw), from)?.pct).filter((x): x is number => x !== undefined);
+    return { muscle: m, pump: pumps.get(m)?.avg ?? null, setsPerWeek: Math.round((sets / 4) * 10) / 10, progressPct: pcts.length ? Math.round((pcts.reduce((a, x) => a + x, 0) / pcts.length) * 1000) / 10 : null, freshBefore: fr.length ? fr.reduce((a, x) => a + x, 0) / fr.length : null };
+  });
+}
+
 export type Round3 = ReturnType<typeof round3>;
 
 /** Inputs for the round 3 tips (0.43.0): your own score weights, cut speed vs strength, food patterns, sets by response, burn, kcal per kg. */
@@ -135,24 +159,8 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   const kpk = tapes.length >= 2 ? learnedKcalPerKg(tapes[tapes.length - 2], tapes[tapes.length - 1], 7700) : null;
 
   // Sets tuned by response: per main muscle of the program, the last 4 weeks.
-  const scales = Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection)).map(([m, v]) => [m, v.scale]));
-  const all = freshSessions(t, cardio);
-  const from = addDays(today, -28);
   const exById = new Map(t.exercises.map((e) => [e.id, e]));
-  const muscles = [...new Set(progEx.map((id) => exById.get(id)?.muscle).filter((m): m is string => !!m && m !== 'abs'))];
-  const pumps = pumpByMuscle(t.sessions, (id) => exById.get(id)?.muscle ?? null, from);
-  const resp: MuscleResponse[] = muscles.map((m) => {
-    const recent = t.sessions.filter((x) => x.date >= from && x.date < today);
-    let sets = 0; const fr: number[] = [];
-    for (const x of recent) {
-      const ss = t.sets.filter((z) => z.session_id === x.id);
-      const load = ss.reduce((a, z) => a + (muscleWeights(exById.get(z.exercise_id)).find(([k]) => k === m)?.[1] ?? 0), 0);
-      sets += load;
-      if (ss.some((z) => exById.get(z.exercise_id)?.muscle === m)) fr.push(freshAt(all, Date.parse(x.started_at ?? `${x.date}T17:00:00`), scales)[m] ?? 100);
-    }
-    const pcts = progEx.filter((id) => exById.get(id)?.muscle === m).map((id) => change(series(exById.get(id)!, per.get(id) ?? [], s.training.maxRepsForProjection, bw), from)?.pct).filter((x): x is number => x !== undefined);
-    return { muscle: m, pump: pumps.get(m)?.avg ?? null, setsPerWeek: Math.round((sets / 4) * 10) / 10, progressPct: pcts.length ? Math.round((pcts.reduce((a, x) => a + x, 0) / pcts.length) * 1000) / 10 : null, freshBefore: fr.length ? fr.reduce((a, x) => a + x, 0) / fr.length : null };
-  });
+  const resp = responses(t, s, cardio, today, bw);
   const setsAdvice = setsByResponse(resp).map((a) => {
     const mine = t.slots.filter((x) => !x.backup_for && !x.abs_rotation && exById.get(x.exercise_id)?.muscle === a.muscle);
     const slot = a.change > 0 ? mine.filter((x) => x.sets < 5).sort((p, q) => p.sets - q.sets)[0] : mine.filter((x) => x.sets > 2).sort((p, q) => q.sets - p.sets)[0];
