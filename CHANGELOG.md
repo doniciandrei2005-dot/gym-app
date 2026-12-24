@@ -8,6 +8,23 @@ Program lab: other versions of your program next to the one you run now (no migr
 - Four weeks after a switch: strength, session length and sets, before and since.
 - Fixed: "Cable straight one arm pulldown" was read as a normal pulldown, so it added biceps sets that were not there. It now counts for lats only.
 
+## 0.65.1 (2026-12-24)
+Experiments on yourself. Needs migration 0038_experiments.sql, then redeploy the coach function.
+- Progress > Tips > Experiments: the first test is late or early dinner, judged on your heart rate while asleep. The app draws at random which evenings are early or late, 2 of each in every 4.
+- Today shows tonight's version, with an evening notification if you want it. The morning check-in asks if the evening went as drawn.
+- Nights with drinks, illness, a trip or no Watch data are replaced, until 20 count. There is no score while it runs.
+- The verdict says how big the difference is, the range it likely lies in and how sure it is, and keeps "no difference that matters" apart from "can't tell". Every night is a dot on a chart.
+- The draw, the times and the number of nights are locked in the database once a test starts.
+- The coach can read finished tests. The weekly backup now has experiments, and the water and caffeine log it missed.
+
+## 0.65.0 (2026-12-24)
+Stats lab, a new tab in Progress (no migration).
+- Dashboards: as many as you like, each with its own numbers, charts and comparisons. Three to start from: Pull day, Sleep and Bulk. New numbers for them: strength per kind of session and every lift's estimated max.
+- Compare: two numbers by day, session or week, with a delay (sleep before the session, steps before the night), only on push, pull or legs days, and without party days or trips. Every day is a dot; bars show what follows a low, middle and high value. It replaces "Compare two numbers" on the overview.
+- Links: the app searches all pairs in every second two-week block and checks what it finds in the blocks between. Links that hold up come first; unproven ones are listed apart as Maybe, with how many weeks they need. Updates every Monday.
+- Slow trends are taken out first, so two numbers that both climb for months are not called linked. Resting heart rate uses whole nights only, because earlier mornings were measured another way.
+- The lab loads up to 400 days of history.
+
 ## 0.64.1 (2026-12-24)
 Bug test of 0.61 to 0.64 (no migration).
 - Ride timer: a ride that ended with the phone locked saved too many minutes and wrong interval times, so the Watch's peaks could land in the wrong place. It now uses the real times, however late you save.

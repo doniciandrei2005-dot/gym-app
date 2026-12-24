@@ -82,7 +82,7 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
         {TABS.map(([k, l]) => <button class={k === key ? 'seg on' : 'seg'} aria-pressed={k === key} onClick={() => setKey(k)}>{l}{mine[k] && <small>edited</small>}</button>)}
       </div>
       <section class="card">
-        <p class="lab-line">{LINE[key]} <Info>Drafted from your last weeks: {input.perWeek} sessions a week and {input.perSetMin.toFixed(1)} minutes per set{input.ownPace ? '' : ' (standard numbers until you have more sessions)'}. Abs are left out and stay as they are. How many sets help comes from studies, because your own history does not show it clearly for most muscles.</Info></p>
+        <p class="pl-line">{LINE[key]} <Info>Drafted from your last weeks: {input.perWeek} sessions a week and {input.perSetMin.toFixed(1)} minutes per set{input.ownPace ? '' : ' (standard numbers until you have more sessions)'}. Abs are left out and stay as they are. How many sets help comes from studies, because your own history does not show it clearly for most muscles.</Info></p>
         {key === 'focus' && <div class="chips" role="group" aria-label="Muscles to focus on">
           {pickable.map((m) => <button class={'chip' + (focus.includes(m) ? ' on' : '')} aria-pressed={focus.includes(m)}
             onClick={() => { setPicked(focus.includes(m) ? focus.filter((x) => x !== m) : [...focus, m].slice(-2)); const x = { ...mine }; delete x.focus; setMine(x); }}>{name(m)}</button>)}
@@ -100,7 +100,7 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
       {Object.keys(p.days).map((day) => (
         <section class="card">
           <div class="card-head"><h3 class="card-title">{dayLabel(day)}</h3><span class="muted small">{sum(a, day)} → {sum(n, day)} min</span></div>
-          <div class="chips lab-src" role="group" aria-label={`${dayLabel(day)} from`}>
+          <div class="chips pl-src" role="group" aria-label={`${dayLabel(day)} from`}>
             <span class="muted small">Take from</span>
             {([['now', 'Now'], ...TABS] as [Key | 'now', string][]).map(([k, l]) => <button class={'chip' + (source(day) === k ? ' on' : '')} aria-pressed={source(day) === k}
               onClick={() => edit((q) => { q.days[day] = (k === 'now' ? now : drafts[k]).days[day].map((x) => ({ ...x })); })}>{l}</button>)}
@@ -108,11 +108,11 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
           {p.days[day].map((x, i) => {
             const c = changes.find((z) => z.day === day && z.exerciseId === x.exerciseId), ex = ctx.exOf(x.exerciseId);
             return (
-              <div class="lab-ex">
+              <div class="pl-ex">
                 <div><span>{ex?.name ?? '?'}{c?.from === 0 && <strong class="ok-text"> new</strong>}</span>{c && <small class="muted">{whyOf(c, ctx, key === 'focus' ? focus : [], name)}</small>}</div>
                 <span class="mini-stepper">
                   <button aria-label={`One set fewer of ${ex?.name}`} disabled={x.sets <= 1} onClick={() => edit((q) => { q.days[day][i].sets--; })}>−</button>
-                  <span class={c ? (c.to > c.from ? 'lab-up' : 'lab-down') : ''}>{c && <s>{c.from}</s>} {x.sets}</span>
+                  <span class={c ? (c.to > c.from ? 'pl-up' : 'pl-down') : ''}>{c && <s>{c.from}</s>} {x.sets}</span>
                   <button aria-label={`One set more of ${ex?.name}`} disabled={x.sets >= Math.max(MAX_SETS, 8)} onClick={() => edit((q) => { q.days[day][i].sets++; })}>+</button>
                 </span>
               </div>
@@ -121,7 +121,7 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
         </section>
       ))}
       {mine[key] && <button class="link center-link" onClick={reset}>Undo my edits to this version</button>}
-      {!same && <button class="primary lab-use" onClick={() => setConfirm(true)}>Use this program</button>}
+      {!same && <button class="primary pl-use" onClick={() => setConfirm(true)}>Use this program</button>}
       <Programs t={t} setT={setT} />
       <Check t={t} s={s} />
       {confirm && (
@@ -162,21 +162,21 @@ function Bars({ a, n, focus, name }: { a: LabNumbers; n: LabNumbers; focus: stri
   return (
     <section class="card">
       <h2 class="card-title">Sets a week per muscle <Info>Main muscles count a full set. Helpers count the share that studies measured for that movement. The bar is this version, the line is your program now.</Info></h2>
-      <div class="lab-bars">
+      <div class="pl-bars">
         {rows.map((m) => {
           const w = was.get(m.muscle)?.sets ?? 0, d = m.sets - w;
           return (
-            <div class="lab-bar" role="img" aria-label={`${name(m.muscle)}: ${w} now, ${m.sets} in this version`}>
-              <span class={focus.includes(m.muscle) ? 'lab-pick' : ''}>{name(m.muscle)}</span>
-              <span class="lab-track"><i class={d > 0.05 ? 'up' : d < -0.05 ? 'down' : ''} style={{ width: `${(100 * m.sets) / max}%` }} /><b style={{ left: `${(100 * w) / max}%` }} /></span>
-              <span class="lab-val">{Math.abs(d) > 0.05 && <small class="muted">{w} → </small>}{m.sets}</span>
+            <div class="pl-bar" role="img" aria-label={`${name(m.muscle)}: ${w} now, ${m.sets} in this version`}>
+              <span class={focus.includes(m.muscle) ? 'pl-pick' : ''}>{name(m.muscle)}</span>
+              <span class="pl-track"><i class={d > 0.05 ? 'up' : d < -0.05 ? 'down' : ''} style={{ width: `${(100 * m.sets) / max}%` }} /><b style={{ left: `${(100 * w) / max}%` }} /></span>
+              <span class="pl-val">{Math.abs(d) > 0.05 && <small class="muted">{w} → </small>}{m.sets}</span>
             </div>
           );
         })}
       </div>
       <button class="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide' : 'Show'} times a week and recovery</button>
       {more && <>
-        <table class="lab-table">
+        <table class="pl-table">
           <thead><tr><th>Muscle</th><th>Times a week</th><th>Recovered</th></tr></thead>
           <tbody>{rows.map((m) => { const w = was.get(m.muscle); return <tr><td>{name(m.muscle)}</td><td>{w && w.times !== m.times ? `${w.times} → ` : ''}{m.times}</td><td>{w && w.fresh !== m.fresh ? `${w.fresh}% → ` : ''}{m.fresh}%</td></tr>; })}</tbody>
         </table>
@@ -216,7 +216,7 @@ function Check({ t, s }: { t: TrainingData; s: Settings }) {
     <section class="card">
       <h2 class="card-title">Before and since {x.name} <Info>The 4 weeks before this program against the weeks since, up to 8. Strength is the average growth of the program's lifts per 4 weeks, from counted sessions. Food, sleep and illness changed too, so read it as a hint.</Info></h2>
       {!x.ready ? <p class="muted">Started {fmtDay(x.since, false)}. The comparison opens on {fmtDay(x.from, false)}.</p> : (
-        <table class="lab-table">
+        <table class="pl-table">
           <thead><tr><th></th><th>Before</th><th>Since</th></tr></thead>
           <tbody>
             <tr><td>Strength per 4 weeks</td><td>{g(x.before)}</td><td>{g(x.after)}</td></tr>

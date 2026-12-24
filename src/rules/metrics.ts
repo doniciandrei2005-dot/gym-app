@@ -1,4 +1,4 @@
-// Numbers for Progress: how a metric reads over a range, weekly sums, and how two metrics move together.
+// Numbers for Progress: how a metric reads over a range and weekly averages.
 // Pure functions: no database, no clock.
 import { linFit, trendText, type Fit } from './trendline';
 import { sessionE1rm, weekStart, type StatSession } from './stats';
@@ -99,22 +99,4 @@ export function weekly(pts: P[]): Map<string, number> {
   const by = new Map<string, number[]>();
   for (const p of pts) { const w = weekStart(p.date); (by.get(w) ?? by.set(w, []).get(w)!).push(p.y); }
   return new Map([...by].map(([w, v]) => [w, avg(v)]));
-}
-
-export interface Pair { week: string; a: number; b: number }
-export const PAIR_MIN = 6;
-/**
- * Two metrics week by week (full weeks both have) and how closely they move together: Pearson's r, called a link
- * only when it is larger than chance usually gives with this many weeks (about 2 ÷ √n).
- */
-export function compare(a: P[], b: P[], today: string, weeks = 26): { rows: Pair[]; r: number | null; text: 'together' | 'opposite' | 'none' | 'few' } {
-  const x = weekly(a), y = weekly(b), now = weekStart(today), from = addDays(now, -7 * weeks);
-  const rows = [...x.keys()].filter((w) => w < now && w >= from && y.has(w)).sort().map((week) => ({ week, a: x.get(week)!, b: y.get(week)! }));
-  if (rows.length < PAIR_MIN) return { rows, r: null, text: 'few' };
-  const ma = avg(rows.map((q) => q.a)), mb = avg(rows.map((q) => q.b));
-  const saa = rows.reduce((n, q) => n + (q.a - ma) ** 2, 0), sbb = rows.reduce((n, q) => n + (q.b - mb) ** 2, 0);
-  if (!saa || !sbb) return { rows, r: null, text: 'none' };
-  const r = rows.reduce((n, q) => n + (q.a - ma) * (q.b - mb), 0) / Math.sqrt(saa * sbb);
-  const clear = Math.abs(r) >= 2 / Math.sqrt(rows.length) && Math.abs(r) >= 0.4;
-  return { rows, r: Math.round(r * 100) / 100, text: !clear ? 'none' : r > 0 ? 'together' : 'opposite' };
 }
