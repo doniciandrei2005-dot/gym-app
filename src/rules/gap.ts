@@ -7,7 +7,7 @@ import { scale } from './nutrition';
 
 export interface Style {
   /** Per food: days eaten, usual grams (median), the range you eat (10th to 90th percentile), its usual meal(s), its usual serving. */
-  foods: Map<string, { days: number; median: number; lo: number; hi: number; meals: Record<string, number>; serving: { name: string; grams: number } | null }>;
+  foods: Map<string, { days: number; median: number; lo: number; hi: number; meals: Record<string, number>; serving: { name: string; grams: number } | null; /** Always the same amount (a bottle, a pack): planned whole. */ whole?: boolean }>;
   /** Foods eaten in the same meal: "a|b" -> times. */
   pairs: Map<string, number>;
   /** Share of a day's calories per meal (logged days only). */
@@ -76,7 +76,11 @@ export interface GapPlan {
 export interface Goal { kcal: number; protein: number; proteinFloor: number; carbs: number | null; fat: number | null; fatMax: number | null; /** Fibre still to eat (idea 79). */ fibre?: number | null }
 
 /** Amounts to try for a food: servings you use (1, 1.5, 2...) or grams across the range you eat, rounded. */
-export function amounts(st: { median: number; lo: number; hi: number; serving: { name: string; grams: number } | null }): { grams: number; serving_name: string | null; serving_qty: number | null }[] {
+export function amounts(st: { median: number; lo: number; hi: number; serving: { name: string; grams: number } | null; whole?: boolean }): { grams: number; serving_name: string | null; serving_qty: number | null }[] {
+  if (st.whole) {
+    const q = st.serving && st.serving.grams > 0 ? st.median / st.serving.grams : null;
+    return [1].map((n) => ({ grams: Math.round(n * st.median * 10) / 10, serving_name: q ? st.serving!.name : null, serving_qty: q ? Math.round(n * q * 100) / 100 : null }));
+  }
   if (st.serving && st.serving.grams > 0) {
     const maxQ = Math.max(2, Math.ceil((st.hi * 1.25) / st.serving.grams));
     const qs = [0.5, 1, 1.5, 2, 3, 4, 5, 6].filter((q) => q <= maxQ && (q >= 1 || st.lo / st.serving!.grams < 1));
@@ -110,14 +114,14 @@ export function gapLoss(t: { kcal: number; protein: number; net_carbs: number; f
  * The best few ways to close the gap with your own foods: 1 to 3 foods, each in an amount within your usual range.
  * Foods you eat at this meal, eat often, and eat together score better. Each plan uses a different set of foods.
  */
-export function closeGap(foods: Food[], st: Style, goal: Goal, meal: string, opts: { max?: number; candidates?: number } = {}): GapPlan[] {
+export function closeGap(foods: Food[], st: Style, goal: Goal, meal: string, opts: { max?: number; candidates?: number; minDays?: number } = {}): GapPlan[] {
   if (goal.kcal < 60) return [];
   const byId = new Map(foods.map((f) => [f.id, f]));
   const totalMeal = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
   // Candidates: foods you've eaten at least twice, ranked by how much they belong to this meal and how often you eat them.
   const cands = [...st.foods.entries()]
     .map(([id, s]) => ({ id, s, f: byId.get(id) }))
-    .filter((x) => x.f && x.f.kind === 'food' && x.f.kcal !== null && x.s.days >= 2)
+    .filter((x) => x.f && x.f.kind === 'food' && x.f.kcal !== null && (x.s.days >= 2 || (x.s.days >= (opts.minDays ?? 2) && (x.s.meals[meal] ?? 0) >= 1)))
     .map((x) => ({ ...x, fit: ((x.s.meals[meal] ?? 0) + 0.5) / (totalMeal(x.s.meals) + 1), never: !x.s.meals[meal], often: Math.log2(1 + x.s.days) }))
     .sort((a, b) => b.fit * b.often - a.fit * a.often)
     .slice(0, opts.candidates ?? 24);

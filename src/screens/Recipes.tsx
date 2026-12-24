@@ -1,21 +1,21 @@
 // Recipes: ingredients once, then each cook is a "pot" (batch) with its cooked weight, so the app knows the
 // per-100 g values of what you eat and how much is left.
 import { useMemo, useState } from 'preact/hooks';
-import { saveRecipe, saveBatch, ensureOwnCopy, type FoodData } from '../data/food';
+import { saveRecipe, saveBatch, ensureOwnCopy, deleteRecipe, type FoodData } from '../data/food';
 import { useUsda } from '../data/usda';
 import {
   recipePer100, rawWeight, batchLeft, searchFoods, type Food, type RecipeItem, type Batch, type Nutrients,
 } from '../rules/nutrition';
 import { localDate, uuid, fmtDay } from '../lib/dates';
-import { Sheet } from './ui';
+import { Sheet, Switch } from './ui';
 
 const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
 const parse = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n; };
 
 /** Open pots first (what's in the fridge), then every recipe with Cook and Edit. */
-export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinish }: {
+export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinish, onStarters }: {
   d: FoodData; onClose: () => void; onEat: (b: Batch, recipe: Food) => void; onNew: () => void;
-  onEdit: (r: Food) => void; onCook: (r: Food) => void; onFinish: (b: Batch) => void;
+  onEdit: (r: Food) => void; onCook: (r: Food) => void; onFinish: (b: Batch) => void; onStarters: () => void;
 }) {
   const recipes = d.foods.filter((f) => f.kind === 'recipe');
   const byId = new Map(recipes.map((r) => [r.id, r]));
@@ -47,6 +47,7 @@ export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinis
       ))}
       {!recipes.length && <p class="muted">No recipes yet. Add one: type the ingredients once, then after each cook weigh the pot.</p>}
       <button class="secondary" style="margin-top:0.75rem" onClick={onNew}>New recipe</button>
+      <button class="link center-link" onClick={onStarters}>Starter dishes for a big cook</button>
     </Sheet>
   );
 }
@@ -63,6 +64,8 @@ export function RecipeEditor({ d, recipe, onClose, onSaved }: {
   const [rows, setRows] = useState<Draft[]>(() => (recipe ? d.recipeItems.filter((i) => i.recipe_id === recipe.id) : [])
     .filter((i) => foodsById.has(i.food_id))
     .map((i) => ({ key: i.id, food: foodsById.get(i.food_id)!, grams: String(i.grams) })));
+  const [freezes, setFreezes] = useState(recipe?.prep?.freezes ?? true);
+  const [sure, setSure] = useState(false);
   const [q, setQ] = useState('');
   const own = d.foods.filter((f) => f.kind === 'food');
   const results = useMemo(() => {
@@ -88,6 +91,7 @@ export function RecipeEditor({ d, recipe, onClose, onSaved }: {
     const r: Food = {
       ...(per as Nutrients), id, kind: 'recipe', name: name.trim(), brand: null, barcode: null, source: 'own',
       servings: recipe?.servings ?? [], favourite: recipe?.favourite ?? false,
+      prep: { ...(recipe?.prep ?? { fridge_days: 3 }), freezes },
     };
     data = saveRecipe(data, r, its);
     onSaved(data, r);
@@ -115,19 +119,23 @@ export function RecipeEditor({ d, recipe, onClose, onSaved }: {
             <span class="muted small nowrap">{fmt(f.kcal ?? 0)} kcal</span>
           </button>
         ))}
+        <Switch label="Freezes well" hint="The week plan freezes portions for the later days. Off: it is only planned for the first days." checked={freezes} onChange={setFreezes} />
         <button class="primary" disabled={!ok} onClick={save}>{recipe ? 'Save' : 'Save and cook'}</button>
+        {recipe && <button class={sure ? 'secondary danger' : 'danger-link muted'} onClick={() => (sure ? onSaved(deleteRecipe(d, recipe.id), recipe) : setSure(true))}>{sure ? 'Tap again to delete this recipe' : 'Delete recipe'}</button>}
       </div>
     </Sheet>
   );
 }
 
 /** One cook: weigh the finished pot (food only, not the pot) and the app works out per-100 g values. */
-export function CookSheet({ d, recipe, onClose, onSaved }: {
+export function CookSheet({ d, recipe, onClose, onSaved, scaled }: {
   d: FoodData; recipe: Food; onClose: () => void; onSaved: (d: FoodData, b: Batch) => void;
+  /** From the week plan: the amounts for this cook and how many portions it makes. */
+  scaled?: { items: { food: Food; grams: number }[]; portions: number };
 }) {
   const foodsById = new Map(d.foods.map((f) => [f.id, f]));
   const its = d.recipeItems.filter((i) => i.recipe_id === recipe.id && foodsById.has(i.food_id));
-  const items = its.map((i) => ({ food: foodsById.get(i.food_id)! as Nutrients, grams: i.grams }));
+  const items = scaled ? scaled.items.map((i) => ({ food: i.food as Nutrients, grams: i.grams })) : its.map((i) => ({ food: foodsById.get(i.food_id)! as Nutrients, grams: i.grams }));
   const raw = rawWeight(items);
   const [w, setW] = useState('');
   const [date, setDate] = useState(localDate());
@@ -135,13 +143,14 @@ export function CookSheet({ d, recipe, onClose, onSaved }: {
   const per = cooked && cooked > 0 ? recipePer100(items, cooked) : null;
   return (
     <Sheet title={`Cook ${recipe.name}`} onClose={onClose} closeLabel="Cancel">
-      <p class="muted small">{its.map((i) => `${foodsById.get(i.food_id)!.name.split(',')[0]} ${fmt(i.grams)} g`).join(', ')}. Raw total {fmt(raw)} g.</p>
+      <p class="muted small">{(scaled ? scaled.items.map((i) => ({ n: i.food.name, g: i.grams })) : its.map((i) => ({ n: foodsById.get(i.food_id)!.name, g: i.grams }))).map((i) => `${i.n.split(',')[0]} ${fmt(i.g)} g`).join(', ')}. Raw total {fmt(raw)} g.</p>
       <div class="form">
         <label>Cooked weight, g (the food only, without the pot)
           <input type="text" inputMode="decimal" placeholder={`e.g. ${fmt(raw)}`} value={w} onInput={(e) => setW((e.target as HTMLInputElement).value)} />
         </label>
         <button class="link inline" onClick={() => setW(String(raw))}>Nothing lost or added: use the raw total</button>
         <label>Cooked on<input type="date" value={date} max={localDate()} onInput={(e) => setDate((e.target as HTMLInputElement).value)} /></label>
+        {per && scaled && <p class="ok-text">{scaled.portions} portions of <strong>{fmt(cooked! / scaled.portions)} g</strong> each.</p>}
         {per && (
           <div class="facts">
             <div class="fact"><span>Per 100 g</span><strong>{fmt(per.kcal ?? 0)} kcal</strong></div>

@@ -9,9 +9,12 @@ export type Nutrients = Record<Nutrient, number | null>;
 export type Totals = Nutrients & { kcal: number; protein: number; net_carbs: number; fat: number };
 
 export interface Serving { name: string; grams: number }
+/** How a cooked recipe keeps (week kitchen). */
+export interface Prep { freezes: boolean; fridge_days: number; how?: string }
 export interface Food extends Nutrients {
   id: string; kind: 'food' | 'recipe'; name: string; brand: string | null; barcode: string | null;
   source: 'own' | 'off' | 'usda' | 'import'; source_ref?: string | null; servings: Serving[]; favourite: boolean;
+  prep?: Prep | null;
 }
 export interface Entry extends Totals {
   id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null; batch_id?: string | null;

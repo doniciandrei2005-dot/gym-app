@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.68.0 (2026-12-24)
+Week kitchen: plan a week of meals around one big cook (idea 136). Needs migration 0040_week_plans.sql.
+- Food > Plan a week of meals: tap the meals you eat out, pick the cooking day and how many dishes. The app plans the rest against your calories, protein, net carbs and fat, on the phone and without signal.
+- A meal out counts as the middle of your biggest single meals in the log (or your own number); the rest of that day is filled around it.
+- Big cook: raw amounts for exactly the portions you need, sized to your calorie target. Weigh the pot once and every portion has its real numbers. The first 3 days stay in the fridge, the rest is frozen; cooked rice keeps 1 day.
+- 10 starter dishes to add, change or delete. A recipe can now be deleted, and marked as not suited to the freezer.
+- Breakfasts and snacks come from foods you eat, in your usual amounts. Left out: takeaway, estimates, raw meat, sweets and soft drinks. "Another idea", "Keep this" and "Never plan" change a meal.
+- "Ate it" on the Food tab logs a planned meal in one tap; deleting the entry undoes it.
+- When a day goes differently, "Refit the rest" moves uneaten portions to later meals and fills today around what you logged. Spare frozen portions go into your next plan.
+- Shopping list from the plan, with ticks that are kept. The list of what you usually eat is still there.
+
 ## 0.67.0 (2026-12-24)
 Program lab: upper/lower (no migration; redeploy the coach function so the coach knows the new days).
 - A fourth version from your own exercises: two days instead of three, so each muscle comes round more often. Upper is no longer than your longest session now, lower no longer than your shortest. Calves get an exercise if you have none. It lists every lift with its sets a week, and what is left out.
