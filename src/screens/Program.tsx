@@ -9,8 +9,8 @@ import { go } from '../lib/route';
 import { libraryFor, searchLibrary, fromLibrary, movementOf, MOVEMENTS } from '../data/library';
 import { BAR_LOADINGS, type Exercise, type Loading } from '../rules/types';
 import { muscleShares, defaultSecondary, shareOf, pct } from '../rules/synergists';
+import { dayLabel } from '../lib/days';
 
-const DAYS: [string, string][] = [['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['abs', 'Abs (rotation)']];
 export const LOADING: [Loading, string][] = [
   ['stack', 'Machine or cable with a pin stack'], ['plates_per_side', 'Plate-loaded machine, kg per side'],
   ['plates_total', 'Plate-loaded machine, total kg'], ['barbell', 'Barbell (bar + plates)'], ['smith', 'Smith machine (bar + plates)'],
@@ -28,13 +28,15 @@ function saveExercise(e: Exercise) {
 export function Program() {
   const settings = useSettings();
   const [d, setD] = useState<TrainingData | null>(cached());
-  const [day, setDay] = useState('push');
+  const [picked, setDay] = useState<string | null>(null);
   const [editEx, setEditEx] = useState<Exercise | null>(null);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   useEffect(() => { loadTraining().then(setD).catch(() => undefined); }, []);
   if (!d || !settings) return <section class="card empty">Loading…</section>;
 
+  const DAYS: [string, string][] = [...[...new Set(settings.training.rotation)].map((x): [string, string] => [x, dayLabel(x)]), ['abs', 'Abs (rotation)']];
+  const day = picked ?? DAYS[0][0];
   const commit = (next: TrainingData) => { storeCache(next); setD({ ...next }); };
   const slots = d.slots.filter((x) => x.day_type === day).sort((a, b) => a.position - b.position || (a.label ? 1 : -1));
   const exName = (id: string) => d.exercises.find((e) => e.id === id)?.name ?? '?';

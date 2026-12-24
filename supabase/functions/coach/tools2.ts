@@ -8,7 +8,7 @@ import { UI_APP, UI_MUSCLES } from './ui.ts';
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const needSnap = (c: Ctx) => { if (!c.snap) throw new Error(snapAge(c)); return c.snap; };
-const oldApp = 'Update the app (0.67 or newer) and open Today once: this needs its new numbers.';
+const oldApp = 'Update the app (0.68 or newer) and open Today once: this needs its new numbers.';
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /** A form for the client to show (elicitation, 2026-07-28). Only used when the client said it can show one. */
@@ -162,7 +162,7 @@ export const SCREEN_TOOLS: Tool[] = [
       exercises: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' },
         sets: { type: 'array', items: { type: 'object', properties: { w: { type: 'number' }, r: { type: 'number' } }, required: ['w', 'r'] } } }, required: ['sets'] } } } },
     run: async (c, a) => {
-      if (!DAYS.includes(a.day)) throw new Error('day: push, pull, legs or abs.');
+      if (!DAYS.includes(a.day)) throw new Error('day: push, pull, legs, upper, lower or abs.');
       const date = isDate(a.date) ? a.date : localDay(c.tz);
       if (date !== localDay(c.tz)) throw new Error('Only today\'s session can be sent.');
       const ex = await myExercises(c.uid);

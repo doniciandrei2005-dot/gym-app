@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.67.0 (2026-12-24)
+## 0.68.0 (2026-12-24)
 The Claude coach, round 2 (migration 0039, then redeploy the coach function with the Supabase CLI).
 - Screens in the Claude chat: charts of a lift's e1RM, recovery, weight and food; today's session as a card you can edit and send to the app; suggestions with Apply and Dismiss; the muscle map; a food plate that closes today's calorie and protein gap with foods you eat often (Log buttons); "what if" sliders on your own strength model and on calories vs weight.
 - Apply in the chat: the app applies the change the next time Today opens, or tells you why it no longer fits.
@@ -13,6 +13,12 @@ The Claude coach, round 2 (migration 0039, then redeploy the coach function with
 - "Ask the coach" links on Today open a Claude chat with the question typed in.
 - A coach skill, small forms in the chat (check-in, pain, goals) and the newest connector protocol.
 - Fixed: the coach saw goals as empty, and lift changes rounded to 0.
+
+## 0.67.0 (2026-12-24)
+Program lab: upper/lower (no migration; redeploy the coach function so the coach knows the new days).
+- A fourth version from your own exercises: two days instead of three, so each muscle comes round more often. Upper is no longer than your longest session now, lower no longer than your shortest. Calves get an exercise if you have none. It lists every lift with its sets a week, and what is left out.
+- When you use it, the rest follows: the first-set check goes with its lift, hard rides stay away from lower, the sprint finisher comes after upper, and abs keep their turn. Going back restores your old days. Changing the days needs a connection.
+- After a change of program the next session is for the other half of the body, so you never train the same half twice in a row because of the switch.
 
 ## 0.66.0 (2026-12-24)
 Program lab: other versions of your program next to the one you run now (no migration). Opens from Train > Edit program.

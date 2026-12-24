@@ -4,7 +4,7 @@
 // Two kinds of address (0034): "read" can only look; "coach" can also suggest changes (you Apply them in the app or
 // in the chat), log weigh-ins, food, drinks and the morning check-in, keep notes, injuries, goals and messages.
 // Everything it does is logged. The app saves its own numbers in coach_snapshots when Today opens.
-// Round 2 (0039, app 0.67): in-chat screens (MCP Apps: ui.ts), a coach skill (skill.ts), small forms (elicitation),
+// Round 2 (0039, app 0.68): in-chat screens (MCP Apps: ui.ts), a coach skill (skill.ts), small forms (elicitation),
 // protocol 2026-07-28 (server/discover, stateless) next to the older initialize handshake.
 // Several files now: deploy with the Supabase CLI (docs/COACH.md):
 //   supabase functions deploy coach --no-verify-jwt --project-ref <ref>
@@ -18,7 +18,7 @@ import { SKILL_MD, SKILL_NAME, SKILL_DESCRIPTION } from './skill.ts';
 
 // ------------------------------------------------------------------ how the app's rules work (idea 2)
 const RULES_TEXT = `How the user's app works (coach within this system, don't replace it):
-- Training: a push/pull/legs rotation (settings.training.rotation), abs every other session (leg days included). Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
+- Training: a push/pull/legs or upper/lower rotation (settings.training.rotation), abs every other session (leg days included). Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
 - Recommended weights come from e1RM (Brzycki, sets up to maxRepsForProjection reps) over the last e1rmWindowDays days.
 - Stall: 3 counted sessions without a new best e1RM; deload watch when e1RM falls about 5% under the best. A deload is only for lifts with NO progress. Sessions adjusted for recovery don't count for stalls.
 - Push gate: the first set decides whether to stop 2 reps short on the rest of the sets ("2 short (first set)").
@@ -33,7 +33,7 @@ const KINDS = ['swap_exercise', 'set_sets', 'set_reps', 'set_rest', 'add_exercis
 /** One change's payload (what the app's coachplan.ts applies) and its one-line summary. */
 function buildChange(c: Ctx, a: Args, ex: any[], program: unknown, slots: any[]): { payload: Args; summary: string } {
   const onDay = (day: string) => slots.filter((x) => x.day_type === day && !x.backup_for).map((x) => ({ slot: x, ex: ex.find((e) => e.id === x.exercise_id) })).filter((x) => x.ex);
-  const needDay = () => { if (!DAYS.includes(a.day)) throw new Error('Give day: push, pull, legs or abs.'); return a.day as string; };
+  const needDay = () => { const have = [...new Set([...slots.map((x) => x.day_type), 'abs'])]; if (!have.includes(a.day)) throw new Error(`Give day: ${have.join(', ')}.`); return a.day as string; };
   const target = (name: unknown) => {
     try { const e = pick(ex, name); return { to_id: e.id, to_name: e.name }; } catch { /* not yours: library */ }
     const lib = pick(c.snap?.library ?? [], name, 'exercise (yours or in the library)');

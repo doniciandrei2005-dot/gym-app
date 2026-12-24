@@ -1,6 +1,6 @@
 // Program lab: your numbers for the rules (rules/programlab.ts), and making a draft your program. The database keeps
 // every program as a version, so the one you leave stays there and one tap brings it back.
-import type { Settings } from '../config/defaults';
+import { DEFAULTS, type GateRule, type Settings, type Split } from '../config/defaults';
 import type { Exercise } from '../rules/types';
 import type { TrainingData, Slot, ProgramVersion } from './training';
 import { bodyweightToday, historyFor, loadSlots, storeCache } from './training';
@@ -20,6 +20,8 @@ import { weekStart } from '../rules/stats';
 import type { Growth } from '../rules/trials';
 import type { LabContext, LabProgram } from '../rules/programlab';
 import { addDays, localDate, uuid } from '../lib/dates';
+import { halfOf, isLiftDay } from '../lib/days';
+import { saveSettings } from '../lib/settings';
 
 /** Weeks the training pace is read from, and days back a painful set still counts. */
 const PACE_WEEKS = 8, HURT_DAYS = 28;
@@ -32,7 +34,7 @@ export function labInputs(t: TrainingData, s: Settings, b: BodyData | null, log:
   // Weeks with a trip in them say little about your usual pace; weeks before your first session say nothing.
   const first = t.sessions[0]?.date;
   const weeks = first ? fullWeeks(today, PACE_WEEKS, b?.trips ?? [], s.game.streak.pauseDays).filter((w) => w >= weekStart(first)) : [];
-  const done = t.sessions.filter((x) => s.training.rotation.includes(x.day_type) && weeks.includes(weekStart(x.date))).length;
+  const done = t.sessions.filter((x) => isLiftDay(x.day_type, s.training.rotation) && weeks.includes(weekStart(x.date))).length;
   const pace = weeks.length >= 2 && done > 0 ? Math.round((done / weeks.length) * 10) / 10 : null;
   const perSet = minutesPerSet(t.sessions, t.sets);
   const cardio = log?.ready ? log.cardio : [];
@@ -104,9 +106,52 @@ export function programRows(t: TrainingData, p: LabProgram, title: string, added
   return { version, slots, exercises, data: { ...t, programVersionId: version.id, versions, slots, exercises: list } };
 }
 
+export const splitOf = (s: Settings): Split => ({ rotation: s.training.rotation, notOnOrBeforeDay: s.cardio.fourByFour.notOnOrBeforeDay, afterDays: s.cardio.sprint.afterDays });
+const splitSettings = (x: Split) => ({ training: { rotation: x.rotation }, cardio: { fourByFour: { notOnOrBeforeDay: x.notOnOrBeforeDay }, sprint: { afterDays: x.afterDays } } });
+
+/** The same rules for other days: hard rides stay away from the leg day, sprints follow the same half of the body. */
+export function splitFor(s: Settings, rotation: string[]): Split {
+  const same = (d: string) => rotation.filter((x) => x === d || (halfOf(x) !== null && halfOf(x) === halfOf(d)));
+  const now = splitOf(s);
+  return { rotation, notOnOrBeforeDay: same(now.notOnOrBeforeDay)[0] ?? now.notOnOrBeforeDay, afterDays: [...new Set(now.afterDays.flatMap(same))] };
+}
+
+/** The first-set check of each new day: the rule of its earliest lift that has one now. Go home stays if that lift is there too. */
+export function gatesFor(s: Settings, p: LabProgram, exOf: (id: string) => Exercise | undefined): Record<string, GateRule | null> {
+  const low = (x: string) => x.toLowerCase(), rules = s.training.rotation.map((d) => s.training.gates[d]).filter(Boolean);
+  return Object.fromEntries(Object.entries(p.days).map(([d, xs]) => {
+    const names = xs.map((x) => low(exOf(x.exerciseId)?.name ?? ''));
+    const r = names.map((n) => rules.find((g) => low(g.exercise) === n)).find((g) => !!g);
+    return [d, r ? { ...r, goHome: r.goHome && names.includes(low(r.goHome.exercise)) ? r.goHome : null } : null];
+  }));
+}
+
+/** Which days a program you go back to has: as saved with it, else the first split that all its days fit. */
+export function splitBack(s: Settings, slots: Slot[], id: string): Split {
+  const saved = s.training.splits ?? {}, days = new Set(slots.map((x) => x.day_type));
+  return saved[id] ?? [splitOf(s), ...Object.values(saved), splitOf(DEFAULTS)].find((x) => x && x.rotation.every((d) => days.has(d))) ?? splitOf(s);
+}
+
+/** Saves settings first and tells the open screens after: with no connection nothing changes, so days and program always match. */
+async function changeDays(change: Record<string, unknown>) {
+  await saveSettings(change);
+  return () => dispatchEvent(new CustomEvent('gym:settings', { detail: change }));
+}
+
+/** Makes a draft with other days your program. Needs a connection, because the days are kept in your settings. */
+export async function applySplit(t: TrainingData, s: Settings, p: LabProgram, title: string, added: Exercise[]): Promise<TrainingData> {
+  const n = programRows(t, p, title, added), split = splitFor(s, p.rotation), base = splitSettings(split);
+  const tell = await changeDays({ ...base, training: { ...base.training, gates: gatesFor(s, p, (id) => t.exercises.find((e) => e.id === id)),
+    splits: { ...(t.programVersionId ? { [t.programVersionId]: splitOf(s) } : {}), [n.version.id]: split } } });
+  const next = writeProgram(t, n);
+  tell();
+  return next;
+}
+
 /** Makes a draft your program. The old version is switched off, not changed. */
-export function applyDraft(t: TrainingData, p: LabProgram, title: string, added: Exercise[]): TrainingData {
-  const n = programRows(t, p, title, added);
+export const applyDraft = (t: TrainingData, p: LabProgram, title: string, added: Exercise[]): TrainingData => writeProgram(t, programRows(t, p, title, added));
+
+function writeProgram(t: TrainingData, n: NewProgram): TrainingData {
   for (const e of n.exercises) save('exercises', { ...e });
   save('program_versions', { ...n.version });
   for (const x of n.slots) save('template_slots', { ...x, program_version_id: n.version.id });
@@ -116,9 +161,12 @@ export function applyDraft(t: TrainingData, p: LabProgram, title: string, added:
 }
 
 /** Brings another version back. Needs a connection: its exercises are read from the database. */
-export async function switchTo(t: TrainingData, id: string): Promise<TrainingData> {
+export async function switchTo(t: TrainingData, s: Settings, id: string): Promise<TrainingData> {
   const slots = await loadSlots(id);
   if (!slots.length) throw new Error('This program has no exercises.');
+  const split = splitBack(s, slots, id), base = splitSettings(split);
+  const tell = split.rotation.join() === s.training.rotation.join() ? null
+    : await changeDays({ ...base, training: { ...base.training, splits: t.programVersionId ? { [t.programVersionId]: splitOf(s) } : {} } });
   patch('program_versions', id, { active: true });
   for (const v of t.versions ?? []) if (v.active && v.id !== id) patch('program_versions', v.id, { active: false });
   // An exercise you hid since then comes back with its program.
@@ -126,6 +174,7 @@ export async function switchTo(t: TrainingData, id: string): Promise<TrainingDat
   const exercises = t.exercises.map((e) => { if (e.active || !used.has(e.id)) return e; const on = { ...e, active: true }; save('exercises', { ...on }); return on; });
   const next = { ...t, exercises, slots, programVersionId: id, versions: (t.versions ?? []).map((v) => ({ ...v, active: v.id === id })) };
   storeCache(next);
+  tell?.();
   return next;
 }
 

@@ -28,7 +28,8 @@ export type PlanResult = ApplyPlan | { ok: false; error: string };
 
 interface Data { exercises: Exercise[]; slots: Slot[]; programVersionId: string | null }
 
-const DAYS = ['push', 'pull', 'legs', 'abs'];
+/** The days of the program you have now, plus abs. */
+const isDay = (d: Data, day: string) => day === 'abs' || d.slots.some((s) => s.day_type === day);
 const fail = (error: string): PlanResult => ({ ok: false, error });
 const int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : NaN);
 
@@ -52,7 +53,7 @@ export function planProposal(p: Pick<Proposal, 'kind' | 'payload' | 'reason'>, d
   const exById = (id: string) => d.exercises.find((e) => e.id === id);
   switch (p.kind) {
     case 'swap_exercise': {
-      if (!DAYS.includes(x.day)) return fail('Unknown day.');
+      if (!isDay(d, x.day)) return fail('Unknown day.');
       const slots = mainSlots(d, x.day).filter((s) => s.exercise_id === x.from_id);
       if (!slots.length) return fail(`${x.from_name ?? 'That exercise'} is no longer on ${x.day} day.`);
       const to = resolveTarget(d, x);
@@ -83,7 +84,7 @@ export function planProposal(p: Pick<Proposal, 'kind' | 'payload' | 'reason'>, d
       return { ...empty, exercises: [{ ...ex, rest_seconds: sec }] };
     }
     case 'add_exercise': {
-      if (!DAYS.includes(x.day)) return fail('Unknown day.');
+      if (!isDay(d, x.day)) return fail('Unknown day.');
       if (!d.programVersionId) return fail('No active program.');
       const to = resolveTarget(d, x);
       if (!to) return fail('The exercise was not found.');

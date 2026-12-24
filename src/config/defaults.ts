@@ -56,6 +56,8 @@ export interface Settings {
     reducedSessionSets: number;
     /** Gates per day type: which exercise's set 1 decides the session. Filled per user. */
     gates: Record<string, GateRule>;
+    /** Rotation and cardio days per program version, kept when the lab changes them, so going back restores them. */
+    splits?: Record<string, Split>;
     stall: { sessionsWithoutProgress: number; deloadDropPct: number; withinPrevBestPct: number };
   };
   body: {
@@ -287,6 +289,9 @@ export interface Settings {
   coach?: { photos: boolean; askButtons: boolean };
 }
 
+/** What belongs to a way of splitting the week. */
+export interface Split { rotation: string[]; notOnOrBeforeDay: string; afterDays: string[] }
+
 export interface GateRule {
   /** Exercise name (matched case-insensitively) whose set 1 is checked. */
   exercise: string;
@@ -294,7 +299,7 @@ export interface GateRule {
   mode: 'absolute' | 'relative';
   full: number;          // absolute: reps >= full; relative: short <= full
   allSetsTwoShort?: number; // absolute: reps >= this (and < full); relative: short <= this (and > full)
-  goHome?: { exercise: string; mode: 'absolute' | 'relative'; threshold: number };
+  goHome?: { exercise: string; mode: 'absolute' | 'relative'; threshold: number } | null;
 }
 
 export const DEFAULTS: Settings = {

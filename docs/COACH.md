@@ -4,7 +4,7 @@ A connector that lets Claude coach you from your own data: training, recovery, f
 numbers (score, verdict, e1RM, stalls, next session, tips, week and month summaries, your rules).
 
 1. Run migrations 0020, 0034 and 0039 (`supabase/migrations/0039_coach_round2.sql`) if you haven't yet.
-2. Deploy the function with the Supabase CLI (it is several files since 0.67):
+2. Deploy the function with the Supabase CLI (it is several files since 0.68):
    `npx supabase functions deploy coach --no-verify-jwt --project-ref <your project ref>`.
    "Verify JWT" must stay OFF: the secret in the address protects it instead.
 3. Open the app once on Today, so it saves its numbers for the coach.
@@ -31,7 +31,7 @@ Coach address only: suggest_change, log_weigh_in, log_food, log_drink, log_morni
 Prompts: weekly_review, plan_my_week, stuck_lift, fix_my_food, train_today, monthly_review, it_hurts, trip_plan,
 set_goal, debrief.
 
-## Round 2 (0.67, migration 0039)
+## Round 2 (0.68, migration 0039)
 - Screens in the chat (MCP Apps, `ui.ts`): show_chart (e1RM, recovery, weight, food), show_session (today's session,
   editable, Send to the app), show_suggestions (Apply / Dismiss in the chat), show_muscles (body chart: recovery,
   sets this week, strength change), food_plate (close today's gap with your usual foods, Log buttons), what_if
