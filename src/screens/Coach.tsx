@@ -4,8 +4,16 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { coachLinked } from '../data/coachsnap';
-import { applyProposal, canUndo, deleteNote, dismissProposal, loadCoachLog, loadNotes, loadProposals, onPending, undoCoachLog, type CoachLogRow, type CoachNote } from '../data/coach';
+import { applyProposal, canUndo, deleteNote, dismissProposal, loadCoachLog, loadNotes, loadProposals, onPending, undoCoachLog, type CoachLogRow, type CoachNote,
+  applyApproved, endDueTempPlans, ensureCoachThumbs, loadInjuries, loadGoals, loadMessages, loadTempPlans, markRead, savePainCheck, markStepDone, markHealed,
+  setGoalStatus, endTempPlan, type TempPlan } from '../data/coach';
 import type { Proposal } from '../data/coachplan';
+import { askLink, goalProgress, nextStep, painTrend, showMessages, type CoachMessage, type Goal, type Injury } from '../data/coachday';
+import { MOVEMENTS } from '../data/library';
+import { saveSettings } from '../lib/settings';
+import { localDate } from '../lib/dates';
+import type { Settings } from '../config/defaults';
+import { Switch } from './ui';
 
 export function newSecret(): string {
   const b = crypto.getRandomValues(new Uint8Array(32));
@@ -20,7 +28,7 @@ export const coachUrl = (secret: string) => `${import.meta.env.VITE_SUPABASE_URL
 type Scope = 'read' | 'coach';
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export function CoachCard() {
+export function CoachCard({ s, onSaved }: { s?: Settings; onSaved?: () => void }) {
   const [linked, setLinked] = useState<{ created_at: string; last_used_at: string | null; scope?: Scope } | null | undefined>(undefined);
   const [url, setUrl] = useState('');
   const [err, setErr] = useState('');
@@ -82,6 +90,14 @@ export function CoachCard() {
           </>
         )}
         {err && <p class="bad-text small" style="margin:0.4rem 0 0">{err}</p>}
+        {linked && s && (
+          <div style="margin-top:0.6rem">
+            <Switch label="Ask the coach buttons" hint="Small links on Today that open a Claude chat with the question typed in."
+              checked={s.coach?.askButtons ?? true} onChange={(v) => saveSettings({ coach: { photos: s.coach?.photos ?? false, askButtons: v } }).then(() => onSaved?.()).catch(() => {})} />
+            <Switch label="Let the coach see my progress photos" hint="Off by default. When on, the app keeps small copies (512 px) of your last two photo days for the coach to look at, only when you ask it to."
+              checked={s.coach?.photos ?? false} onChange={(v) => saveSettings({ coach: { askButtons: s.coach?.askButtons ?? true, photos: v } }).then(() => onSaved?.()).catch(() => {})} />
+          </div>
+        )}
       </section>
       {linked && <CoachSuggestions always />}
       {linked && <CoachNotes />}
@@ -112,10 +128,10 @@ export function CoachSuggestions({ always = false }: { always?: boolean }) {
       {!list.length && <p class="muted small">Nothing waiting. When Claude suggests a change, it shows here and on Today.</p>}
       {list.map((p) => (
         <div class="coach-item" key={p.id}>
-          <strong class="small">{p.summary}</strong>
+          <strong class="small">{p.summary}{p.kind === 'temp_plan' && p.payload?.ends_on ? <span class="muted"> (until {p.payload.ends_on})</span> : null}</strong>
           {p.reason && <p class="muted small" style="margin:0.2rem 0 0">{p.reason}</p>}
           <div class="row-gap" style="margin-top:0.4rem">
-            <button class="small-btn" disabled={busy === p.id} onClick={() => act(p, true)}>Apply</button>
+            <button class="small-btn" disabled={busy === p.id} onClick={() => act(p, true)}>{p.kind === 'session_plan' ? 'Use today' : 'Apply'}</button>
             <button class="link" disabled={busy === p.id} onClick={() => act(p, false)}>Dismiss</button>
             <span class="muted small">{when(p.created_at)}</span>
           </div>
@@ -164,5 +180,135 @@ function CoachLog() {
       ))}
       {rows.length > 5 && <button class="link" onClick={() => setOpen(!open)}>{open ? 'Show less' : `Show all ${rows.length}`}</button>}
     </section>
+  );
+}
+
+// ------------------------------------------------------------------ Today: the coach's card (round 2)
+const daysSince = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+const fmtGoal = (g: Goal, v: number | null) => v === null ? 'not known yet' : g.kind === 'habit' ? `${v}/${g.target_value} this week` : `${v}${g.kind === 'lift' || g.kind === 'weight' ? ' kg' : ' cm'}`;
+
+/**
+ * On Today while a coach address is on: notes from the coach, injuries (pain check and the next step back), goals with
+ * a date, temporary plans, and the suggestions you approved in the Claude chat (applied here, since only the app can
+ * check them against your program). current(goal) gives a goal's value now.
+ */
+export function CoachToday({ s, current, onChange }: { s: Settings; current: (g: Goal) => number | null; onChange?: () => void }) {
+  const today = localDate();
+  const [on, setOn] = useState(false);
+  const [msgs, setMsgs] = useState<CoachMessage[]>([]);
+  const [inj, setInj] = useState<Injury[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [temps, setTemps] = useState<TempPlan[]>([]);
+  const [done, setDone] = useState<{ applied: string[]; failed: string[]; ended: string[] } | null>(null);
+  const [err, setErr] = useState('');
+  const reload = () => Promise.all([loadMessages(), loadInjuries(), loadGoals(), loadTempPlans()])
+    .then(([m, i, g, t]) => { setMsgs(m); setInj(i); setGoals(g); setTemps(t); });
+  useEffect(() => {
+    let live = true;
+    void coachLinked().then(async (yes) => {
+      if (!yes || !live) return;
+      setOn(true);
+      const [a, ended] = await Promise.all([applyApproved().catch(() => ({ applied: [], failed: [] })), endDueTempPlans(today).catch(() => [])]);
+      if (live && (a.applied.length || a.failed.length || ended.length)) { setDone({ ...a, ended }); onChange?.(); }
+      if (s.coach?.photos) void ensureCoachThumbs().catch(() => {});
+      if (live) await reload();
+    });
+    return () => { live = false; };
+  }, []);
+  if (!on) return null;
+  const shown = showMessages(msgs, today);
+  const act = (f: () => Promise<unknown>) => { setErr(''); f().then(reload).then(() => onChange?.()).catch((e) => setErr((e as Error).message)); };
+  const ask = s.coach?.askButtons ?? true;
+  if (!shown.length && !inj.length && !goals.length && !temps.length && !done && !ask) return null;
+  return (
+    <section class="card coach-today">
+      <h2 class="card-title">Coach</h2>
+      {done && (
+        <p class="small" style="margin:0 0 0.4rem">
+          {done.applied.length > 0 && <>Applied from the chat: {done.applied.join('; ')}. </>}
+          {done.failed.length > 0 && <span class="bad-text">No longer fitted: {done.failed.join('; ')}. </span>}
+          {done.ended.length > 0 && <>Back to your usual program after {done.ended.join(', ')}.</>}
+        </p>
+      )}
+      {shown.map((m) => (
+        <div class="coach-item" key={m.id}>
+          <p class="small" style="margin:0">{m.text}</p>
+          <div class="coach-acts"><button class="link inline" onClick={() => act(() => markRead(m))}>Got it</button><span class="muted small">{when(m.created_at)}</span></div>
+        </div>
+      ))}
+      {inj.map((i) => {
+        const step = nextStep(i); const pain = painTrend(i, today);
+        return (
+          <div class="coach-item" key={i.id}>
+            <strong class="small">Injury: {i.area}{i.side && i.side !== 'both' ? ` (${i.side})` : ''}, day {daysSince(i.started_on, today) + 1}</strong>
+            {(i.avoid_movements.length > 0 || i.avoid_exercises.length > 0) && (
+              <p class="muted small" style="margin:0.2rem 0 0">Left out of your plan: {[...i.avoid_movements.map((m) => MOVEMENTS[m] ?? m), ...(i.avoid_exercises.length ? [`${i.avoid_exercises.length} exercise${i.avoid_exercises.length > 1 ? 's' : ''}`] : [])].join(', ')}.</p>
+            )}
+            {step && (
+              <p class="small" style="margin:0.3rem 0 0">Next step {step.step}: {step.text} <button class="link inline" onClick={() => act(() => markStepDone(i, step.step))}>Done</button></p>
+            )}
+            {i.see_doctor_by && today >= i.see_doctor_by && <p class="bad-text small" style="margin:0.3rem 0 0">Still there: time to see a physio or doctor.</p>}
+            <div style="margin-top:0.35rem">
+              <span class="muted small">{pain.checkedToday ? `Pain today ${pain.last}/10` : 'Pain today (0 none, 10 worst)'}{pain.change7 !== null ? `, ${pain.change7 > 0 ? '+' : ''}${pain.change7} in a week` : ''}</span>
+              {!pain.checkedToday && (
+                <div class="pain-row" role="group" aria-label="Pain today">
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button class="pain-btn" onClick={() => act(() => savePainCheck(i, n))}>{n}</button>)}
+                </div>
+              )}
+            </div>
+            <div class="coach-acts"><button class="link inline" onClick={() => act(() => markHealed(i))}>It's healed</button></div>
+          </div>
+        );
+      })}
+      {goals.map((g) => {
+        const pr = goalProgress(g, current(g), today);
+        return (
+          <div class="coach-item" key={g.id}>
+            <strong class="small">{g.title}</strong>
+            <div class="goal-bar" aria-label={`${Math.round((pr.pct ?? 0) * 100)}% done`}>
+              <span style={{ width: `${Math.round((pr.pct ?? 0) * 100)}%` }} />
+              {g.kind !== 'habit' && <i style={{ left: `${Math.round(pr.expectedPct * 100)}%` }} title="Where you'd be on a straight line" />}
+            </div>
+            <p class="muted small" style="margin:0.2rem 0 0">
+              Now {fmtGoal(g, pr.current)}{g.kind !== 'habit' ? `, goal ${g.target_value}${g.kind === 'waist' ? ' cm' : ' kg'}` : ''} by {g.by_date} ({pr.daysLeft} days left)
+              {pr.onTrack === true ? ', on track.' : pr.onTrack === false ? ', behind.' : '.'}
+            </p>
+            <div class="coach-acts">
+              <button class="link inline" onClick={() => act(() => setGoalStatus(g, 'done'))}>Reached</button>
+              <button class="link inline" onClick={() => act(() => setGoalStatus(g, 'dropped'))}>Drop</button>
+            </div>
+          </div>
+        );
+      })}
+      {temps.map((tp) => (
+        <div class="coach-item" key={tp.id}>
+          <strong class="small">{tp.name}</strong>
+          <p class="muted small" style="margin:0.2rem 0 0">Temporary plan until {tp.ends_on}; your usual program comes back after it by itself.</p>
+          <div class="coach-acts"><button class="link inline" onClick={() => act(() => endTempPlan(tp))}>End it now</button></div>
+        </div>
+      ))}
+      {err && <p class="bad-text small">{err}</p>}
+      {ask && (
+        <div class="ask-row">
+          <span class="muted small">Ask the coach:</span>
+          <a class="link" href={askLink('Should I train today, and how?')} target="_blank" rel="noopener">Train today?</a>
+          <a class="link" href={askLink('Do my weekly review.')} target="_blank" rel="noopener">Weekly review</a>
+          <a class="link" href={askLink('Show my food plate: how do I close today\'s calorie and protein gap with foods I usually eat?')} target="_blank" rel="noopener">Close today's food gap</a>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A debrief the coach wrote about a session, shown on that session. */
+export function SessionDebrief({ sessionId }: { sessionId: string }) {
+  const [m, setM] = useState<CoachMessage | null>(null);
+  useEffect(() => { void loadMessages().then((all) => setM(all.find((x) => x.kind === 'debrief' && x.session_id === sessionId) ?? null)); }, [sessionId]);
+  if (!m) return null;
+  return (
+    <div class="coach-debrief">
+      <strong class="small">Coach's debrief</strong>
+      <p class="small" style="margin:0.2rem 0 0; white-space:pre-line">{m.text}</p>
+    </div>
   );
 }

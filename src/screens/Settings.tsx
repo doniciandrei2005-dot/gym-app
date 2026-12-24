@@ -37,7 +37,7 @@ export function Settings({ email }: { email: string }) {
     <>
       {rules && <RulesSettings s={rules} onSaved={reloadRules} />}
       <RestPushCard s={rules} onSaved={reloadRules} />
-      <CoachCard />
+      <CoachCard s={rules ?? undefined} onSaved={reloadRules} />
       <HealthLink />
       <section class="card">
         <h2 class="card-title">Backup</h2>

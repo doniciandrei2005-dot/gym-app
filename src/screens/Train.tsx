@@ -49,6 +49,10 @@ import { cachedFood } from '../data/food';
 import { cachedBodyLog } from '../data/bodylog';
 import { levelFrom, planBeatsBest, type Level, type XpItem } from '../rules/game';
 import { XpBar } from './Game';
+import { loadInjuries, loadSessionPlan, markSessionPlanUsed } from '../data/coach';
+import { coachLinked } from '../data/coachsnap';
+import { SessionDebrief } from './Coach';
+import { avoidInjured, applySessionPlan, type Injury, type SessionPlan } from '../data/coachday';
 import { DAY_NAME as DAY_LABEL } from '../lib/days';
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -197,7 +201,26 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     }
     return { items: items.map((it, i) => ({ ...it, position: i })), cut, kept };
   }, [preview0, ramp, rampOn, missedPick, day, nextType, timeCap, perSetMin, d, s, effective, sug.dayType, focus]);
-  const preview = useMemo(() => ({ ...preview0, items: shaped.items }), [preview0, shaped]);
+  // Coach round 2: injuries keep their movements out (idea 18); today's session as edited in the Claude chat (idea 12).
+  const [injuries, setInjuries] = useState<Injury[]>([]);
+  const [coachPlan, setCoachPlan] = useState<(SessionPlan & { proposalId: string; status: string; summary: string }) | null>(null);
+  const [coachOn, setCoachOn] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void coachLinked().then(async (yes) => {
+      if (!yes) return;
+      const [i, p] = await Promise.all([loadInjuries(), loadSessionPlan(localDate())]);
+      if (live) { setInjuries(i); setCoachPlan(p); setCoachOn(p?.status === 'approved'); }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const hurt = useMemo(() => avoidInjured(shaped.items, d.exercises, injuries), [shaped, d, injuries]);
+  const planHere = coachPlan && coachPlan.day === day ? coachPlan : null;
+  const fromChat = useMemo(() => planHere && coachOn ? applySessionPlan(hurt.items, planHere, (id, i) => {
+    if (!d.exercises.some((e) => e.id === id)) return null;
+    return planItem(d, s, day, id, { id: '', sets: 3, position: i, start_weight: null }, preview0.bodyweight, i);
+  }) : null, [planHere, coachOn, hurt, d, s, day, preview0.bodyweight]);
+  const preview = useMemo(() => ({ ...preview0, items: fromChat?.items ?? hurt.items }), [preview0, hurt, fromChat]);
   /** Day types whose main muscles are clearly fresher than the suggested one (idea 35). */
   const fresher = useMemo(() => {
     const score = (t: string) => freshOf(model.fresh, d.slots.filter((x) => x.day_type === t && !x.backup_for && !x.abs_rotation).map((x) => d.exercises.find((e) => e.id === x.exercise_id)));
@@ -209,6 +232,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const name = (id: string) => id.startsWith('lib:') ? LIBRARY.find((l) => `lib:${l.key}` === id)?.name ?? '?' : d.exercises.find((e) => e.id === id)?.name ?? '?';
   function startSession() {
     unlockAudio();
+    if (fromChat && planHere) void markSessionPlanUsed(planHere.proposalId);
     if (!picks) { setActive({ ...preview, id: uuid(), date: localDate(), startedAt: new Date().toISOString() }); return; }
     // Library picks become (inactive) exercises of yours, so their history builds up for the next trip.
     const items = preview.items.map((it, i) => {
@@ -254,6 +278,17 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           {s.training.deloadUntil && localDate() <= s.training.deloadUntil && (
             <button class="link" onClick={() => saveSettings({ training: { deloadUntil: null } }).catch(() => {})}>End the deload week now</button>
           )}
+        </section>
+      )}
+      {hurt.skipped.length > 0 && (
+        <section class="card adjust">
+          <p>Left out for your injury: {hurt.skipped.map(name).join(', ')}.</p>
+        </section>
+      )}
+      {planHere && (
+        <section class="card adjust">
+          <p>Your coach's plan for today: {planHere.summary}{planHere.note ? `. ${planHere.note}` : ''}</p>
+          <Switch label="Use the coach's plan" hint={coachOn ? 'On. The plan below is the one from the chat' : 'Off. The app\'s own plan'} checked={coachOn} onChange={setCoachOn} />
         </section>
       )}
       {ramp && (
@@ -357,6 +392,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
       {sel && (
         <Sheet title={`${DAY_LABEL[sel.day_type] ?? sel.day_type}, ${fmtDay(sel.date, false)}`} onClose={() => setConfirm(null)}>
           <SessionSets d={d} sessionId={sel.id} onChange={onChange} />
+          <SessionDebrief sessionId={sel.id} />
           <p class="hint">Deleting removes the session from the app and all stats. The database keeps a copy you can recover.</p>
           <button class="secondary danger" onClick={() => { const c = deleteSession(d, sel.id); setConfirm(null); if (c) onChange(c); }}>Delete session</button>
         </Sheet>

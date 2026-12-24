@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.69.0 (2026-12-24)
+The Claude coach, round 2 (migrations 0039 and 0041, then redeploy the coach function with the Supabase CLI).
+- Backups (the app's export and the weekly backup, 0041) now keep injuries, goals, coach messages and the coach's notes.
+- Screens in the Claude chat: charts of a lift's e1RM, recovery, weight and food; today's session as a card you can edit and send to the app; suggestions with Apply and Dismiss; the muscle map; a food plate that closes today's calorie and protein gap with foods you eat often (Log buttons); "what if" sliders on your own strength model and on calories vs weight.
+- Apply in the chat: the app applies the change the next time Today opens, or tells you why it no longer fits.
+- Today's session from the chat shows on Train with a switch to use it.
+- Temporary plans: a few changes until a date, then your usual program comes back by itself (or End it now).
+- Injury mode: the coach records an injury, the plan leaves those movements out, Today asks a 0-10 pain check and shows the next step back.
+- Goals with a date on Today (weight, a lift, waist, a weekly habit) with progress against time.
+- Notes from the coach on Today, and session debriefs on the session.
+- Optional photo review: off by default; when on, the coach sees small copies of your last two photo days only.
+- "Ask the coach" links on Today open a Claude chat with the question typed in.
+- A coach skill, small forms in the chat (check-in, pain, goals) and the newest connector protocol.
+- Fixed: the coach saw goals as empty, and lift changes rounded to 0.
+
 ## 0.68.0 (2026-12-24)
 Week kitchen: plan a week of meals around one big cook (idea 136). Needs migration 0040_week_plans.sql.
 - Food > Plan a week of meals: tap the meals you eat out, pick the cooking day and how many dishes. The app plans the rest against your calories, protein, net carbs and fat, on the phone and without signal.

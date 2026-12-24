@@ -48,6 +48,25 @@ describe('coach snapshot', () => {
     expect(s.weight?.avg7).toBeCloseTo(79.5, 0);
     expect(s.week).toContain('My week');
     expect(s.library.length).toBeGreaterThan(100);
+    // Round 2: chart series, the session with ids for the chat card, and the model/energy numbers.
+    expect(s.series?.lifts['Machine Chest Press']?.length).toBeGreaterThan(1);
+    expect(s.series?.weight.length).toBeGreaterThan(0);
+    expect(s.nextSession?.dayType).toBeTruthy();
+    expect(s.nextSession?.exercises[0].plan?.[0]).toEqual({ w: expect.any(Number), r: expect.any(Number) });
+    expect(s.energy?.kcalPerKg).toBe(7700);
+    expect(s.lifts?.every((l) => l.change4wPct === null || Math.abs(l.change4wPct) < 100)).toBe(true);
+  });
+  it('leaves injured movements out of the next session and works out goals', () => {
+    const t = training();
+    const first = coachSnapshot(DEFAULTS, t, body(), null, null, today, Date.parse(`${today}T08:00:00Z`));
+    const name = first.nextSession!.exercises[0].name;
+    const id = first.nextSession!.exercises[0].id!;
+    const s = coachSnapshot(DEFAULTS, t, body(), null, null, today, Date.parse(`${today}T08:00:00Z`), [{ id: 'i', area: 'x', side: null, started_on: today, status: 'active', healed_on: null,
+      avoid_movements: [], avoid_exercises: [id], ladder: [], checks: [], note: null, see_doctor_by: null }],
+      [{ id: 'g', kind: 'weight', title: 'w', exercise_id: null, habit: null, start_value: 82, target_value: 78, start_date: today, by_date: '2027-03-01', status: 'active', note: null }]);
+    expect(s.nextSession?.skippedForInjury).toEqual([name]);
+    expect(s.nextSession?.exercises.some((e) => e.name === name)).toBe(false);
+    expect(s.goals?.g).toBeCloseTo(79.5, 0);
     expect(s.mine.find((m) => m.name === 'Seated Cable Row')?.movement).toBe('horizontal_row');
     expect(s.rules).not.toHaveProperty('pushBrief');
     expect(JSON.stringify(s).length).toBeLessThan(200_000);

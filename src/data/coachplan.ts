@@ -7,11 +7,12 @@ import type { Target } from '../rules/nutrition';
 import { LIBRARY, fromLibrary, nameKey } from './library';
 import { uuid } from '../lib/dates';
 
-export type ProposalKind = 'swap_exercise' | 'set_sets' | 'set_reps' | 'set_rest' | 'add_exercise' | 'remove_exercise' | 'reorder_day' | 'deload' | 'set_target';
+export type ProposalKind = 'swap_exercise' | 'set_sets' | 'set_reps' | 'set_rest' | 'add_exercise' | 'remove_exercise' | 'reorder_day' | 'deload' | 'set_target'
+  | 'temp_plan' | 'session_plan';
 
 export interface Proposal {
   id: string; created_at: string; kind: ProposalKind; summary: string; reason: string | null;
-  payload: Record<string, any>; status: 'pending' | 'applied' | 'dismissed'; decided_at?: string | null;
+  payload: Record<string, any>; status: 'pending' | 'approved' | 'applied' | 'dismissed' | 'failed'; decided_at?: string | null; fail_reason?: string | null;
 }
 
 export interface ApplyPlan {
@@ -145,4 +146,46 @@ export function planProposal(p: Pick<Proposal, 'kind' | 'payload' | 'reason'>, d
     }
     default: return fail('Unknown kind of change.');
   }
+}
+
+// ------------------------------------------------------------------ temporary plans (coach round 2, idea 21)
+/** What to put back when a temporary plan ends: the rows as they were before it. */
+export interface Restore { slots: Slot[]; added: string[]; exercises: Exercise[]; target: Target | null }
+
+/**
+ * A temporary plan: several changes applied one after the other (each checked against the program as the earlier
+ * ones left it), merged into one set of rows to write, plus the rows to put back when it ends.
+ */
+export function planTemp(p: Pick<Proposal, 'payload' | 'reason'>, d: Data, target: Target | null, today: string): { plan: PlanResult; restore: Restore | null } {
+  const changes: { kind: ProposalKind; payload: Record<string, any> }[] = Array.isArray(p.payload?.changes) ? p.payload.changes : [];
+  if (!changes.length) return { plan: fail('The plan has no changes.'), restore: null };
+  if (changes.some((c) => c.kind === 'temp_plan' || c.kind === 'session_plan' || c.kind === 'deload')) return { plan: fail('A temporary plan holds program and target changes only.'), restore: null };
+  const work: Data = { exercises: [...d.exercises], slots: [...d.slots], programVersionId: d.programVersionId };
+  const slots = new Map<string, Slot>(); const removed = new Set<string>(); const exs = new Map<string, Exercise>();
+  let newTarget: Target | null = null;
+  for (const [i, c] of changes.entries()) {
+    const r = planProposal({ kind: c.kind, payload: c.payload, reason: p.reason }, work, newTarget ?? target, today);
+    if (!r.ok) return { plan: fail(`Change ${i + 1}: ${r.error}`), restore: null };
+    for (const e of r.exercises) { exs.set(e.id, e); const k = work.exercises.findIndex((x) => x.id === e.id); if (k >= 0) work.exercises[k] = e; else work.exercises.push(e); }
+    for (const sl of r.slots) { slots.set(sl.id, sl); removed.delete(sl.id); const k = work.slots.findIndex((x) => x.id === sl.id); if (k >= 0) work.slots[k] = sl; else work.slots.push(sl); }
+    for (const id of r.removeSlots) { removed.add(id); slots.delete(id); work.slots = work.slots.filter((x) => x.id !== id); }
+    if (r.target) newTarget = r.target;
+  }
+  const before = new Map(d.slots.map((x) => [x.id, x]));
+  const touched = [...slots.keys(), ...removed];
+  const restore: Restore = {
+    slots: touched.filter((id) => before.has(id)).map((id) => before.get(id)!),
+    added: [...slots.keys()].filter((id) => !before.has(id)),
+    exercises: [...exs.keys()].map((id) => d.exercises.find((e) => e.id === id)).filter((e): e is Exercise => !!e),
+    target: newTarget ? target : null,
+  };
+  return { plan: { ok: true, slots: [...slots.values()], removeSlots: [...removed], exercises: [...exs.values()], settings: null, target: newTarget }, restore };
+}
+
+/** Puts a temporary plan's rows back. Slots it removed come back; slots it added go. */
+export function planRevert(r: Restore, today: string, name: string): ApplyPlan {
+  return {
+    ok: true, slots: r.slots.map((s) => ({ ...s })), removeSlots: r.added, exercises: r.exercises.map((e) => ({ ...e })), settings: null,
+    target: r.target ? { ...r.target, id: uuid(), start_date: today, reason: `Back after ${name}`.slice(0, 300) } : null,
+  };
 }

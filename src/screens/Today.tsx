@@ -40,8 +40,9 @@ import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
-import { coachSnapshot, saveCoachSnapshot } from '../data/coachsnap';
-import { CoachSuggestions } from './Coach';
+import { coachSnapshot, saveCoachSnapshot, coachLinked, goalCurrents } from '../data/coachsnap';
+import { CoachSuggestions, CoachToday } from './Coach';
+import { loadInjuries, loadGoals } from '../data/coach';
 import { DAY_NAME as DAY_LABEL } from '../lib/days';
 import { TestLine, TestQuestion } from './Experiments';
 import { useExperiments, type Experiments } from '../data/experiments';
@@ -96,7 +97,13 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   // The coach's copy of the app's numbers (coach_snapshots, 0034), only while a coach address is on.
   useEffect(() => {
     if (!t || !f || !log) return;
-    const id = setTimeout(() => { saveCoachSnapshot(() => coachSnapshot(s, t, d, f, log, today)).catch(() => {}); }, 2500);
+    const id = setTimeout(() => {
+      void coachLinked().then(async (yes) => {
+        if (!yes) return;
+        const [inj, goals] = await Promise.all([loadInjuries(), loadGoals()]);
+        await saveCoachSnapshot(() => coachSnapshot(s, t, d, f, log, today, Date.now(), inj, goals));
+      }).catch(() => {});
+    }, 2500);
     return () => clearTimeout(id);
   }, [t, d, f, log, s]);
   // Watch exercise minutes today that no logged session or cardio covers (Health Auto Export extras).
@@ -264,6 +271,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       </section>
 
       <CoachSuggestions />
+      <CoachToday s={s} current={(g) => (t ? goalCurrents([g], s, t, d, f, log ?? null, today)[g.id] ?? null : null)} />
       <TestLine x={tests} b={d} />
       {nextBlock}
       {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onClose={() => setPlanOpen(false)} />}
