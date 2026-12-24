@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { beep, unlockAudio } from '../../lib/beep';
 import { useWakeLock } from '../../lib/wakelock';
-import { timerAt, totalSec, intervalWindows, type Step } from '../../rules/cardioplan';
+import { pushState, setRideAlerts } from '../../lib/restpush';
+import { rideAlerts, timerAt, totalSec, intervalWindows, type Step } from '../../rules/cardioplan';
 
 const KEY = 'gym:ride';
 export interface RideState {
@@ -58,6 +59,11 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
     if (seen.current !== at.i || at.done) { seen.current = at.i; beep(); }
   }, [at.i, at.done]);
 
+  // The lock-screen alerts follow every pause and skip; one request after the other, so an old list never lands last.
+  const sending = useRef<Promise<void>>(Promise.resolve());
+  const alerts = (l: ReturnType<typeof rideAlerts>) => { sending.current = sending.current.then(() => setRideAlerts(l)).catch(() => {}); };
+  useEffect(() => { alerts(ride.pausedAt ? [] : rideAlerts(ride.steps, ride.startedAt - ride.offset, Date.now())); }, [ride.offset, ride.pausedAt, ride.startedAt]);
+
   function result(): RideResult {
     const to = Date.now(), reached = at.done ? ride.steps.length : at.i;
     const ci = ride.steps.findIndex((s) => s.kind === 'check');
@@ -69,7 +75,7 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
       check: cEnd !== null && ride.check && cEnd - ride.began[ci] >= ride.steps[ci].sec * 900 ? { watts: ride.check, from: ride.began[ci], to: cEnd } : null,
     };
   }
-  const finish = () => { const r = result(); store(null); onFinish(r); };
+  const finish = () => { const r = result(); store(null); alerts([]); onFinish(r); };
   const skip = () => { unlockAudio(); set({ offset: ride.offset + at.left * 1000 + 10 }); };
   const pause = () => { unlockAudio(); ride.pausedAt ? set({ offset: ride.offset - (Date.now() - ride.pausedAt), pausedAt: null }) : set({ pausedAt: Date.now() }); };
 
@@ -91,7 +97,7 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
         <div class="ride-btns">
           <button class="primary" onClick={finish}>Save ride</button>
           <button class="secondary" onClick={() => setEnding(false)}>Keep going</button>
-          <button class="secondary danger" onClick={() => { store(null); onDiscard(); }}>Discard</button>
+          <button class="secondary danger" onClick={() => { store(null); alerts([]); onDiscard(); }}>Discard</button>
         </div>
       ) : at.done ? <div class="ride-btns"><button class="primary" onClick={finish}>Save ride</button></div> : (
         <div class="ride-btns">
@@ -103,7 +109,7 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
           </div>
         </div>
       )}
-      <p class="ride-hint">Keep this screen open: the beeps stop when the phone is locked.</p>
+      <p class="ride-hint">{pushState() === 'on' ? 'Beeps play while this screen is open. With the phone locked, a notification tells you each change.' : 'Keep this screen open: the beeps stop when the phone is locked. Turn on notifications in Settings to get each change on the lock screen.'}</p>
     </div>
   );
 }

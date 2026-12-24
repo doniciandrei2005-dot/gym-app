@@ -38,3 +38,7 @@ and allow notifications. Start a session, log a set, lock the phone: the notific
    `supabase/functions/rest-push/index.ts`, Deploy. "Verify JWT" stays off.
 3. Open the app once from the Home Screen so it saves today's brief (time zone, next session, bedtime). In
    Settings > Notifications, press "Send a test": it should arrive within a few seconds.
+
+## Ride alerts (0.63, migration 0036)
+1. Run `supabase/migrations/0036_ride_alerts.sql`. The last result shows `ride_alerts` with row security on and the job on.
+2. Redeploy `rest-push` ("Verify JWT" stays off), so an interval alert expires after a minute instead of an hour.

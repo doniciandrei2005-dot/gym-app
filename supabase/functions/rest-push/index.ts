@@ -1,5 +1,5 @@
 // rest-push: sends "Rest over" to your phone when a rest timer ends, even with the phone locked, and (0020) the
-// waiting rows of push_outbox: the morning and evening notifications and "Send a test".
+// waiting rows of push_outbox: the morning and evening notifications, a ride's intervals (0036) and "Send a test".
 // GET  -> { publicKey }: the app's push key (made and saved on first use).
 // POST -> called every few seconds by the database job (migration 0018) when a rest has ended: sends each due alert
 //         once to every phone you switched the alert on for. Needs the x-rest-push-token header the job sends.
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
       .select('user_id, title, body, tag');
     const out = [
       ...(due ?? []).map((a) => ({ user_id: a.user_id as string, ttl: 60, msg: { title: 'Rest over', body: a.label ? `Next: ${a.label}` : 'Time for your next set', tag: 'rest' } })),
-      ...(box ?? []).map((b) => ({ user_id: b.user_id as string, ttl: 3600, msg: { title: b.title, body: b.body, tag: b.tag ?? 'note' } })),
+      ...(box ?? []).map((b) => ({ user_id: b.user_id as string, ttl: b.tag === 'ride' ? 60 : 3600, msg: { title: b.title, body: b.body, tag: b.tag ?? 'note' } })),
     ];
     if (!out.length) return json({ sent: 0 });
 

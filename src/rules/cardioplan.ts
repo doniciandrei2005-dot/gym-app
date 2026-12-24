@@ -139,6 +139,27 @@ export function timerSteps(kind: '4x4' | 'short', fb: FourByFour, watts: number 
 
 export const totalSec = (steps: Step[]) => steps.reduce((n, s) => n + s.sec, 0);
 
+/**
+ * Lock-screen alerts of a ride still to come (idea 99): each change of effort. In the 30/15 only the start and end of a
+ * set, not every 30 s. `startedAt` is the ride's start as if it had run without pauses or skips.
+ */
+export function rideAlerts(steps: Step[], startedAt: number, now: number): { at: string; title: string; body: string }[] {
+  const out: { at: string; title: string; body: string }[] = [];
+  const min = (sec: number) => `${Math.round((sec / 60) * 10) / 10} min`;
+  let t = startedAt;
+  steps.forEach((s, i) => {
+    const prev = steps[i - 1];
+    if (i > 0 && t > now && !(s.n && prev.n === s.n)) {
+      const set = steps.filter((x) => x.n === s.n && x.kind === 'hard').length > 1;
+      out.push({ at: new Date(t).toISOString(), title: s.kind === 'hard' && set ? s.label.split(',')[0] : s.label,
+        body: `${set && s.kind === 'hard' ? `${SHORT.reps} × ${s.sec} s` : min(s.sec)}${s.watts ? ` at ${s.watts} W` : s.kind === 'hard' ? ', hard' : ', light'}` });
+    }
+    t += s.sec * 1000;
+  });
+  if (t > now) out.push({ at: new Date(t).toISOString(), title: 'Ride done', body: 'Open the app to save it.' });
+  return out;
+}
+
 /** Where the ride is after `elapsed` seconds. */
 export function timerAt(steps: Step[], elapsed: number): { i: number; left: number; done: boolean } {
   let t = Math.max(0, elapsed);
