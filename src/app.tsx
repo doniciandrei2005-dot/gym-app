@@ -9,6 +9,7 @@ import { Food } from './screens/Food';
 import { Stats } from './screens/Stats';
 import { Settings } from './screens/Settings';
 import { Program } from './screens/Program';
+import { ProgramLab } from './screens/ProgramLab';
 import { Cardio } from './screens/Cardio';
 import { Game } from './screens/Game';
 import { Tips } from './screens/Tips';
@@ -20,7 +21,7 @@ import { useState } from 'preact/hooks';
 
 /** Five places (idea 1): Train holds cardio, Progress holds body, charts and tips. Each area has its own colour (idea 5). */
 type Area = 'today' | 'train' | 'food' | 'progress';
-const AREA_OF: Partial<Record<Route, Area>> = { today: 'today', game: 'today', train: 'train', program: 'train', cardio: 'train', food: 'food', body: 'progress', stats: 'progress', tips: 'progress', report: 'progress', lab: 'progress' };
+const AREA_OF: Partial<Record<Route, Area>> = { today: 'today', game: 'today', train: 'train', program: 'train', programlab: 'train', cardio: 'train', food: 'food', body: 'progress', stats: 'progress', tips: 'progress', report: 'progress', lab: 'progress' };
 const TABS: { id: Route; area: Area; label: string; icon: string }[] = [
   { id: 'today', area: 'today', label: 'Today', icon: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z' },
   { id: 'train', area: 'train', label: 'Train', icon: 'M2 10h3v4H2zM19 10h3v4h-3zM5 7h3v10H5zM16 7h3v10h-3zM8 11h8v2H8z' },
@@ -32,7 +33,7 @@ const SUBS: Partial<Record<Area, { id: Route; label: string }[]>> = {
   train: [{ id: 'train', label: 'Weights' }, { id: 'cardio', label: 'Cardio' }],
   progress: [{ id: 'stats', label: 'Numbers' }, { id: 'lab', label: 'Lab' }, { id: 'body', label: 'Body' }, { id: 'tips', label: 'Tips' }, { id: 'report', label: 'Report' }],
 };
-const TITLE: Partial<Record<Route, string>> = { today: 'Today', train: 'Train', cardio: 'Train', food: 'Food', body: 'Progress', stats: 'Progress', tips: 'Progress', report: 'Progress', lab: 'Progress', settings: 'Settings', program: 'Program', game: 'Level' };
+const TITLE: Partial<Record<Route, string>> = { today: 'Today', train: 'Train', cardio: 'Train', food: 'Food', body: 'Progress', stats: 'Progress', tips: 'Progress', report: 'Progress', lab: 'Progress', settings: 'Settings', program: 'Program', programlab: 'Program lab', game: 'Level' };
 /** Last sub-page opened in an area, so the tab returns there. */
 const lastSub: Partial<Record<Area, Route>> = {};
 
@@ -63,8 +64,8 @@ export function App() {
   return (
     <div class={'shell' + (area ? ` area-${area}` : '')}>
       <header class="top">
-        {(route === 'settings' || route === 'program' || route === 'game') && (
-          <button class="icon-btn back-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go(route === 'program' ? 'train' : 'today'))}>
+        {(route === 'settings' || route === 'program' || route === 'programlab' || route === 'game') && (
+          <button class="icon-btn back-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go(route === 'programlab' ? 'program' : route === 'program' ? 'train' : 'today'))}>
             <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
           </button>
         )}
@@ -96,6 +97,7 @@ export function App() {
         {route === 'stats' && <Stats />}
         {route === 'settings' && <Settings email={session.user.email ?? ''} />}
         {route === 'program' && <Program />}
+        {route === 'programlab' && <ProgramLab />}
         {route === 'cardio' && <Cardio />}
         {route === 'game' && <Game />}
         {route === 'tips' && <Tips />}

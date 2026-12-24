@@ -191,7 +191,7 @@ export function fromLibrary(l: LibraryExercise, active: boolean): Exercise {
 /** Keyword rules for exercises without a movement set (yours from before 0.29). First match wins. */
 const GUESS: [RegExp, string][] = [
   [/calf/i, 'calf_raise'], [/crunch|sit.?up|rollout/i, 'abs_flexion'], [/skull|close.?grip (bench|press)/i, 'triceps_extension'], [/sissy/i, 'leg_extension'],
-  [/rear delt|reverse (pec|fly)|face pull/i, 'rear_delt'], [/straight.?arm/i, 'lat_isolation'],
+  [/rear delt|reverse (pec|fly)|face pull/i, 'rear_delt'], [/straight.{0,8}arm/i, 'lat_isolation'],
   [/pull.?up|chin.?up|pulldown|pull down/i, 'vertical_pull'], [/upright row|lateral|side raise/i, 'lateral_raise'],
   [/\brow\b/i, 'horizontal_row'], [/shrug/i, 'shrug'], [/front raise/i, 'front_raise'],
   [/\bfly\b|flye|pec deck|crossover/i, 'chest_fly'], [/\bdips?\b/i, 'dip'],
