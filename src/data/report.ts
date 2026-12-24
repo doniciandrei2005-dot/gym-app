@@ -19,6 +19,7 @@ import { monthRange, yearRange, monthsOf, liftChange, bestWeek, drivers, avg, ty
 import { supabase } from '../lib/supabase';
 import { NUTRIENTS } from '../rules/nutrition';
 import { balanceReview, tapesOf, type BalanceReview } from './strengthbalance';
+import { DAY_NAME as DAY } from '../lib/days';
 
 export interface MonthReport {
   range: MonthRange;
@@ -42,7 +43,6 @@ export interface MonthReport {
   dataFrom?: { weight: string | null; sleep: string | null; food: string | null };
 }
 
-const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 
 export function monthReport(month: string, today: string, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, s: Settings): MonthReport {
   return periodReport(monthRange(month, today), today, t, b, f, log, s);

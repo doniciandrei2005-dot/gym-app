@@ -211,6 +211,64 @@ export function focusOn(p: LabProgram, c: LabContext, muscles: string[], add: { 
   return rebalance(q, c, muscles, MAX_MOVES, 2);
 }
 
+export const LOWER = new Set(['quads', 'hamstrings', 'glutes', 'adductors', 'calves', 'lower_back']);
+/** Sets a muscle with no exercise yet starts with. */
+const NEW_SETS = 3;
+
+/**
+ * Upper / lower from your own exercises: two days instead of three, so each muscle comes round more often. Upper may be
+ * as long as your longest session now, lower as long as your shortest. Sets go one by one where they are missed least;
+ * an exercise at the minimum can go as a whole, but the first lift of each old day stays, and so does the last
+ * exercise of a muscle. `add` brings an exercise for a muscle that has none (calves).
+ */
+export function upperLower(p: LabProgram, c: LabContext, add: { muscle: string; exerciseId: string }[] = []): LabProgram {
+  const muscle = (x: LabSlot) => c.exOf(x.exerciseId)?.muscle ?? '';
+  const hurts = (d: string) => Number(!!p.days[d][0] && !!c.hurting?.includes(muscle(p.days[d][0])));
+  // Old days take turns, so no muscle comes last with everything it has. A day whose first lift hurts goes second.
+  const from = Object.keys(p.days).sort((a, b) => hurts(a) - hurts(b));
+  const lead = new Set(from.map((d) => p.days[d][0]?.exerciseId));
+  const all: LabSlot[] = [];
+  for (let i = 0; i < Math.max(0, ...from.map((d) => p.days[d].length)); i++) for (const d of from) {
+    const x = p.days[d][i];
+    if (x && !all.some((y) => y.exerciseId === x.exerciseId)) all.push({ ...x }); // on two days now: once here
+  }
+  for (const a of add) if (!all.some((x) => muscle(x) === a.muscle)) all.push({ slotId: null, exerciseId: a.exerciseId, sets: NEW_SETS });
+  const out: LabProgram = { rotation: ['upper', 'lower'], days: { upper: all.filter((x) => !LOWER.has(muscle(x))), lower: all.filter((x) => LOWER.has(muscle(x))) } };
+  const now = weekSets(p, c), w = weights(p, c, []), long = Object.values(p.days).map(daySets);
+  for (const a of add) if (!w.has(a.muscle)) w.set(a.muscle, 1);
+  for (const [day, goal] of [['upper', Math.max(...long)], ['lower', Math.min(...long)]] as const) {
+    while (daySets(out.days[day]) > goal) {
+      const xs = out.days[day], have = worth(weekSets(out, c), w);
+      let best: { x: LabSlot; n: number; loss: number } | null = null;
+      for (const x of [...xs].reverse()) {
+        const drop = x.sets <= MIN_SETS;
+        if (drop && (lead.has(x.exerciseId) || !xs.some((y) => y !== x && muscle(y) === muscle(x)))) continue;
+        const n = drop ? x.sets : 1;
+        x.sets -= n;
+        const after = weekSets(out, c), loss = (have - worth(after, w)) / n;
+        x.sets += n;
+        if (loss < (best?.loss ?? Infinity) - 1e-9 && keeps(now, after, new Set(w.keys()))) best = { x, n, loss };
+      }
+      if (!best) break;
+      best.x.sets -= best.n;
+      out.days[day] = xs.filter((x) => x.sets > 0);
+    }
+  }
+  // The whole exercise that went may have hit a muscle that gets little: a few sets move back to it.
+  return rebalance(out, c, [], 4, 1);
+}
+
+export interface LabLift { exerciseId: string; muscle: string | null; /** Sets a week, now and in the draft (0 = not there). */ from: number; to: number; muscleFrom: number; muscleTo: number }
+/** Every lift of either program by its sets a week: for a draft whose days are not the ones you have now. */
+export function liftsOf(now: LabProgram, next: LabProgram, c: Pick<LabContext, 'exOf' | 'perWeek'>): LabLift[] {
+  const a = weekSets(now, c), b = weekSets(next, c);
+  const n = (p: LabProgram, id: string) => r1(Object.entries(p.days).reduce((k, [d, xs]) => k + dayRate(p, d, c.perWeek) * daySets(xs.filter((x) => x.exerciseId === id)), 0));
+  return [...new Set([...Object.values(next.days), ...Object.values(now.days)].flat().map((x) => x.exerciseId))].map((id) => {
+    const muscle = c.exOf(id)?.muscle ?? null;
+    return { exerciseId: id, muscle, from: n(now, id), to: n(next, id), muscleFrom: r1(a[muscle ?? ''] ?? 0), muscleTo: r1(b[muscle ?? ''] ?? 0) };
+  });
+}
+
 export interface LabChange { day: string; exerciseId: string; from: number; to: number; muscle: string | null; /** Weekly sets of its main muscle, before and after. */ weekFrom: number; weekTo: number }
 
 /** Every exercise whose sets differ from your program now (0 = not there). */

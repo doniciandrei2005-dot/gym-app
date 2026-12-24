@@ -1,5 +1,12 @@
-/** Next day type: the one after the last session's day type in the rotation. */
+import { halfOf } from '../lib/days';
+
+/**
+ * Next day type: the one after the last session's day type in the rotation. When your last session was of another
+ * program (push, then upper/lower), the next day is the first one for the other half of the body.
+ */
 export function nextDayType(rotation: string[], lastDayTypes: string[]): string {
+  const lift = [...lastDayTypes].reverse().find((d) => rotation.includes(d) || halfOf(d));
+  if (lift && !rotation.includes(lift)) return rotation.find((d) => halfOf(d) && halfOf(d) !== halfOf(lift)) ?? rotation[0];
   const last = [...lastDayTypes].reverse().find((d) => rotation.includes(d));
   if (!last) return rotation[0];
   return rotation[(rotation.indexOf(last) + 1) % rotation.length];

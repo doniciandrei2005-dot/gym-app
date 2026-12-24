@@ -19,6 +19,7 @@ import { formBySession } from '../rules/model';
 import { series, sessionE1rm, weekStart } from '../rules/stats';
 import type { Metric, P, Topic } from '../rules/metrics';
 import { pairUp, type Board, type CompareSetup, type Filter, type LabSeries, type Row, type When } from '../rules/lab';
+import { isLiftDay } from '../lib/days';
 
 const HISTORY = 400;
 /** What the lab adds to the data the other screens keep on the phone. */
@@ -178,12 +179,14 @@ export function boardMetrics(s: Settings, t: TrainingData): Metric[] {
   const per = byExercise(t, s.training.sore), bw = bodyweightToday(t), type = new Map(t.sessions.map((x) => [x.id, x.day_type]));
   const out: Metric[] = [], idx = new Map<string, Map<string, number[]>>();
   const lifts: Metric[] = [];
+  // Days of an earlier program keep their number, so a dashboard with it still works after a switch.
+  const kinds = new Set([...s.training.rotation, ...t.sessions.map((x) => x.day_type).filter((d) => isLiftDay(d, s.training.rotation))]);
   for (const e of t.exercises.filter((x) => x.active)) {
     const ss = per.get(e.id) ?? [];
     const all1 = series(e, ss, s.training.maxRepsForProjection, bw).filter((p) => p.counted);
     if (all1.length < 4) continue;
     lifts.push({ key: `lift:${e.id}`, topic: 'Training', section: 'Lifts', label: e.name, unit: 'kg', fmt: f1, good: 1, pts: all1.map((p) => ({ date: p.date, y: p.value })), hint: 'Estimated 1-rep max per session, from sets of 10 reps or fewer.' });
-    for (const k of s.training.rotation) {
+    for (const k of kinds) {
       const ps = series(e, ss.filter((x) => type.get(x.id) === k), s.training.maxRepsForProjection, bw).filter((p) => p.counted);
       if (ps.length < 4) continue;
       const base = ps.slice(0, 3).reduce((n, p) => n + p.value, 0) / 3;

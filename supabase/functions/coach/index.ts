@@ -56,7 +56,7 @@ async function rows(q: PromiseLike<{ data: unknown[] | null; error: { message: s
 }
 const soft = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
-const DAYS = ['push', 'pull', 'legs', 'abs'];
+const DAYS = ['push', 'pull', 'legs', 'upper', 'lower', 'abs']; // the program has push/pull/legs or upper/lower
 const DAY_ENUM = { type: 'string', enum: DAYS };
 const lower = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -94,7 +94,7 @@ const snapAge = (c: Ctx) => {
 
 // ------------------------------------------------------------------ how the app's rules work (idea 2)
 const RULES_TEXT = `How the user's app works (coach within this system, don't replace it):
-- Training: a push/pull/legs rotation (settings.training.rotation), abs every other session (leg days included). Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
+- Training: a push/pull/legs or upper/lower rotation (settings.training.rotation), abs every other session (leg days included). Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
 - Recommended weights come from e1RM (Brzycki, sets up to maxRepsForProjection reps) over the last e1rmWindowDays days.
 - Stall: 3 counted sessions without a new best e1RM; deload watch when e1RM falls about 5% under the best. A deload is only for lifts with NO progress. Sessions adjusted for recovery don't count for stalls.
 - Push gate: the first set decides whether to stop 2 reps short on the rest of the sets ("2 short (first set)").
@@ -323,7 +323,7 @@ const TOOLS: Tool[] = [
       const ex = await myExercises(c.uid);
       const { program, slots } = await activeProgram(c.uid);
       const onDay = (day: string) => slots.filter((x) => x.day_type === day && !x.backup_for).map((x) => ({ slot: x, ex: ex.find((e) => e.id === x.exercise_id) })).filter((x) => x.ex);
-      const needDay = () => { if (!DAYS.includes(a.day)) throw new Error('Give day: push, pull, legs or abs.'); return a.day as string; };
+      const needDay = () => { const have = [...new Set([...slots.map((x) => x.day_type), 'abs'])]; if (!have.includes(a.day)) throw new Error(`Give day: ${have.join(', ')}.`); return a.day as string; };
       const target = (name: unknown) => {
         try { const e = pick(ex, name); return { to_id: e.id, to_name: e.name }; } catch { /* not yours: library */ }
         const lib = pick(c.snap?.library ?? [], name, 'exercise (yours or in the library)');
