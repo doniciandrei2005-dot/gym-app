@@ -1151,3 +1151,26 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .goal-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: currentColor; opacity: 0.5; }
 .ask-row { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; margin-top: 0.5rem; }
 .coach-debrief { margin: 0.8rem 0; padding: 0.6rem; border-radius: 10px; background: var(--card-2, rgba(127,127,127,0.12)); }
+/* Stats lab (0.65.0) */
+.lab-note { margin: 0 0 0.6rem; padding: 0.55rem 0.8rem; border-radius: var(--r-sm); background: var(--yellow-soft); font-size: 0.8125rem; }
+.lab-boards { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0 -1rem 0.6rem; padding: 0 1rem; scrollbar-width: none; }
+.lab-boards::-webkit-scrollbar { display: none; }
+.lab-boards .chip { flex: none; }
+.lab-label { margin: 0.7rem 0 0.3rem; font-size: 0.8125rem; color: var(--muted); }
+.cmp-card .segmented { margin-bottom: 0; }
+.lab-groups { margin: 0.6rem 0; }
+.lab-group { display: grid; grid-template-columns: 6.6rem 1fr 5rem; align-items: center; gap: 0.5rem; padding: 0.3rem 0; font-size: 0.875rem; }
+.lab-group small { display: block; font-size: 0.75rem; }
+.lab-group strong { text-align: right; }
+.lab-bar { position: relative; height: 14px; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.lab-bar i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 0 4px 4px 0; left: 50%; }
+.lab-bar i.neg { left: auto; right: 50%; border-radius: 4px 0 0 4px; }
+.lab-dot { fill: var(--accent); fill-opacity: 0.5; }
+.lab-dot.on { fill-opacity: 1; stroke: var(--card); stroke-width: 2; }
+.lab-fit { stroke: var(--text); stroke-width: 2; } .lab-fit.weak { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.lab-link { display: grid; gap: 0.2rem; width: 100%; padding: 0.7rem 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; }
+.lab-link:last-child { border-bottom: 0; }
+.lab-link-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; }
+.lab-link .badge { flex: none; }
+.lab-kind { display: block; font-size: 0.75rem; }
+.lab-name { display: grid; gap: 0.3rem; font-size: 0.8125rem; color: var(--muted); }

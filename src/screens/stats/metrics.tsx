@@ -1,9 +1,9 @@
 // Progress: the numbers. A scoreboard of big tiles you pick, the biggest moves, every number of a topic in one list,
-// each number's own page (chart, change, range), and two numbers side by side.
+// each number's own page (chart, change, range), and the two-line chart the lab uses.
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, fmtDay, localDate } from '../../lib/dates';
 import { saveSettings } from '../../lib/settings';
-import { compare, movers, readMetric, type Metric, type P, type Reading, type Topic } from '../../rules/metrics';
+import { movers, readMetric, type Metric, type P, type Reading, type Topic } from '../../rules/metrics';
 import { DEFAULT_PINS } from '../../data/metrics';
 import type { Fit } from '../../rules/trendline';
 import { LineChart, BarChart } from './charts';
@@ -11,10 +11,10 @@ import { Info, Sheet } from '../ui';
 
 export const RANGES: [string, number][] = [['4 weeks', 28], ['12 weeks', 84], ['6 months', 182]];
 const rangeName = (days: number) => RANGES.find(([, d]) => d === days)?.[0] ?? `${days} days`;
-const signed = (v: number, f: (v: number) => string) => (f(Math.abs(v)) === f(0) ? '±' : v > 0 ? '+' : '−') + f(Math.abs(v)).replace(/^[+−]/, '');
+export const signed = (v: number, f: (v: number) => string) => (f(Math.abs(v)) === f(0) ? '±' : v > 0 ? '+' : '−') + f(Math.abs(v)).replace(/^[+−]/, '');
 /** Coloured only when the change is more than the number's own noise. */
 const toneOf = (m: Metric, r: Reading) => (r.change === null || !m.good || r.size < 0.6 ? '' : Math.sign(r.change) === m.good ? 'ok-text' : 'warn-text');
-const TOPICS: Topic[] = ['Training', 'Body', 'Food', 'Recovery', 'Cardio'];
+export const TOPICS: Topic[] = ['Training', 'Body', 'Food', 'Recovery', 'Cardio'];
 
 export function RangePick({ days, onChange }: { days: number; onChange: (d: number) => void }) {
   return (
@@ -41,7 +41,7 @@ export function Scoreboard({ ms, pins, setPins, days }: { ms: Metric[]; pins: st
   );
 }
 
-function StatTile({ m, days, onOpen }: { m: Metric; days: number; onOpen: () => void }) {
+export function StatTile({ m, days, onOpen }: { m: Metric; days: number; onOpen: () => void }) {
   const r = readMetric(m, localDate(), days);
   return (
     <button class="stat-tile" onClick={onOpen} aria-label={`${m.label}: ${m.fmt(r.now.y)} ${m.unit}. Open`}>
@@ -123,7 +123,7 @@ function MetricRow({ m, days, onOpen }: { m: Metric; days: number; onOpen: () =>
 }
 
 /** One number's own page. */
-function MetricSheet({ m, days, pins, setPins, onClose }: { m: Metric; days: number; pins?: string[]; setPins?: (p: string[]) => void; onClose: () => void }) {
+export function MetricSheet({ m, days, pins, setPins, onClose }: { m: Metric; days: number; pins?: string[]; setPins?: (p: string[]) => void; onClose: () => void }) {
   const [range, setRange] = useState<number>(days);
   const today = localDate();
   const r = readMetric(m, today, range);
@@ -172,48 +172,21 @@ function Spark({ pts, fit, bars, wide }: { pts: P[]; fit: Fit | null; bars?: boo
   );
 }
 
-const TEXT = {
-  together: 'They rise and fall together.', opposite: 'When one goes up, the other goes down.',
-  none: 'No clear link in these weeks.', few: 'Needs 6 full weeks with both numbers.',
-};
-/** Two numbers week by week on one chart, each on its own scale. */
-export function Compare({ ms }: { ms: Metric[] }) {
-  const key = (k: string, d: string) => (ms.some((m) => m.key === k) ? k : ms.find((m) => m.key !== d)?.key ?? '');
-  const [a, setA] = useState('sleep');
-  const [b, setB] = useState('strength');
-  const ma = ms.find((m) => m.key === key(a, b)), mb = ms.find((m) => m.key === key(b, a));
-  const today = localDate();
-  const c = useMemo(() => (ma && mb ? compare(ma.pts, mb.pts, today) : null), [ma, mb]);
-  if (!ma || !mb || !c) return null;
-  const Pick = ({ v, on, cls, label }: { v: string; on: (k: string) => void; cls: string; label: string }) => (
-    <label class={'cmp-pick ' + cls}><i aria-hidden="true" />
-      <select aria-label={label} value={v} onChange={(e) => on((e.target as HTMLSelectElement).value)}>
-        {TOPICS.map((t) => <optgroup label={t}>{ms.filter((m) => m.topic === t).map((m) => <option value={m.key} selected={m.key === v}>{m.label}</option>)}</optgroup>)}
-      </select></label>
-  );
-  const W = 340, H = 150, n = c.rows.length;
-  const rows = c.rows;
+/** Two numbers over time on one chart, each on its own scale. */
+export function TwoLines({ rows, label }: { rows: { date: string; a: number; b: number }[]; label: string }) {
+  const W = 340, H = 150, n = rows.length;
+  if (n < 2) return null;
   const line = (get: (r: typeof rows[number]) => number) => {
     const ys = rows.map(get), lo = Math.min(...ys), hi = Math.max(...ys);
-    return { lo, hi, pts: ys.map((y, i) => [8 + (i / Math.max(1, n - 1)) * (W - 16), 10 + (1 - (y - lo) / Math.max(1e-9, hi - lo)) * (H - 34)] as const) };
+    return ys.map((y, i) => [8 + (i / Math.max(1, n - 1)) * (W - 16), 10 + (1 - (y - lo) / Math.max(1e-9, hi - lo)) * (H - 34)] as const);
   };
-  const la = line((r) => r.a), lb = line((r) => r.b);
-  const P = ({ l, cls }: { l: typeof la; cls: string }) => <g class={cls}><path d={'M' + l.pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')} />{l.pts.map(([x, y]) => <circle cx={x} cy={y} r="2.5" />)}</g>;
+  const L = ({ pts, cls }: { pts: ReturnType<typeof line>; cls: string }) => <g class={cls}><path d={'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join('L')} />{n <= 40 && pts.map(([x, y]) => <circle cx={x} cy={y} r="2.5" />)}</g>;
   return (
-    <section class="card cmp-card">
-      <h2 class="card-title">Compare two numbers <Info>Weekly averages of the last 6 months, each line on its own scale. The link number (Pearson's r) goes from −1 to +1. It shows two things moving together, not that one causes the other, and with few weeks it can be chance.</Info></h2>
-      <Pick v={ma.key} on={setA} cls="a" label="First number" />
-      <Pick v={mb.key} on={setB} cls="b" label="Second number" />
-      {n >= 2 && (
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${ma.label} and ${mb.label} per week`}>
-          <P l={la} cls="cmp-a" /><P l={lb} cls="cmp-b" />
-          <text class="axis" x="8" y={H - 4}>{fmtDay(c.rows[0].week, false)}</text>
-          <text class="axis" x={W - 8} y={H - 4} text-anchor="end">{fmtDay(c.rows[n - 1].week, false)}</text>
-        </svg>
-      )}
-      <p class="small"><strong>{TEXT[c.text]}</strong>{c.r !== null && <span class="muted"> Link {c.r > 0 ? '+' : ''}{c.r.toFixed(2)} over {n} weeks.</span>}</p>
-      {n >= 2 && <p class="muted small">{ma.label}: {ma.fmt(la.lo)} to {ma.fmt(la.hi)} {ma.unit === 'h' ? '' : ma.unit}. {mb.label}: {mb.fmt(lb.lo)} to {mb.fmt(lb.hi)} {mb.unit === 'h' ? '' : mb.unit}.</p>}
-    </section>
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      <L pts={line((r) => r.a)} cls="cmp-a" /><L pts={line((r) => r.b)} cls="cmp-b" />
+      <text class="axis" x="8" y={H - 4}>{fmtDay(rows[0].date, false)}</text>
+      <text class="axis" x={W - 8} y={H - 4} text-anchor="end">{fmtDay(rows[n - 1].date, false)}</text>
+    </svg>
   );
 }
 
