@@ -185,7 +185,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'get_context',
-    description: 'Life around the training: trips, party days, day tags and notes per morning (late caffeine, stress, sauna...), exercise notes (seat, grip), progress photo and check-in dates.',
+    description: 'Life around the training: trips, party days, day tags and notes per morning (late caffeine, stress, sauna...), exercise notes (seat, grip), progress photo and check-in dates, and experiments (randomised tests on themselves, e.g. late or early dinner). While an experiment runs, never compare its versions or guess the outcome: a peek biases it.',
     inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 60, at most 365).' } } },
     run: async (c, a) => {
       const since = localDay(c.tz, daysArg(a, 60, 365));
@@ -196,6 +196,9 @@ const TOOLS: Tool[] = [
           .filter((r) => (r.tags?.length ?? 0) > 0 || r.note || r.feel),
         exerciseNotes: (await myExercises(c.uid)).filter((e) => e.note).map((e) => ({ name: e.name, note: e.note })),
         photoDates: [...new Set((await soft(rows(db.from('photos').select('date').eq('user_id', c.uid).is('deleted_at', null).gte('date', since)), [])).map((p) => p.date))].sort(),
+        // From migration 0038 on; [] before. All of them: a result from last year still holds.
+        experiments: (await soft(rows(db.from('experiments').select('kind,start_date,config,nights,ended_on,end_reason,result').eq('user_id', c.uid).is('deleted_at', null).order('start_date')), []))
+          .map(({ config, result, ...e }) => ({ ...e, early: config?.a, late: config?.b, status: !e.ended_on ? 'running' : e.end_reason, result: e.end_reason === 'done' ? result : undefined })),
         checkins: await soft(rows(db.from('checkins').select('date,navy_bf,weight_kg,skipped').eq('user_id', c.uid).is('deleted_at', null).gte('date', since).order('date')), []),
       };
     },
