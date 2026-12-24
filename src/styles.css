@@ -1141,3 +1141,24 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .totals td:first-child { text-align: left; }
 .multi { padding-top: 2.4rem; }
 .stat-tiles + .card { margin-top: 0.6rem; }
+
+/* Program lab (0.66.0) */
+.lab-link { display: grid; gap: 0.15rem; width: 100%; text-align: left; border: 0; color: inherit; font: inherit; min-height: 44px; }
+.lab-line { margin: 0 0 0.6rem; }
+.lab-bars { display: grid; gap: 0.45rem; margin: 0.7rem 0 0.4rem; }
+.lab-bar { display: grid; grid-template-columns: 6.6rem 1fr 5.6rem; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.lab-track { position: relative; height: 0.7rem; background: var(--sunk); border-radius: 3px; }
+.lab-track i { position: absolute; inset: 0 auto 0 0; background: var(--muted); opacity: 0.55; border-radius: 3px; }
+.lab-track i.up { background: var(--green); opacity: 1; } .lab-track i.down { background: var(--down); opacity: 1; }
+.lab-track b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
+.lab-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; } .lab-val small { font-weight: 400; }
+.lab-pick { font-weight: 700; }
+.lab-src { gap: 0.4rem; margin: 0.1rem 0 0.5rem; } .lab-src > span { flex-basis: 100%; }
+.lab-use { margin-bottom: 1rem; }
+.lab-ex { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+.lab-ex > div { min-width: 0; } .lab-ex small { display: block; font-size: 0.8125rem; line-height: 1.35; }
+.lab-ex .mini-stepper { flex: none; } .lab-ex .mini-stepper > span { min-width: 2.2rem; text-align: center; font-weight: 650; }
+.lab-ex s { color: var(--muted); font-weight: 400; font-size: 0.8125rem; } .lab-up { color: var(--green); } .lab-down { color: var(--down); }
+.lab-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; margin: 0.4rem 0; }
+.lab-table th { font-weight: 500; color: var(--muted); font-size: 0.8125rem; } .lab-table th, .lab-table td { text-align: right; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.lab-table th:first-child, .lab-table td:first-child { text-align: left; }

@@ -31,6 +31,7 @@ describe('movements', () => {
     expect(movementOf({ name: 'Cable Bent-Over Tricep Extension' })).toBe('triceps_overhead');
     expect(movementOf({ name: 'Cable Standing Incline Fly' })).toBe('chest_fly');
     expect(movementOf({ name: 'Machine Pec Deck Fly' })).toBe('chest_fly');
+    expect(movementOf({ name: 'Cable straight one arm pulldown' })).toBe('lat_isolation');
     expect(movementOf({ name: 'Leg press calf raise' })).toBe('calf_raise');
     expect(movementOf({ name: 'Leg Press' })).toBe('squat');
     expect(movementOf({ name: 'Anything', movement: 'shrug' })).toBe('shrug');

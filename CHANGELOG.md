@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.66.0 (2026-12-24)
+Program lab: other versions of your program next to the one you run now (no migration). Opens from Train > Edit program.
+- Three drafts made from your own sets. Evener: same length, sets move from muscles that get plenty to the ones that get least. Shorter: about a fifth fewer sets, taken where they cost least. Focus: one or two muscles you pick get more, the others give some up.
+- For each: sets a week per muscle against now, minutes per session and per week, how often a muscle is trained and how recovered it is, and the reason for every changed exercise. No session gets longer than your longest one now, and a lift that hurts never gains sets.
+- Take each day from a different version, or change sets by hand. Nothing changes until you tap Use this program. Your old program is kept, with "Go back to this".
+- Four weeks after a switch: strength, session length and sets, before and since.
+- Fixed: "Cable straight one arm pulldown" was read as a normal pulldown, so it added biceps sets that were not there. It now counts for lats only.
+
 ## 0.64.1 (2026-12-24)
 Bug test of 0.61 to 0.64 (no migration).
 - Ride timer: a ride that ended with the phone locked saved too many minutes and wrong interval times, so the Watch's peaks could land in the wrong place. It now uses the real times, however late you save.
