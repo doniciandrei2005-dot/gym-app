@@ -1,5 +1,5 @@
 import { e1rm, projectedReps, roundToStep } from './brzycki';
-import type { Exercise, PastSession, PastSet, SetPlan } from './types';
+import { BODYWEIGHT_LOADINGS, type Exercise, type PastSession, type PastSet, type SetPlan } from './types';
 
 export interface RecommendInput {
   exercise: Exercise;
@@ -21,6 +21,21 @@ export interface Recommendation {
   reason: string;
   /** The plan is at the exercise's max weight (or no help left on an assisted machine): time to swap. */
   maxed?: boolean;
+  /** Set when today's bodyweight moved the rep targets (pull-ups and other bodyweight lifts). */
+  bwNote?: string;
+}
+
+/**
+ * How many reps today's bodyweight adds or costs against a past set at the same added weight: the past set's
+ * e1RM (bodyweight included) worked back to reps at today's total load. Rounded, so small daily swings change nothing.
+ */
+export function bodyweightRepShift(ex: Exercise, past: PastSet, bwToday: number | null): number {
+  if (!BODYWEIGHT_LOADINGS.includes(ex.loading) || past.bodyweight == null || bwToday == null || past.reps <= 0) return 0;
+  const then = effectiveLoad(ex, past, null);
+  const now = effectiveLoad(ex, { weight: past.weight, bodyweight: bwToday }, null);
+  if (then <= 0 || now <= 0) return 0;
+  const reps = Math.min(past.reps, 36);
+  return Math.round((37 - reps) * (1 - now / then)) || 0;
 }
 
 /** +1 when more weight is harder, -1 on an assisted machine (more help is easier). */
@@ -91,16 +106,29 @@ export function recommend(inp: RecommendInput): Recommendation {
     };
   }
   const sets: SetPlan[] = [];
+  const shifts: number[] = [];
   for (let i = 0; i < n; i++) {
     const prev = last.sets[Math.min(i, last.sets.length - 1)];
     // Each set starts from the weight it was actually done at last time (a set dropped lighter stays lighter).
-    sets.push({ weight: prev.weight, reps: prev.reps + 1, min: false });
+    // Bodyweight lifts: the target follows today's bodyweight, so a heavier day asks for the same effort, not more.
+    const shift = bodyweightRepShift(ex, prev, inp.bodyweight);
+    shifts.push(shift);
+    sets.push({ weight: prev.weight, reps: Math.max(1, prev.reps + 1 + shift), min: false });
   }
-  if (atMax) return { sets, baseE1rm: E, maxed: true, reason: `At the ${heavier(ex) > 0 ? "machine's max" : 'least help'} (${lastW} kg): reps + 1. Consider a swap.` };
+  const bwNote = shiftNote(shifts, last.sets[0].bodyweight, inp.bodyweight);
+  const extra = bwNote ? ` ${bwNote}` : '';
+  if (atMax) return { sets, baseE1rm: E, maxed: true, bwNote, reason: `At the ${heavier(ex) > 0 ? "machine's max" : 'least help'} (${lastW} kg): reps + 1. Consider a swap.${extra}` };
   const dropped = last.sets.some((x) => x.weight !== lastW);
-  return { sets, baseE1rm: E, reason: dropped
+  return { sets, baseE1rm: E, bwNote, reason: (dropped
     ? `Each set at last session's weight, reps + 1 (${last.date}).`
-    : `Same weight, last session's reps + 1 (${last.date}).` };
+    : `Same weight, last session's reps + 1 (${last.date}).`) + extra };
+}
+
+function shiftNote(shifts: number[], then: number | null | undefined, now: number | null): string | undefined {
+  if (then == null || now == null || !shifts.some((x) => x !== 0)) return undefined;
+  const kg = Math.round(Math.abs(now - then) * 10) / 10;
+  const abs = shifts.map(Math.abs), lo = Math.min(...abs), hi = Math.max(...abs);
+  return `You are ${kg} kg ${now > then ? 'heavier' : 'lighter'} than last time, so targets are ${lo === hi ? hi : `${lo} to ${hi}`} rep${hi === 1 ? '' : 's'} ${now > then ? 'lower' : 'higher'} than usual.`;
 }
 
 /** During the session: after a set under `below` reps, the next set is one step lighter. */
