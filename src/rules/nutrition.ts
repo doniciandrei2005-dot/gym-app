@@ -20,7 +20,10 @@ export interface Food extends Nutrients {
   id: string; kind: 'food' | 'recipe'; name: string; brand: string | null; barcode: string | null;
   source: 'own' | 'off' | 'usda' | 'import'; source_ref?: string | null; servings: Serving[]; favourite: boolean;
   prep?: Prep | null;
+  /** What it is as a drink (idea 150): mg of caffeine per 100 g, and whether its grams count as fluid. Unset: rules/intake guesses. */
+  extra?: FoodExtra | null;
 }
+export interface FoodExtra { caffeine?: number | null; drink?: boolean; /** Looked up once in Open Food Facts. */ checked?: boolean }
 export interface Entry extends Totals {
   id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null; batch_id?: string | null;
   name: string; grams: number | null; serving_name: string | null; serving_qty: number | null;

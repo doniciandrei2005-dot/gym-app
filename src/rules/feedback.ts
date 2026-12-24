@@ -71,3 +71,8 @@ export function feelVsScore(rows: { feel: number | null; score: number | null; f
   const r2 = (x: number) => Math.round(x * 100) / 100;
   return { n: ok.length, feel: r2(f), score: r2(sc), winner: Math.abs(f - sc) < 0.1 ? 'tie' : f > sc ? 'feel' : 'score' };
 }
+
+/** A whole session's feedback from the odd ones only (idea 149): the rest had an OK pump and fine joints; a lift stopped for pain counts as achy. */
+export function sessionFelt(lifts: { id: string; pain?: boolean }[], odd: SessionFeedback): SessionFeedback {
+  return Object.fromEntries(lifts.map((l) => [l.id, { pump: 1 as Pump, joints: (l.pain ? 'achy' : 'ok') as Joints, ...odd[l.id] }]));
+}

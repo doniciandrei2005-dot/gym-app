@@ -8,9 +8,10 @@ import { applyProposal, canUndo, deleteNote, dismissProposal, loadCoachLog, load
   applyApproved, endDueTempPlans, ensureCoachThumbs, loadInjuries, loadGoals, loadMessages, loadTempPlans, markRead, savePainCheck, markStepDone, markHealed,
   setGoalStatus, endTempPlan, type TempPlan } from '../data/coach';
 import type { Proposal } from '../data/coachplan';
-import { askLink, goalProgress, nextStep, painTrend, showMessages, type CoachMessage, type Goal, type Injury } from '../data/coachday';
+import { comeBack, askLink, goalProgress, nextStep, painTrend, showMessages, type CoachMessage, type Goal, type Injury } from '../data/coachday';
 import { MOVEMENTS } from '../data/library';
-import { saveSettings } from '../lib/settings';
+import { saveSettings, saveSettingsLive } from '../lib/settings';
+import { cached as cachedTraining } from '../data/training';
 import { localDate } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import { Switch } from './ui';
@@ -206,7 +207,9 @@ export function CoachToday({ s, current, onChange }: { s: Settings; current: (g:
   useEffect(() => {
     let live = true;
     void coachLinked().then(async (yes) => {
-      if (!yes || !live) return;
+      if (!live) return;
+      // Injuries show without a coach address too (idea 148).
+      if (!yes) { setInj(await loadInjuries()); return; }
       setOn(true);
       const [a, ended] = await Promise.all([applyApproved().catch(() => ({ applied: [], failed: [] })), endDueTempPlans(today).catch(() => [])]);
       if (live && (a.applied.length || a.failed.length || ended.length)) { setDone({ ...a, ended }); onChange?.(); }
@@ -215,14 +218,23 @@ export function CoachToday({ s, current, onChange }: { s: Settings; current: (g:
     });
     return () => { live = false; };
   }, []);
-  if (!on) return null;
+  if (!on && !inj.length) return null;
+  /** Healed: its lifts come back at 60%, then 80%, then as usual. */
+  const heal = async (i: Injury) => {
+    const t = cachedTraining();
+    if (t) {
+      const program = [...new Set(t.slots.map((x) => x.exercise_id))].flatMap((id) => t.exercises.find((e) => e.id === id) ?? []);
+      await saveSettingsLive({ training: { sore: comeBack(i, inj, program, s.training.sore ?? [], today) } });
+    }
+    await markHealed(i);
+  };
   const shown = showMessages(msgs, today);
   const act = (f: () => Promise<unknown>) => { setErr(''); f().then(reload).then(() => onChange?.()).catch((e) => setErr((e as Error).message)); };
-  const ask = s.coach?.askButtons ?? true;
+  const ask = on && (s.coach?.askButtons ?? true);
   if (!shown.length && !inj.length && !goals.length && !temps.length && !done && !ask) return null;
   return (
     <section class="card coach-today">
-      <h2 class="card-title">Coach</h2>
+      <h2 class="card-title">{on ? 'Coach' : 'Injury'}</h2>
       {done && (
         <p class="small" style="margin:0 0 0.4rem">
           {done.applied.length > 0 && <>Applied from the chat: {done.applied.join('; ')}. </>}
@@ -256,7 +268,7 @@ export function CoachToday({ s, current, onChange }: { s: Settings; current: (g:
                 </div>
               )}
             </div>
-            <div class="coach-acts"><button class="link inline" onClick={() => act(() => markHealed(i))}>It's healed</button></div>
+            <div class="coach-acts"><button class="link inline" onClick={() => act(() => heal(i))}>It's healed</button></div>
           </div>
         );
       })}

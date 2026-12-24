@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.71.0 (2026-12-24)
+Pain leads to a plan, and fewer questions (ideas 148-151). The app needs no migration; 0042 brings the no-night rule of 0.70.1 to the morning notification.
+- Pain: after "Stop this exercise" the app asks where and how bad, lists the lifts that usually load that spot, and leaves out the ones you keep ticked until it's pain-free, also in the rest of today's session. Once healed they come back at 60%, 80%, then as usual. Before a session it asks about a lift that hurt last time.
+- Injuries (pain check, next step) show on Today without a coach address too.
+- Pump and joints: one question after the session, "Anything unusual?", instead of two per exercise. Lifts you don't tap count as normal.
+- Drinks: a food can be a drink with caffeine. What you log in Food fills water and caffeine on Today, and the caffeine cutoff. Scanned products bring it along; it can be set in Edit food. A second water button for your own bottle (Settings, 500 ml).
+- Morning: one button, "Nothing special". Alcohol is asked outright only after a night that looks different from your normal.
+
 ## 0.70.1 (2026-12-24)
 Five wrong answers fixed (ideas 143-147, no migration).
 - Estimated maintenance: a target check without enough weigh-ins no longer saves one, and a number that can't be real is never used; the last good estimate stays. Energy balance, tips and "what if" follow.

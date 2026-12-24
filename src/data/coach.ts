@@ -1,7 +1,7 @@
 // The coach's side of the app (coach list ideas 6, 8, 10): suggestions to apply or dismiss, the coach's notes,
 // and the log of everything it proposed or added. Tables from migration 0034.
 import { supabase } from '../lib/supabase';
-import { save, softDelete } from './outbox';
+import { save, softDelete, withPending } from './outbox';
 import { cached as cachedTraining, loadTraining, storeCache } from './training';
 import { cachedFood, loadFood, saveTarget } from './food';
 import { saveSettings } from '../lib/settings';
@@ -142,11 +142,23 @@ export async function markSessionPlanUsed(id: string) {
 }
 
 // ------------------------------------------------------------------ injuries, goals, messages (ideas 18, 19, 20, 23)
+const INJ_KEY = 'gym:injuries';
+const phoneInjuries = (): Injury[] => { try { return JSON.parse(localStorage.getItem(INJ_KEY) || '[]'); } catch { return []; } };
+/** Active injuries; without signal, the phone's copy. */
 export async function loadInjuries(): Promise<Injury[]> {
   if (!supabase) return [];
+  if (!navigator.onLine) return phoneInjuries();
   const { data, error } = await supabase.from('injuries').select('id,area,side,started_on,status,healed_on,avoid_movements,avoid_exercises,ladder,checks,note,see_doctor_by')
     .eq('status', 'active').is('deleted_at', null).order('started_on');
-  return error ? [] : (data ?? []) as Injury[];
+  if (error) return phoneInjuries();
+  const rows = withPending('injuries', (data ?? []) as Injury[]).filter((i) => i.status === 'active');
+  localStorage.setItem(INJ_KEY, JSON.stringify(rows));
+  return rows;
+}
+/** A new or changed injury, from the pain question in a session (idea 148); goes through the outbox, so it works offline. */
+export function saveInjury(i: Injury) {
+  save('injuries', { ...i });
+  localStorage.setItem(INJ_KEY, JSON.stringify([...phoneInjuries().filter((x) => x.id !== i.id), i]));
 }
 export async function savePainCheck(i: Injury, pain: number, date = localDate()): Promise<Injury> {
   const checks = withCheck(i, date, pain);
@@ -163,6 +175,7 @@ export async function markStepDone(i: Injury, step: number, date = localDate()):
 export async function markHealed(i: Injury, date = localDate()) {
   const { error } = await supabase!.from('injuries').update({ status: 'healed', healed_on: date, updated_at: new Date().toISOString() }).eq('id', i.id);
   if (error) throw new Error(error.message);
+  localStorage.setItem(INJ_KEY, JSON.stringify(phoneInjuries().filter((x) => x.id !== i.id)));
 }
 
 export async function loadGoals(): Promise<Goal[]> {

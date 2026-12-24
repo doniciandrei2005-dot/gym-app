@@ -241,6 +241,8 @@ export interface Settings {
     waterMlPerKg: number;
     waterMlPerHourTraining: number;
     waterGlassMl: number;
+    /** The second water button: your own bottle or big glass. */
+    waterBottleMl: number;
     /** One tap of caffeine (mg), and how many hours before bedtime caffeine counts as late. */
     caffeineMg: number;
     caffeineCutoffH: number;
@@ -441,7 +443,7 @@ export const DEFAULTS: Settings = {
     steps: { on: false, time: '18:00' },
   },
   pushBrief: null,
-  intake: { waterMlPerKg: 35, waterMlPerHourTraining: 500, waterGlassMl: 250, caffeineMg: 80, caffeineCutoffH: 8 },
+  intake: { waterMlPerKg: 35, waterMlPerHourTraining: 500, waterGlassMl: 250, waterBottleMl: 500, caffeineMg: 80, caffeineCutoffH: 8 },
   nutrition: {
     meals: [
       { key: 'breakfast', label: 'Breakfast', fromHour: 0 },

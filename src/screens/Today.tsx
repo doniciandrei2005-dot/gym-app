@@ -11,7 +11,7 @@ import { Outlook } from './today/Outlook';
 import { useActive } from '../data/session';
 import { suggestedDay } from '../data/plan';
 import { save } from '../data/outbox';
-import { verdictFor, askFeel, FEEL_WORD, type Verdict } from '../rules/recovery';
+import { verdictFor, askFeel, nightOff, FEEL_WORD, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
 import { addDays, localDate, fmtDay } from '../lib/dates';
@@ -77,6 +77,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     : v.noNight && v.verdict === 'train' ? 'Go by how you feel'
     : v.verdict === 'train' && v.score !== null && v.score < s.recovery.restScoreBelow ? 'Train, but go easy' : HEADLINE[v.verdict];
   const feelAsk = askFeel(v, row?.sleep_h ?? null, s.recovery);
+  const drinkAsk = nightOff(v);
   const doneToday = t ? t.sessions.filter((x) => x.date === today) : [];
   const setsToday = t ? t.sets.filter((x) => doneToday.some((y) => y.id === x.session_id)).length : 0;
   const plannedSets = t && next ? t.slots.filter((x) => x.day_type === next.dayType && !x.backup_for).reduce((n, x) => n + x.sets, 0) : 0;
@@ -161,9 +162,9 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         ));
       case 'glance': return <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
       case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} />;
-      case 'drinks': return <DrinksCard d={d} s={s} weight={avg.avg} update={update}
+      case 'drinks': return <DrinksCard food={f} d={d} s={s} weight={avg.avg} update={update}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
-      case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} tests={tests} testAsk={testAsk} noNight={!!v.noNight} />;
+      case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} tests={tests} testAsk={testAsk} noNight={!!v.noNight} drinkAsk={drinkAsk} />;
       case 'due': return <CheckinDue s={s} log={log} />;
       case 'movement': return <MovementCard d={d} />;
       case 'cardio': return <CardioCard s={s} log={log} t={t} b={d} />;
@@ -184,7 +185,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const restDay = v.verdict === 'rest' || !!tooMany || (s.training.plannedRest ?? []).includes(today);
   const nextMonday = addDays(weekStart(today), 7);
   const sunday = addDays(nextMonday, -1) === today;
-  const morningDone = !!row?.illness && (!feelAsk || row.feel != null) && !rhrAsk && !testAsk;
+  const morningDone = !!row?.illness && (!feelAsk || row.feel != null) && (!drinkAsk || row.alcohol != null) && !rhrAsk && !testAsk;
   const dayName = (k: string) => DAY_LABEL[k] ?? k;
   const todos = nextUp([
     on('weigh') && (weighedToday ? { key: 'weigh', label: 'Weighed in', state: 'done' } : weighOpen(d, s) && { key: 'weigh', label: 'Weigh in', detail: 'After the toilet, before you eat or drink', state: 'todo' }),
@@ -319,10 +320,10 @@ function Tile({ label, value, unit, hint, good }: { label: string; value: string
 const ILL = [['none', 'Fine'], ['cold_above_neck', 'Cold'], ['fever_aches_chest', 'Fever']] as const;
 
 /** One-tap morning check-in: every tap saves straight away. */
-function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk, noNight }: { noNight: boolean; tests: Experiments; testAsk: boolean; d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[]; feelAsk: boolean }) {
+function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk, noNight, drinkAsk }: { noNight: boolean; drinkAsk: boolean; tests: Experiments; testAsk: boolean; d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[]; feelAsk: boolean }) {
   // Once you've said how you feel, the card folds into one line (tap to change).
   const [open, setOpen] = useState(false);
-  const answered = !!row?.illness && (!feelAsk || row.feel != null);
+  const answered = !!row?.illness && (!feelAsk || row.feel != null) && (!drinkAsk || row.alcohol != null);
   if (answered && !open && !ask && !testAsk) {
     const bits = [row!.feel != null ? `feeling ${FEEL_WORD[row!.feel].toLowerCase()}` : null, ILL.find(([k]) => k === row!.illness)?.[1] ?? 'Fine', row!.alcohol ? 'drank last night' : null, row!.away ? 'slept away' : null,
       row!.soreness !== null ? `soreness ${row!.soreness}` : null, ...(row!.tags ?? []).map((t) => t.toLowerCase())].filter(Boolean);
@@ -349,8 +350,19 @@ function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk
         <p class="note">Resting HR has been high for {ask.length} mornings ({ask.join(', ')} bpm, normal {normal !== null ? Math.round(normal) : '–'}). Feeling ill? Mark it below.</p>
       )}
       <TestQuestion x={tests} />
+      {!row?.illness && (
+        <button class="primary" style="width:100%;margin-bottom:0.6rem" onClick={() => set({ illness: 'none', alcohol: row?.alcohol ?? (drinkAsk ? null : false), away: row?.away ?? false })}>Nothing special</button>
+      )}
+      {drinkAsk && row?.alcohol == null && (
+        <>
+          <p class="note feel-q">Your night looks different from usual. Did you drink alcohol yesterday?</p>
+          <div class="segmented" role="group" aria-label="Alcohol yesterday" style="margin-bottom:0.6rem">
+            <button class="seg" onClick={() => set({ alcohol: true })}>Yes</button><button class="seg" onClick={() => set({ alcohol: false })}>No</button>
+          </div>
+        </>
+      )}
       <div class="toggles">
-        <button class={row?.alcohol ? 'toggle on' : 'toggle'} aria-pressed={!!row?.alcohol} onClick={() => set({ alcohol: !row?.alcohol })}>Drank last night</button>
+        {(!drinkAsk || row?.alcohol != null) && <button class={row?.alcohol ? 'toggle on' : 'toggle'} aria-pressed={!!row?.alcohol} onClick={() => set({ alcohol: !row?.alcohol })}>Drank last night</button>}
         <button class={row?.away ? 'toggle on' : 'toggle'} aria-pressed={!!row?.away} onClick={() => set({ away: !row?.away })}>Slept away</button>
       </div>
       {(feelAsk || row?.feel != null) && (
