@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.64.1 (2026-12-24)
+Bug test of 0.61 to 0.64 (no migration).
+- Ride timer: a ride that ended with the phone locked saved too many minutes and wrong interval times, so the Watch's peaks could land in the wrong place. It now uses the real times, however late you save.
+- Next watts: a clean ride without heart rate yet could get a double step from an older ride's heart rate.
+- Editing a ride: correcting a mistyped peak heart rate now also corrects the ride's highest. A max heart rate test stays one when you change its note.
+- A ride your Watch split in two is saved as one entry.
+- "Do hard rides cost you lifting?" says when lifting sessions are missing, not hard rides. Cardio settings refuse a heart rate band that is upside down, and never show an empty max.
+- Plan next week: closing it with "Not now" no longer ticks it off, and a rest day set there is no longer undone by the next tap in Next 7 days.
+- Next up: tapping a finished weigh-in, ride or tape day opens its page instead of leaving an empty space.
+- Sore lifts: a lift that hurts too is never the swap, and a session stopped 2 short counts as a step back.
+- No signal: the app opens with your own settings from this phone. Before, it waited on grey boxes and then used the default settings.
+
 ## 0.64.0 (2026-12-24)
 Cardio: right formulas, more numbers, an easier screen (no migration).
 - Fixed: "watts per heartbeat" rose just from riding harder. It now counts the beats above your resting heart rate, and a change needs 5% to count.

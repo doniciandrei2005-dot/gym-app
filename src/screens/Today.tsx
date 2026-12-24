@@ -27,7 +27,7 @@ import { useBodyLog, type BodyLog } from '../data/bodylog';
 import { useGame } from '../data/game';
 import { GameCard, CheckinReveal, setIconBadge } from './Game';
 import { currentDue } from '../rules/checkin';
-import { nextUp, type Todo, type TodoKey } from '../rules/nextup';
+import { EMPTY_WHEN_DONE, nextUp, openTodo, type Todo, type TodoKey } from '../rules/nextup';
 import { countsAs } from '../rules/cardioplan';
 import { weekStart } from '../rules/stats';
 import { PlanWeek } from './today/PlanWeek';
@@ -148,7 +148,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
           </section>
         ));
       case 'glance': return <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
-      case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} onPlanned={() => setPlanned(true)} />;
+      case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} />;
       case 'drinks': return <DrinksCard d={d} s={s} weight={avg.avg} update={update}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
       case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} />;
@@ -160,8 +160,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   // Next up: the cards that ask something of you share one place. The first open one shows whole, the rest are lines,
   // and what is done shrinks to one line. Hidden cards stay hidden unless they need you.
   const [, setTick] = useState(0);
-  const [focus, setFocus] = useState<TodayCard | null>(null);
-  const [planned, setPlanned] = useState(false);
+  const [focus, setFocus] = useState<TodoKey | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const hour = new Date().getHours();
   const on = (k: TodayCard) => shown.includes(k);
@@ -183,21 +182,21 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       : next && { key: 'session', label: dayName(next.dayType), detail: restDay ? 'Rest is better today' : pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : 'Today\'s session', state: restDay ? 'soft' : 'todo' }),
     on('cardio') && (rode ? { key: 'ride', label: 'Ride done', state: 'done' } : rides?.today && { key: 'ride', label: rides.today === 'hard' ? '4x4 ride' : 'Easy ride', detail: rides.today === 'hard' ? 'Best day for the hard one' : '20 to 45 min, talking pace', state: 'todo' }),
     !!f && !!checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && { key: 'target', label: 'Calorie target check', detail: 'Ready: takes a minute', state: 'todo' },
-    sunday && (planned || s.training.weekPlanned === nextMonday ? { key: 'plan', label: 'Next week planned', state: 'done' } : { key: 'plan', label: 'Plan next week', detail: 'Rest days, rides, parties and trips', state: 'todo' }),
+    sunday && (s.training.weekPlanned === nextMonday ? { key: 'plan', label: 'Next week planned', state: 'done' } : { key: 'plan', label: 'Plan next week', detail: 'Rest days, rides, parties and trips', state: 'todo' }),
     !!f && { key: 'creatine', label: foodDay?.creatine ? 'Creatine' : 'Take creatine', state: foodDay?.creatine ? 'done' : 'todo' },
     !!f && hour >= 20 && f.entries.some((e) => e.date === today) && (foodDay?.status === 'logged' ? { key: 'finish', label: 'Food log finished', state: 'done' } : { key: 'finish', label: 'Finish today\'s food log', detail: 'So today counts in your averages', state: 'todo' }),
   ], { hour, ask: needed.length > 0, running: !!active });
   const CARD_OF: Partial<Record<TodoKey, TodayCard>> = { weigh: 'weigh', checkin: 'checkin', due: 'due', session: 'next', ride: 'cardio' };
   const run = async (k: TodoKey) => {
-    const c = CARD_OF[k];
-    if (c) { setFocus(c === focus ? null : c); return; }
-    if (k === 'target') goStats('Food');
+    if (EMPTY_WHEN_DONE.includes(k) && todos.done.some((x) => x.key === k)) go(k === 'ride' ? 'cardio' : 'body');
+    else if (CARD_OF[k]) setFocus(k === focus ? null : k);
+    else if (k === 'target') goStats('Food');
     else if (k === 'plan') setPlanOpen(true);
     else if (k === 'finish') go('food');
     else if (k === 'creatine' && f) updateFood(await saveDay(f, today, { creatine: !foodDay?.creatine }));
   };
-  const firstCard = focus ?? (todos.first ? CARD_OF[todos.first.key] ?? null : null);
-  const isOpen = (k: TodoKey) => !!firstCard && CARD_OF[k] === firstCard;
+  const openKey = openTodo(focus, todos), firstCard = (openKey && CARD_OF[openKey]) ?? null;
+  const isOpen = (k: TodoKey) => !!firstCard && k === openKey;
   const lines = [todos.first, ...todos.then].filter((x): x is Todo => !!x && !isOpen(x.key));
   const nextBlock = (
     <div class="nextup">
@@ -262,7 +261,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
 
       <CoachSuggestions />
       {nextBlock}
-      {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onRest={() => {}} onClose={() => { setPlanOpen(false); setPlanned(true); }} />}
+      {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onClose={() => setPlanOpen(false)} />}
       {shown.filter((k) => !(gameOnTop && k === 'game') && !NEXT_CARDS.includes(k)).map((k) => <Fragment key={k}>{card(k)}</Fragment>)}
       <button class="link edit-today" onClick={() => setEditing(true)}>Edit Today's cards</button>
       {editing && <EditCards layout={layout} onClose={() => setEditing(false)} onChange={(l) => { setLayout(l); saveSettings({ today: l }).catch(() => {}); }} />}

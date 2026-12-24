@@ -7,6 +7,15 @@ export interface Todo {
   state: 'todo' | 'done' | 'soft';
 }
 
+/** These cards have nothing left to show once they are done. */
+export const EMPTY_WHEN_DONE: TodoKey[] = ['weigh', 'due', 'ride'];
+
+/** Which one shows whole: the one you tapped while it still has something to show, else the first open one. */
+export function openTodo(tapped: TodoKey | null, x: { first: Todo | null; then: Todo[]; done: Todo[] }): TodoKey | null {
+  const has = !!tapped && ([x.first, ...x.then].some((t) => t?.key === tapped) || (x.done.some((t) => t.key === tapped) && !EMPTY_WHEN_DONE.includes(tapped)));
+  return has ? tapped : x.first?.key ?? null;
+}
+
 /** The day's order: scale and check-in in the morning, then training, then the evening's odds and ends. */
 const ORDER: TodoKey[] = ['weigh', 'checkin', 'due', 'session', 'ride', 'target', 'plan', 'creatine', 'finish'];
 

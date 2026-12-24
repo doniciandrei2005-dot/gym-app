@@ -185,6 +185,18 @@ export function timerAt(steps: Step[], elapsed: number): { i: number; left: numb
   return { i: steps.length - 1, left: 0, done: true };
 }
 
+/** When a ride ended: at its last step when it ran to the end, however late you save it; at the pause when you stopped in one. */
+export function rideEnd(r: { steps: Step[]; startedAt: number; offset: number; pausedAt: number | null }, now: number): number {
+  return Math.min(r.pausedAt ?? now, r.startedAt - r.offset + totalSec(r.steps) * 1000);
+}
+
+/** Fills in when each step up to `i` began, for the ones that passed while the screen was off. `start` is the ride's start as if it had run without pauses or skips. */
+export function fillBegan(steps: Step[], began: Record<number, number>, start: number, i: number): Record<number, number> {
+  const out = { ...began };
+  for (let k = i; k >= 0 && out[k] === undefined; k--) out[k] = start + totalSec(steps.slice(0, k)) * 1000;
+  return out;
+}
+
 /** Real clock times of each interval (4x4) or set (30/15), from when each step began. Only the ones you finished. */
 export function intervalWindows(steps: Step[], began: Record<number, number>, endedAt: number, reached: number): { n: number; from: number; to: number }[] {
   const out = new Map<number, { n: number; from: number; to: number; whole: boolean }>();

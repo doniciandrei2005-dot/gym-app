@@ -9,7 +9,7 @@ import { cachedFood } from '../../data/food';
 import { daysAhead, cardioPlanFor } from '../../data/cardioplan';
 import { sessionsPerWeek } from '../../data/cycling';
 import { save, softDelete } from '../../data/outbox';
-import { saveSettings } from '../../lib/settings';
+import { saveSettingsLive } from '../../lib/settings';
 import { cycledTarget } from '../../rules/food5';
 import { targetFor } from '../../rules/nutrition';
 import { currentDue, dueDates } from '../../rules/checkin';
@@ -27,28 +27,27 @@ async function removeParty(date: string) {
   if (id) softDelete('party_days', id);
 }
 
-export function PlanWeek({ s, t, b, log, update, onRest, onClose }: {
-  s: Settings; t: TrainingData; b: BodyData; log: BodyLog | null; update: (d: BodyData) => void; onRest: (days: string[]) => void; onClose: () => void;
+export function PlanWeek({ s, t, b, log, update, onClose }: {
+  s: Settings; t: TrainingData; b: BodyData; log: BodyLog | null; update: (d: BodyData) => void; onClose: () => void;
 }) {
   const today = localDate(), monday = addDays(weekStart(today), 7), sunday = addDays(monday, 6);
-  const [rest, setRest] = useState(s.training.plannedRest ?? []);
+  const rest = useMemo(() => s.training.plannedRest ?? [], [s]);
   // Party days added here this time: their ids, so a second tap takes the same row back.
   const [mine, setMine] = useState<Record<string, string>>({});
   const [trip, setTrip] = useState<{ a: string; b: string; place: string } | null>(null);
   const [err, setErr] = useState('');
-  const s2 = useMemo(() => ({ ...s, training: { ...s.training, plannedRest: rest } }), [s, rest]);
   const due = log?.ready ? [currentDue(today, log.checkins, s.body)?.date, ...dueDates(s.body, sunday)].find((d) => !!d && d >= monday && d <= sunday) ?? null : null;
-  const days = useMemo(() => daysAhead(s2, t, b, 15, rest, b.partyDates, due).filter((d) => d.date >= monday && d.date <= sunday), [s2, t, b, rest, due]);
-  const rides = useMemo(() => new Map((cardioPlanFor(s2, t, b, log, 1)?.days ?? []).map((d) => [d.date, d.ride])), [s2, t, b, log]);
+  const days = useMemo(() => daysAhead(s, t, b, 15, rest, b.partyDates, due).filter((d) => d.date >= monday && d.date <= sunday), [s, t, b, rest, due]);
+  const rides = useMemo(() => new Map((cardioPlanFor(s, t, b, log, 1)?.days ?? []).map((d) => [d.date, d.ride])), [s, t, b, log]);
   const targets = useMemo(() => cachedFood()?.targets ?? [], []);
   const kcal = (date: string, train: boolean) => {
     const g = targetFor(date, targets), c = s.nutrition.cycling;
     return !g ? null : c?.on && c.plus ? cycledTarget(g, train, c.plus, sessionsPerWeek(t)).kcal : g.kcal;
   };
-  const store = (change: Record<string, unknown>) => saveSettings({ training: change }).then(() => setErr('')).catch(() => setErr('Not saved: no connection.'));
+  const store = (change: Record<string, unknown>) => saveSettingsLive({ training: change }).then(() => setErr('')).catch(() => setErr('Not saved: no connection.'));
   const toggleRest = (date: string) => {
     const next = rest.includes(date) ? rest.filter((d) => d !== date) : [...rest, date].sort();
-    setRest(next); onRest(next); store({ plannedRest: next.filter((d) => d >= addDays(today, -14)) });
+    store({ plannedRest: next.filter((d) => d >= addDays(today, -14)) });
   };
   const toggleParty = (date: string) => {
     if (b.partyDates.includes(date)) {

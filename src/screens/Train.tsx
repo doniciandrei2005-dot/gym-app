@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings, saveSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
 import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData, type HistSet } from '../data/training';
-import { absPlan, buildSession, planItem, suggestedDay } from '../data/plan';
+import { absPlan, buildSession, planItem, soreSwap, suggestedDay } from '../data/plan';
 import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, currentItemKey, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
 import { usePending, softDelete, save } from '../data/outbox';
@@ -331,7 +331,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
         {soreHere.map(({ id, e, st }) => (
           <button class="plan-row sore-row" onClick={() => setPage(id)}>
             <span class="plan-name">🩹 {name(id)}</span>
-            <span class="plan-detail">{st.kind === 'back' ? `coming back at ${Math.round(st.frac * 100)}%` : e.swapTo ? `sore: ${name(e.swapTo)} instead` : 'sore: left out'}{st.kind === 'out' && st.long ? '. 3 weeks: have it looked at' : ''}</span>
+            <span class="plan-detail">{st.kind === 'back' ? `coming back at ${Math.round(st.frac * 100)}%` : soreSwap(d, s, id, []) ? `sore: ${name(e.swapTo!)} instead` : 'sore: left out'}{st.kind === 'out' && st.long ? '. 3 weeks: have it looked at' : ''}</span>
           </button>
         ))}
         {ab.next && (

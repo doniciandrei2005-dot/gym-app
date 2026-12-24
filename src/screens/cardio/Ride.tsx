@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { beep, unlockAudio } from '../../lib/beep';
 import { useWakeLock } from '../../lib/wakelock';
 import { pushState, setRideAlerts } from '../../lib/restpush';
-import { rideAlerts, timerAt, totalSec, intervalWindows, type Step } from '../../rules/cardioplan';
+import { fillBegan, rideAlerts, rideEnd, timerAt, totalSec, intervalWindows, type Step } from '../../rules/cardioplan';
 
 const KEY = 'gym:ride';
 /** max = the max heart rate test. */
@@ -51,13 +51,8 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
   const next = ride.steps[at.i + 1];
   const seen = useRef(at.i);
   useEffect(() => {
-    if (ride.began[at.i] === undefined) {
-      // After a reload several steps may have passed: fill in when each one began.
-      const began = { ...ride.began };
-      let t = Date.now() - (step.sec - at.left) * 1000;
-      for (let i = at.i; i >= 0 && began[i] === undefined; i--) { began[i] = t; t -= (ride.steps[i - 1]?.sec ?? 0) * 1000; }
-      set({ began });
-    }
+    // After a lock or a reload several steps may have passed, or the whole ride.
+    if (ride.began[at.i] === undefined) set({ began: fillBegan(ride.steps, ride.began, ride.startedAt - ride.offset, at.i) });
     if (seen.current !== at.i || at.done) { seen.current = at.i; beep(); }
   }, [at.i, at.done]);
 
@@ -67,7 +62,7 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
   useEffect(() => { alerts(ride.pausedAt ? [] : rideAlerts(ride.steps, ride.startedAt - ride.offset, Date.now())); }, [ride.offset, ride.pausedAt, ride.startedAt]);
 
   function result(): RideResult {
-    const to = Date.now(), reached = at.done ? ride.steps.length : at.i;
+    const to = rideEnd(ride, Date.now()), reached = at.done ? ride.steps.length : at.i;
     const ci = ride.steps.findIndex((s) => s.kind === 'check');
     const cEnd = ci >= 0 && reached > ci ? ride.began[ci + 1] ?? to : null;
     return {

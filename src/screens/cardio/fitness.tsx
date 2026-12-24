@@ -11,7 +11,7 @@ import { byExercise } from '../../data/stats';
 import { CARDIO_WEEKS, hrOf, weightOn, workoutOf, type cardioPlanFor } from '../../data/cardioplan';
 import { isClean, isHardKind, isMaxTest, vo2Trend } from '../../rules/cardio';
 import { checkVo2max, effortOf, efficiencyTrend, rideVo2max, sessionPoints, wattsPerBeat, weekScore, zoneEdges, zoneMinutes } from '../../rules/cardiofit';
-import { afterHardRides, AFTER_RIDES, cardioRecords, cardioTotals, dropOf, last4, minutesAbove } from '../../rules/cardiostats';
+import { afterHardRides, AFTER_RIDES, AFTER_SESSIONS, cardioRecords, cardioTotals, dropOf, last4, minutesAbove } from '../../rules/cardiostats';
 import { countsAs } from '../../rules/cardioplan';
 import { formBySession } from '../../rules/model';
 import { addDays, fmtDay } from '../../lib/dates';
@@ -252,7 +252,8 @@ export function AfterHardCard({ s, t, log, max, rest }: { s: Settings; t: Traini
   return (
     <section class="card">
       <h2 class="card-title">Do hard rides cost you lifting? <Info>Compares your strength in sessions 1 and 2 days after a hard ride or run with your other sessions. 0% is your own level around that date.</Info></h2>
-      {!r || 'need' in r ? <Need have={r?.rides ?? 0} of={AFTER_RIDES} one="hard ride" many="hard rides" then={r && r.rides >= AFTER_RIDES ? 'close to a lifting session' : 'before this can say anything'} /> : (
+      {!r || 'need' in r ? (r && r.rides >= AFTER_RIDES ? <Need have={r.sessions} of={AFTER_SESSIONS} one="lifting session" many="lifting sessions" then="to compare" />
+        : <Need have={r?.rides ?? 0} of={AFTER_RIDES} one="hard ride" many="hard rides" then="before this can say anything" />) : (
         <>
           <div class="facts"><Fact l="After a hard ride" v={`${plus(r.after)}%`} d={`${r.n} sessions`} /><Fact l="Other sessions" v={`${plus(r.other)}%`} d="same weeks" /></div>
           <p class="note">{!r.clear ? 'No clear difference: hard rides are not costing you strength that shows.' : r.diff < 0 ? `You are ${Math.abs(r.diff)}% weaker in the 2 days after a hard ride. Keep them further from the sessions that matter most.` : `You are ${r.diff}% stronger after hard rides, so they are not in the way.`}</p>
