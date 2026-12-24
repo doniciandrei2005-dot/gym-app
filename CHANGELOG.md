@@ -1,7 +1,8 @@
 # Changelog
 
 ## 0.68.0 (2026-12-24)
-The Claude coach, round 2 (migration 0039, then redeploy the coach function with the Supabase CLI).
+The Claude coach, round 2 (migrations 0039 and 0041, then redeploy the coach function with the Supabase CLI).
+- Backups (the app's export and the weekly backup, 0041) now keep injuries, goals, coach messages and the coach's notes.
 - Screens in the Claude chat: charts of a lift's e1RM, recovery, weight and food; today's session as a card you can edit and send to the app; suggestions with Apply and Dismiss; the muscle map; a food plate that closes today's calorie and protein gap with foods you eat often (Log buttons); "what if" sliders on your own strength model and on calories vs weight.
 - Apply in the chat: the app applies the change the next time Today opens, or tells you why it no longer fits.
 - Today's session from the chat shows on Train with a switch to use it.
