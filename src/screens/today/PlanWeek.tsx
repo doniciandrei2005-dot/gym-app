@@ -17,8 +17,8 @@ import { weekStart } from '../../rules/stats';
 import { addDays, fmtDay, localDate, uuid } from '../../lib/dates';
 import { supabase } from '../../lib/supabase';
 import { Sheet } from '../ui';
+import { DAY_NAME as DAY } from '../../lib/days';
 
-const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 
 /** Takes a party day back: the row is found by its date (the phone's copy, else the database). */
 async function removeParty(date: string) {

@@ -6,6 +6,7 @@ import { absToday, daysInARow, nextDayType } from '../rules/rotation';
 import { lighter, soreDay, soreState } from '../rules/sore';
 import { bodyweightToday, historyFor, type TrainingData } from './training';
 import type { ActiveSession, SessionItem } from './session';
+import { isLiftDay } from '../lib/days';
 
 export function suggestedDay(d: TrainingData, s: Settings) {
   const today = localDate();
@@ -40,7 +41,7 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
 export function absPlan(d: TrainingData, s: Settings): { suggested: string | null; next: string | null } {
   const absSlots = d.slots.filter((x) => x.abs_rotation).sort((a, b) => a.position - b.position);
   const absIds = absSlots.map((x) => x.exercise_id);
-  const hist = d.sessions.filter((x) => s.training.rotation.includes(x.day_type));
+  const hist = d.sessions.filter((x) => isLiftDay(x.day_type, s.training.rotation));
   const absHist = hist.map((x) => d.sets.find((st) => st.session_id === x.id && absIds.includes(st.exercise_id))?.exercise_id ?? null);
   const suggested = absToday(absHist, absIds);
   // The exercise to use if abs are switched on by hand.

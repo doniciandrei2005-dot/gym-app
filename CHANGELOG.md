@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.0 (2026-12-24)
+Program lab: upper/lower (no migration; redeploy the coach function so the coach knows the new days).
+- A fourth version from your own exercises: two days instead of three, so each muscle comes round more often. Upper is no longer than your longest session now, lower no longer than your shortest. Calves get an exercise if you have none. It lists every lift with its sets a week, and what is left out.
+- When you use it, the rest follows: the first-set check goes with its lift, hard rides stay away from lower, the sprint finisher comes after upper, and abs keep their turn. Going back restores your old days. Changing the days needs a connection.
+- After a change of program the next session is for the other half of the body, so you never train the same half twice in a row because of the switch.
+
 ## 0.66.0 (2026-12-24)
 Program lab: other versions of your program next to the one you run now (no migration). Opens from Train > Edit program.
 - Three drafts made from your own sets. Evener: same length, sets move from muscles that get plenty to the ones that get least. Shorter: about a fifth fewer sets, taken where they cost least. Focus: one or two muscles you pick get more, the others give some up.

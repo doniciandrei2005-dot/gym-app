@@ -42,10 +42,10 @@ import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
 import { coachSnapshot, saveCoachSnapshot } from '../data/coachsnap';
 import { CoachSuggestions } from './Coach';
+import { DAY_NAME as DAY_LABEL } from '../lib/days';
 import { TestLine, TestQuestion } from './Experiments';
 import { useExperiments, type Experiments } from '../data/experiments';
 
-const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const HEADLINE: Record<Verdict, string> = {
   train: 'Good to train', train_excluded: 'Train normally', reduce: 'Go lighter today', rest: 'Rest today', unknown: 'Waiting for last night',
 };

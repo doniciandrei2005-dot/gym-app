@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Exercise } from './types';
-import { changesOf, daySets, evener, focusOn, measure, programOf, sameProgram, shorter, weekSets, whyOf, MIN_WEEK, type LabContext, type LabProgram } from './programlab';
+import { changesOf, liftsOf, upperLower, LOWER, daySets, evener, focusOn, measure, programOf, sameProgram, shorter, weekSets, whyOf, MIN_WEEK, type LabContext, type LabProgram } from './programlab';
 
 const ex = (id: string, muscle: string, movement: string): Exercise => ({ id, name: id, muscle, movement, secondary_muscles: [], day_type: null, rep_min: 5, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true });
 const all = [ex('press', 'chest', 'horizontal_press'), ex('fly', 'chest', 'chest_fly'), ex('pushdown', 'triceps', 'triceps_pushdown'), ex('overhead', 'triceps', 'triceps_overhead'), ex('raise', 'side_delts', 'lateral_raise'),
@@ -75,5 +75,36 @@ describe('program lab: drafts', () => {
     const up = changesOf(now, next, c).find((x) => x.to > x.from)!;
     expect(whyOf(up, c, ['chest'], (m) => m)).toMatch(/^chest .* sets a week\. Your pick\.$/);
     expect(whyOf({ day: 'legs', exerciseId: 'ext', from: 3, to: 2, muscle: 'quads', weekFrom: 7, weekTo: 7.5 }, c, [], (m) => m)).toContain('Other lifts cover it');
+  });
+});
+
+describe('program lab: upper / lower', () => {
+  const add = [{ muscle: 'calves', exerciseId: 'calf' }];
+  const next = upperLower(now, c, add), ids = (d: string) => next.days[d].map((x) => x.exerciseId);
+  it('puts every lift on its half, with no session longer than the longest now', () => {
+    expect(next.rotation).toEqual(['upper', 'lower']);
+    expect(ids('lower').every((id) => LOWER.has(exOf(id)!.muscle!))).toBe(true);
+    expect(ids('upper').some((id) => LOWER.has(exOf(id)!.muscle!))).toBe(false);
+    expect(Math.max(...lengths(next))).toBeLessThanOrEqual(Math.max(...lengths(now)));
+  });
+  it('keeps the first lift of each day and an exercise for every muscle, and adds calves', () => {
+    for (const id of ['press', 'pullup']) expect(ids('upper')).toContain(id);
+    expect(ids('lower')).toEqual(expect.arrayContaining(['squat', 'calf']));
+    const muscles = (p: LabProgram) => new Set(Object.values(p.days).flat().map((x) => exOf(x.exerciseId)!.muscle));
+    for (const m of muscles(now)) expect(muscles(next)).toContain(m);
+  });
+  it('counts a lift on two days once, and starts with the day that does not hurt', () => {
+    const twice = { ...now, days: { ...now.days, pull: [...now.days.pull, ...day(['raise', 3])] } };
+    expect(upperLower(twice, c).days.upper.filter((x) => x.exerciseId === 'raise').length).toBeLessThanOrEqual(1);
+    expect(ids('upper')[0]).toBe('press');
+    const hurt = upperLower(now, { ...c, hurting: ['chest'] }).days.upper;
+    expect(hurt[0].exerciseId).toBe('pullup');
+    expect(hurt.find((x) => x.exerciseId === 'press')!.sets).toBeLessThanOrEqual(3);
+  });
+  it('shows each lift by its sets a week', () => {
+    const l = liftsOf(now, next, c), squat = l.find((x) => x.exerciseId === 'squat')!;
+    expect(squat.from).toBeCloseTo(3.6);
+    expect(squat.to).toBeCloseTo(next.days.lower.find((x) => x.exerciseId === 'squat')!.sets * 1.8);
+    expect(l.find((x) => x.exerciseId === 'calf')!.from).toBe(0);
   });
 });

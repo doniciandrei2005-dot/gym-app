@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../lib/supabase', () => ({ supabase: null }));
+const saveSettings = vi.hoisted(() => vi.fn(async (_: unknown) => undefined));
+vi.mock('../lib/settings', () => ({ saveSettings }));
+vi.stubGlobal('dispatchEvent', vi.fn());
 const store = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
-import { DEFAULTS } from '../config/defaults';
+import { DEFAULTS, type GateRule, type Settings } from '../config/defaults';
 import type { TrainingData, Slot } from './training';
 import { withPending } from './outbox';
-import { applyDraft, beforeAfter, exerciseFor, labInputs, nextName, programRows } from './programlab';
+import { applyDraft, applySplit, gatesFor, splitBack, splitFor, beforeAfter, exerciseFor, labInputs, nextName, programRows } from './programlab';
 import { programOf } from '../rules/programlab';
 import { addDays } from '../lib/dates';
 
@@ -70,5 +73,36 @@ describe('program lab: your numbers', () => {
     expect(beforeAfter(t, s, today)?.ready).toBe(true);
     expect(beforeAfter(t, s, '2026-12-01')?.ready).toBe(false);
     expect(beforeAfter({ ...t, versions: t.versions!.map((v) => ({ ...v, active: !v.active })) }, s, today)).toBeNull();
+  });
+});
+
+describe('program lab: other days', () => {
+  const gate = (exercise: string, goHome: string): GateRule => ({ exercise, mode: 'absolute', full: 7, goHome: { exercise: goHome, mode: 'absolute', threshold: 5 } });
+  const ppl: Settings = { ...DEFAULTS, training: { ...DEFAULTS.training, gates: { push: gate('Press', 'fly'), pull: gate('pullup', 'row') } } };
+  const p = { rotation: ['upper', 'lower'], days: { upper: [{ slotId: 's1', exerciseId: 'press', sets: 3 }], lower: [] } };
+  it('moves the cardio days to the same half', () => {
+    expect(splitFor(ppl, ['upper', 'lower'])).toEqual({ rotation: ['upper', 'lower'], notOnOrBeforeDay: 'lower', afterDays: ['upper'] });
+  });
+  it('moves the first-set check with its lift, and go home only when that lift comes along', () => {
+    const t = data(), g = gatesFor(ppl, p, (id) => t.exercises.find((e) => e.id === id));
+    expect(g.upper).toMatchObject({ exercise: 'Press', full: 7, goHome: null });
+    expect(g.lower).toBeNull();
+  });
+  it('saves the days with both versions, and brings the old ones back', async () => {
+    store.clear();
+    const t = data(), next = await applySplit(t, ppl, p, 'Upper/lower', []);
+    const ch = saveSettings.mock.calls[0][0] as { training: { rotation: string[]; splits: Record<string, { rotation: string[] }> } };
+    expect(ch.training.rotation).toEqual(['upper', 'lower']);
+    const s2 = { ...ppl, training: { ...ppl.training, ...ch.training } } as Settings;
+    expect(splitBack(s2, t.slots, 'v1id').rotation).toEqual(['push', 'pull', 'legs']);
+    expect(splitBack(s2, next.slots, next.programVersionId!).rotation).toEqual(['upper', 'lower']);
+    // A version from before the lab has no saved days: the first split its days fit.
+    const old = ['push', 'pull', 'legs'].map((d) => slot(d, 'press', { day_type: d }));
+    expect(splitBack(s2, old, 'v0id').rotation).toEqual(['push', 'pull', 'legs']);
+  });
+  it('changes nothing when the settings cannot be saved', async () => {
+    store.clear(); saveSettings.mockRejectedValueOnce(new Error('offline'));
+    await expect(applySplit(data(), ppl, p, 'Upper/lower', [])).rejects.toThrow();
+    expect(store.size).toBe(0);
   });
 });

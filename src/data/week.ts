@@ -14,8 +14,8 @@ import { adherence } from '../rules/target';
 import { cachedBodyLog, type BodyLog } from './bodylog';
 import { weekStart } from '../rules/stats';
 import { median } from '../rules/checkin';
+import { DAY_NAME as DAY } from '../lib/days';
 
-const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const n1 = (x: number) => (Math.round(x * 100) / 100).toString();
 const sgn = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
 const hm = (h: number) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;

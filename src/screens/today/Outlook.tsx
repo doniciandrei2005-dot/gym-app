@@ -11,8 +11,8 @@ import { PlanWeek } from './PlanWeek';
 import { Info } from '../ui';
 import { currentDue } from '../../rules/checkin';
 import { addDays, localDate } from '../../lib/dates';
+import { DAY_NAME as SHORT } from '../../lib/days';
 
-const SHORT: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function Outlook({ s, t, b, log, update }: { s: Settings; t: TrainingData | null; b: BodyData; log: BodyLog | null; update: (d: BodyData) => void }) {

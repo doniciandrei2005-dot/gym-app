@@ -10,7 +10,7 @@ import { useBody, type BodyData } from '../data/body';
 import { loadWorkouts, loadRestHr, type Workout } from '../data/strain';
 import { CARDIO_WEEKS, cardioPlanFor, fourByFourOf, weightOn, workoutOf, hrOf, maxHrOf, restHr, storeRestHr, ageOf } from '../data/cardioplan';
 import { save, patch, softDelete } from '../data/outbox';
-import { nextWatts, nextShortWatts, hrCheck, clash, sprintReps, last4x4, isClean, isHardKind, isMaxTest, bandOf, stepsSummary } from '../rules/cardio';
+import { nextWatts, nextShortWatts, hrCheck, clash, legWord, sprintReps, last4x4, isClean, isHardKind, isMaxTest, bandOf, stepsSummary } from '../rules/cardio';
 import { zoneMinutes, readIntervals, findIntervals, checkWatts, checkDue, effortOf, hrMaxForAge } from '../rules/cardiofit';
 import { minutesAbove } from '../rules/cardiostats';
 import { maxTestSteps, timerSteps, totalSec, countsAs, SHORT, GOALS, BUILD_WEEKS, type Goal } from '../rules/cardioplan';
@@ -262,7 +262,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
             <li>Two hard 4-minute intervals{nw.watts ? ` at about ${nw.watts} W` : ''}, 3 easy minutes after each.</li>
             <li>A third one: after 2 minutes keep adding watts until you can't go on, then tap "I'm done".</li>
           </ol>
-          <p class="note">This is an all-out effort. Do it rested, not on or the day before {fb.notOnOrBeforeDay}. Skip it when you are ill or in pain, and ask a doctor first if you have a heart condition, take heart medicine, or get chest pain or dizzy when you train. Stop if you feel either.</p>
+          <p class="note">This is an all-out effort. Do it rested, not on or the day before {legWord(fb.notOnOrBeforeDay)}. Skip it when you are ill or in pain, and ask a doctor first if you have a heart condition, take heart medicine, or get chest pain or dizzy when you train. Stop if you feel either.</p>
           <p class="hint">Wear your Watch with an indoor cycling workout running. The result shows here after it syncs. The steps come from NTNU's exercise research group.</p>
           <button class="primary" onClick={() => { setTestOpen(false); setRide(startRide('max', nw.watts, null, maxTestSteps(fb, nw.watts))); }}>Start the test</button>
         </Sheet>

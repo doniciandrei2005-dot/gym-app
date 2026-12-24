@@ -12,8 +12,8 @@ import { suggestedDay } from './plan';
 import { buildModel, briefModel } from './model';
 import { tonight, hhmm } from '../rules/bedtime';
 import { addDays, localDate } from '../lib/dates';
+import { DAY_NAME as DAY } from '../lib/days';
 
-const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 
 export function makeBrief(s: Settings, t: TrainingData, b: BodyData, f: FoodData | null, cardio: Cardio[], now = Date.now(), steps: { date: string; steps: number }[] = []): PushBrief {
   const today = localDate(new Date(now));
