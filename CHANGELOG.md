@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.70.0 (2026-12-24)
+Recipe library: 248 healthy recipes to add to your own (no migration). Opens from Food > Add food > Recipes, and from the week plan.
+- 44 breakfasts, 110 mains (with the 10 starter dishes), 21 soups, 28 salads, 31 snacks and 14 sides. Search by dish or ingredient; filters for 20 minutes or less, high protein, high fibre, meatless, fish and freezer.
+- Each one shows calories, protein, carbs, fat, fibre and salt for one portion, the ingredients in grams for the portions you want, how to make it and how long it keeps.
+- Every recipe is checked by a test: saturated fat at most 10% of calories, salt at most 1.7 g a meal, and enough protein, fibre and vegetables. The recipes were written for this app and have not been test-cooked.
+- A recipe from the library can be logged as "1 portion"; weighing the pot updates what a portion weighs. The method shows when you cook.
+- The big cook only picks dishes that keep: no breakfasts, salads or dishes best eaten at once. Water is left off the shopping list.
+- Starter dishes: more vegetables in two, less salt in two.
+
 ## 0.69.0 (2026-12-24)
 The Claude coach, round 2 (migrations 0039 and 0041, then redeploy the coach function with the Supabase CLI).
 - Backups (the app's export and the weekly backup, 0041) now keep injuries, goals, coach messages and the coach's notes.

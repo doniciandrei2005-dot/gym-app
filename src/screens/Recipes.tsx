@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { saveRecipe, saveBatch, ensureOwnCopy, deleteRecipe, type FoodData } from '../data/food';
 import { useUsda } from '../data/usda';
+import { PORTION, portionServing } from '../data/starters';
 import {
   recipePer100, rawWeight, batchLeft, searchFoods, type Food, type RecipeItem, type Batch, type Nutrients,
 } from '../rules/nutrition';
@@ -13,9 +14,9 @@ const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
 const parse = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() === '' || !Number.isFinite(n) ? null : n; };
 
 /** Open pots first (what's in the fridge), then every recipe with Cook and Edit. */
-export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinish, onStarters }: {
+export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinish, onLibrary }: {
   d: FoodData; onClose: () => void; onEat: (b: Batch, recipe: Food) => void; onNew: () => void;
-  onEdit: (r: Food) => void; onCook: (r: Food) => void; onFinish: (b: Batch) => void; onStarters: () => void;
+  onEdit: (r: Food) => void; onCook: (r: Food) => void; onFinish: (b: Batch) => void; onLibrary: () => void;
 }) {
   const recipes = d.foods.filter((f) => f.kind === 'recipe');
   const byId = new Map(recipes.map((r) => [r.id, r]));
@@ -24,8 +25,13 @@ export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinis
     .map((b) => ({ b, r: byId.get(b.recipe_id)!, left: batchLeft(b, d.entries) }))
     .filter((x) => x.left > 0)
     .reverse();
+  const [q, setQ] = useState('');
+  const shown = q.trim() ? recipes.filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase())) : recipes;
   return (
     <Sheet full title="Recipes" onClose={onClose} closeLabel="Cancel">
+      <button class="card wk-card" onClick={onLibrary}>
+        <span><strong>Recipe library</strong><small class="muted block">Healthy recipes to add, from breakfasts to snacks</small></span><span class="chev" aria-hidden="true">›</span>
+      </button>
       {open.length > 0 && <p class="muted small">In the fridge</p>}
       {open.map(({ b, r, left }) => (
         <div class="list-row">
@@ -36,7 +42,8 @@ export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinis
         </div>
       ))}
       <p class="muted small" style="margin-top:0.75rem">Your recipes</p>
-      {recipes.map((r) => (
+      {recipes.length > 8 && <input type="search" placeholder="Search your recipes" aria-label="Search your recipes" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />}
+      {shown.map((r) => (
         <div class="list-row">
           <span>{r.name}<small class="muted block">{d.recipeItems.filter((i) => i.recipe_id === r.id).length} ingredients</small></span>
           <span class="row-gap">
@@ -45,9 +52,8 @@ export function RecipesSheet({ d, onClose, onEat, onNew, onEdit, onCook, onFinis
           </span>
         </div>
       ))}
-      {!recipes.length && <p class="muted">No recipes yet. Add one: type the ingredients once, then after each cook weigh the pot.</p>}
+      {!recipes.length && <p class="muted">No recipes yet. Take some from the library, or add your own: type the ingredients once, then after each cook weigh the pot.</p>}
       <button class="secondary" style="margin-top:0.75rem" onClick={onNew}>New recipe</button>
-      <button class="link center-link" onClick={onStarters}>Starter dishes for a big cook</button>
     </Sheet>
   );
 }
@@ -87,10 +93,11 @@ export function RecipeEditor({ d, recipe, onClose, onSaved }: {
       return { id: r.key.startsWith('new:') ? uuid() : r.key, recipe_id: id, food_id: own.id, grams: parse(r.grams)!, position: i };
     });
     // Until the first cook, a recipe's per-100 g assumes nothing is lost or gained (cooked = raw weight).
-    const per = recipe ? recipe : recipePer100(items, raw || 1);
+    const cooked = recipe && d.batches.some((b) => b.recipe_id === recipe.id);
+    const per = cooked ? recipe : recipePer100(items, raw || 1);
     const r: Food = {
       ...(per as Nutrients), id, kind: 'recipe', name: name.trim(), brand: null, barcode: null, source: 'own',
-      servings: recipe?.servings ?? [], favourite: recipe?.favourite ?? false,
+      servings: recipe && !cooked && recipe.prep?.portions ? portionServing(raw, recipe.prep.portions) : recipe?.servings ?? [], favourite: recipe?.favourite ?? false,
       prep: { ...(recipe?.prep ?? { fridge_days: 3 }), freezes },
     };
     data = saveRecipe(data, r, its);
@@ -144,6 +151,7 @@ export function CookSheet({ d, recipe, onClose, onSaved, scaled }: {
   return (
     <Sheet title={`Cook ${recipe.name}`} onClose={onClose} closeLabel="Cancel">
       <p class="muted small">{(scaled ? scaled.items.map((i) => ({ n: i.food.name, g: i.grams })) : its.map((i) => ({ n: foodsById.get(i.food_id)!.name, g: i.grams }))).map((i) => `${i.n.split(',')[0]} ${fmt(i.g)} g`).join(', ')}. Raw total {fmt(raw)} g.</p>
+      {recipe.prep?.how && <p class="small">{recipe.prep.how}</p>}
       <div class="form">
         <label>Cooked weight, g (the food only, without the pot)
           <input type="text" inputMode="decimal" placeholder={`e.g. ${fmt(raw)}`} value={w} onInput={(e) => setW((e.target as HTMLInputElement).value)} />
@@ -163,7 +171,9 @@ export function CookSheet({ d, recipe, onClose, onSaved, scaled }: {
           const b: Batch = { id: uuid(), recipe_id: recipe.id, cooked_on: date, cooked_weight_g: cooked!, per100: per!, finished_at: null };
           // The recipe itself takes the latest cook's values, so it can also be logged without picking a pot.
           let data = saveBatch(d, b);
-          data = saveRecipe(data, { ...recipe, ...per! }, d.recipeItems.filter((i) => i.recipe_id === recipe.id));
+          const n = scaled?.portions ?? recipe.prep?.portions;
+          const servings = n ? [...portionServing(cooked!, n), ...recipe.servings.filter((x) => x.name !== PORTION)] : recipe.servings;
+          data = saveRecipe(data, { ...recipe, ...per!, servings }, d.recipeItems.filter((i) => i.recipe_id === recipe.id));
           onSaved(data, b);
         }}>Save cook</button>
       </div>

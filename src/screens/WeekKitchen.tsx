@@ -4,11 +4,12 @@ import { cached as cachedTraining } from '../data/training';
 import { dayTarget } from '../data/cycling';
 import { copyInto, saveWeek, deleteWeek, type FoodData } from '../data/food';
 import { STARTERS, addStarter } from '../data/starters';
+import { LibrarySheet } from './RecipeLibrary';
 import { useUsda } from '../data/usda';
 import { eatingStyle } from '../rules/gap';
 import { targetFor, type Entry } from '../rules/nutrition';
 import {
-  planWeek, planDay, typicalOut, outOf, slotMacros, currentPlan, dishOf, cookAmounts, storeFor, refit, refillDay, otherIdea, setOut, swapsFor, swapBoxes,
+  planWeek, planDay, typicalOut, outOf, slotMacros, currentPlan, dishOf, canBatch, cookAmounts, storeFor, refit, refillDay, otherIdea, setOut, swapsFor, swapBoxes,
   addM, drift, replacedToday, isDone, entriesFor, planShopping, leftoverBoxes, type WeekPlan, type Slot, type Ctx, type RefitInput, type Aisle, type Macros,
 } from '../rules/weekplan';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
@@ -75,7 +76,7 @@ export function PlannedRow({ d, p, onEat }: { d: FoodData; p: { w: WeekPlan; s: 
   );
 }
 
-export type WeekView = 'setup' | 'week' | 'cook' | 'shop' | 'starters';
+export type WeekView = 'setup' | 'week' | 'cook' | 'shop' | 'starters' | 'library';
 
 /** One line on the Food tab: the plan, what is next in it, and a refit when the week went differently. */
 export function WeekCard({ d, s, onOpen, update }: { d: FoodData; s: Settings; onOpen: (v: WeekView) => void; update: (d: FoodData) => void }) {
@@ -112,12 +113,13 @@ export function WeekSheet({ d, s, view: first, onClose, update }: { d: FoodData;
   const [shown, setShown] = useState<string | null>(w?.id ?? null);
   // After planning next week while this week still runs, the new plan is shown.
   const plan = d.weeks.find((x) => x.id === shown) ?? w;
-  const hasDishes = useMemo(() => { const c = ctxOf(d); return d.foods.some((f) => f.kind === 'recipe' && dishOf(f.id, c)); }, [d]);
+  const hasDishes = useMemo(() => { const c = ctxOf(d); return d.foods.some((f) => f.kind === 'recipe' && canBatch(f) && dishOf(f.id, c)); }, [d]);
   const v = view === 'starters' ? 'starters' : !plan || view === 'setup' ? 'setup' : view;
   const others = d.weeks.filter((x) => addDays(x.start_date, x.days) > localDate()).sort((a, b) => a.start_date.localeCompare(b.start_date));
   const title = v === 'starters' ? 'Starter dishes' : v === 'setup' ? 'Plan a week' : v === 'cook' ? 'The big cook' : v === 'shop' ? 'Shopping' : 'Your week';
   // Each part starts at its top.
   useEffect(() => { document.querySelector('.sheet.full')?.scrollTo(0, 0); }, [v]);
+  if (view === 'library') return <LibrarySheet d={d} update={update} batchOnly onClose={() => setView('setup')} />;
   return (
     <Sheet full title={title} onClose={onClose}>
       {plan && v !== 'setup' && v !== 'starters' && (
@@ -134,10 +136,11 @@ export function WeekSheet({ d, s, view: first, onClose, update }: { d: FoodData;
       {v === 'setup' && !hasDishes && (
         <>
           <p>The big cook needs dishes. Start with a few that suit it, or add your own under Add food, Recipes.</p>
+          <button class="secondary" onClick={() => setView('library')}>Choose from the recipe library</button>
           <Starters d={d} onAdd={update} />
         </>
       )}
-      {v === 'setup' && hasDishes && <Setup d={d} s={s} onStarters={() => setView('starters')} onMade={(d2, id) => { update(d2); setShown(id); setView('week'); }} onBack={plan ? () => setView('week') : undefined} />}
+      {v === 'setup' && hasDishes && <Setup d={d} s={s} onStarters={() => setView('library')} onMade={(d2, id) => { update(d2); setShown(id); setView('week'); }} onBack={plan ? () => setView('week') : undefined} />}
       {v === 'week' && <Week d={d} s={s} w={plan!} update={update} onNew={() => setView('setup')} />}
       {v === 'cook' && <Cook d={d} w={plan!} update={update} />}
       {v === 'shop' && <PlanShop d={d} w={plan!} update={update} />}
@@ -193,7 +196,7 @@ function Setup({ d, s, onMade, onStarters, onBack }: { d: FoodData; s: Settings;
   const typical = useMemo(() => (target ? typicalOut(d.entries, target) : null), [d, target?.id]);
   const [kcal, setKcal] = useState('');
   const ctx = useMemo(() => ctxOf(d), [d]);
-  const pool = useMemo(() => d.foods.filter((f) => f.kind === 'recipe' && dishOf(f.id, ctx)), [d]);
+  const pool = useMemo(() => d.foods.filter((f) => f.kind === 'recipe' && canBatch(f) && dishOf(f.id, ctx)), [d]);
   const last = [...d.weeks].sort((a, b) => a.start_date.localeCompare(b.start_date)).pop();
   const stock = useMemo(() => d.weeks.flatMap((x) => leftoverBoxes(x, today, idsOf(d), ctx)), [d]);
   if (!target || !typical) return <p class="muted">Set a food target first: the plan is worked out against it.</p>;
@@ -259,7 +262,7 @@ function Setup({ d, s, onMade, onStarters, onBack }: { d: FoodData; s: Settings;
       <p class="muted small" style="margin-top:0.6rem">Want a dish in particular? Tap it. The rest is picked for you.</p>
       <div class="chips">
         {pool.map((r) => { const on = pins.includes(r.id); return <button class={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => setPins(on ? pins.filter((x) => x !== r.id) : [...pins, r.id].slice(-n))}>{r.name}</button>; })}
-        <button class="chip" onClick={onStarters}>+ Starter dishes</button>
+        <button class="chip" onClick={onStarters}>+ From the library</button>
       </div>
       {bad && <p class="error">No food target for that week yet.</p>}
       <button class="primary big" style="margin-top:1rem" onClick={make}>Make the plan</button>

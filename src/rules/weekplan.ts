@@ -57,6 +57,9 @@ export function dishOf(recipeId: string, ctx: Ctx): Dish | null {
   return kcal > 0 ? { recipe, items, raw, per100, kcal } : null;
 }
 
+/** Breakfasts, salads and dishes best eaten at once are never picked for the big cook. */
+export const canBatch = (f: Food) => f.prep?.batch !== false;
+
 const prepOf = (f: Food, fridgeDays: number) => ({ freezes: f.prep?.freezes ?? true, days: Math.min(4, Math.max(1, f.prep?.fridge_days ?? fridgeDays)) });
 
 /** Where a box for `date` waits after a cook on `cook`: the fridge while it keeps, else the freezer; null = it can't. */
@@ -245,7 +248,7 @@ export function planWeek(p: PlanInput): WeekPlan | null {
   const fromStock = stock.length ? giveBoxes(wantBox.slice(-stock.length), stock.map((box) => ({ box, until: 99, ok: () => 'freezer' as Store })), []) : { slots: [] as Slot[], left: [] as Box[] };
   const toCook = wantBox.filter((s) => !fromStock.slots.some((x) => x.id === s.id) && s.date >= p.cook);
 
-  const pool = p.ctx.items.length ? [...new Set(p.ctx.items.map((i) => i.recipe_id))].map((id) => dishOf(id, p.ctx)).filter((d): d is Dish => !!d) : [];
+  const pool = p.ctx.items.length ? [...new Set(p.ctx.items.map((i) => i.recipe_id))].map((id) => dishOf(id, p.ctx)).filter((d): d is Dish => !!d && canBatch(d.recipe)) : [];
   const n = Math.min(p.dishes, Math.max(1, Math.floor(toCook.length / 2)));
   const dishes = toCook.length ? pickDishes(pool, n, p.pins, portion, t0, p.last ?? []) : [];
   // Portions per dish. A dish that doesn't freeze: at most one for each day it keeps.
@@ -444,8 +447,10 @@ export function entriesFor(s: Slot, w: WeekPlan, ctx: Ctx, now: string, newId: (
 export type Aisle = 'meat' | 'veg' | 'cupboard' | 'ready';
 export interface ShopRow { food_id: string; name: string; grams: number; aisle: Aisle; /** "3 × 1 bottle" when every use was in the same serving. */ servings: string | null }
 
-const MEAT = /\b(chicken|beef|pork|turkey|lamb|veal|fish|salmon|tuna|cod|shrimp|ham|bacon|sausage)/i;
-const VEG = /\b(onions?|peppers?|carrots?|potato(es)?|tomatoes|mushrooms?|squash|zucchini|garlic|celery|spinach|cabbage|broccoli|cauliflower|lettuce|cucumber|apples?|bananas?|lemons?|leeks?|eggplant)\b/i;
+/** Tap water in the USDA list: in soups, never on the shopping list. */
+const WATER = '173647';
+const MEAT = /\b(chicken|beef|pork|turkey|lamb|veal|rabbit|fish|salmon|tuna|cod|trout|mackerel|tilapia|herring|mussels|shrimp|ham|bacon|sausage)/i;
+const VEG = /\b(onions?|peppers?|carrots?|potato(es)?|tomatoes|mushrooms?|squash|zucchini|garlic|celery|spinach|cabbage|broccoli|cauliflower|lettuce|cucumber|apples?|bananas?|lemons?|leeks?|eggplant|aubergine|celeriac|parsnips?|beetroot|sprouts|green beans|asparagus|kale|cabbage|rocket|radishes|fennel|avocado|ginger|peas|pears?|peach(es)?|plums?|mango|pineapple|kiwis?|oranges?|parsley|dill|coriander, fresh|basil)\b/i;
 export const aisleOf = (name: string): Aisle => (/canned|powder|dried|dry\b/i.test(name) ? 'cupboard' : MEAT.test(name) ? 'meat' : VEG.test(name) ? 'veg' : 'cupboard');
 
 /** Everything the plan still needs: raw ingredients of dishes not cooked yet, and foods of meals still to come. */
@@ -458,7 +463,7 @@ export function planShopping(w: WeekPlan, today: string, entryIds: Set<string>, 
   };
   for (const d of w.plan.dishes) {
     const dish = d.batch_id ? null : dishOf(d.recipe_id, ctx);
-    if (dish) for (const i of cookAmounts(dish, d.portions, w.plan.portion_kcal)) add(i.food, i.grams, aisleOf(i.food.name), null, 0);
+    if (dish) for (const i of cookAmounts(dish, d.portions, w.plan.portion_kcal)) if (i.food.source_ref !== WATER) add(i.food, i.grams, aisleOf(i.food.name), null, 0);
   }
   for (const s of w.plan.slots) {
     if (s.kind !== 'food' || s.date < today || isDone(s, entryIds)) continue;

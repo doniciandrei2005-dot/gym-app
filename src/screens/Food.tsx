@@ -11,6 +11,7 @@ import { useUsda } from '../data/usda';
 import { lookupBarcode } from '../data/off';
 import { ScanSheet } from './Scan';
 import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
+import { LibrarySheet } from './RecipeLibrary';
 import { saveBatch } from '../data/food';
 import { WeekCard, WeekSheet, PlannedRow, PlanShop, plannedFor, eatSlot, type WeekView } from './WeekKitchen';
 import { currentPlan } from '../rules/weekplan';
@@ -45,6 +46,7 @@ type Open =
   | { kind: 'week'; view: WeekView }
   | { kind: 'editFood'; food: FoodRow }
   | { kind: 'recipes'; meal: string }
+  | { kind: 'library'; meal: string }
   | { kind: 'recipeEdit'; meal: string; recipe: FoodRow | null }
   | { kind: 'cook'; meal: string; recipe: FoodRow }
   | { kind: 'entry'; entry: Entry }
@@ -288,9 +290,10 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           onNew={() => setOpen({ kind: 'recipeEdit', meal: open.meal, recipe: null })}
           onEdit={(r) => setOpen({ kind: 'recipeEdit', meal: open.meal, recipe: r })}
           onCook={(r) => setOpen({ kind: 'cook', meal: open.meal, recipe: r })}
-          onStarters={() => setOpen({ kind: 'week', view: 'starters' })}
+          onLibrary={() => setOpen({ kind: 'library', meal: open.meal })}
           onFinish={(b) => update(saveBatch(d, { ...b, finished_at: new Date().toISOString() }))} />
       )}
+      {open?.kind === 'library' && <LibrarySheet d={d} update={update} onClose={() => setOpen({ kind: 'recipes', meal: open.meal })} />}
       {open?.kind === 'recipeEdit' && (
         <RecipeEditor d={d} recipe={open.recipe} onClose={() => setOpen({ kind: 'recipes', meal: open.meal })} onSaved={(d2, r) => {
           update(d2);
