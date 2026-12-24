@@ -1,3 +1,4 @@
+import { cachedBody } from './body';
 import { useEffect, useState } from 'preact/hooks';
 // Loads what the Train screen needs and keeps a copy on the phone, so it also works offline.
 import { supabase } from '../lib/supabase';
@@ -52,7 +53,7 @@ export async function loadTraining(): Promise<TrainingData> {
     all<Exercise>((a, b) => sb.from('exercises').select('id,name,muscle,secondary_muscles,day_type,rep_min,rep_max,weight_step,loading,bar_weight,movement,max_weight,rest_seconds,note,active').is('deleted_at', null).order('name').range(a, b)),
     sb.from('program_versions').select('id').eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1),
     all<SessionRow>((a, b) => sb.from('sessions').select('id,date,day_type,started_at,ended_at,exclude_reason,readiness,rpe,feedback').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
-    all<WeighIn>((a, b) => sb.from('weigh_ins').select('date,weight_kg').is('deleted_at', null).gte('date', addDays(localDate(), -30)).order('date').range(a, b)),
+    all<WeighIn>((a, b) => sb.from('weigh_ins').select('date,weight_kg').is('deleted_at', null).gte('date', since).order('date').range(a, b)),
   ]);
   const programVersionId = pv.data?.[0]?.id ?? null;
   const slots = programVersionId
@@ -87,17 +88,36 @@ export async function loadTraining(): Promise<TrainingData> {
   return d;
 }
 
+/**
+ * Bodyweight on a past day, for sets logged without one: that day's weigh-in, else the closest within a week.
+ * Without this an old set would be read at today's bodyweight.
+ */
+export function bodyweightLookup(weighIns: WeighIn[]): (date: string) => number | null {
+  const memo = new Map<string, number | null>();
+  return (date) => {
+    if (memo.has(date)) return memo.get(date)!;
+    let best: number | null = null, gap = 7.5 * 864e5;
+    for (const w of weighIns) {
+      const g = Math.abs(Date.parse(w.date) - Date.parse(date));
+      if (g < gap || (g === 0 && gap === 0)) { best = w.weight_kg; gap = g; }
+    }
+    memo.set(date, best);
+    return best;
+  };
+}
+
 /** Past sessions of one exercise, oldest first, for the rules. */
 export function historyFor(d: TrainingData, exerciseId: string): PastSession[] {
   const byId = new Map(d.sessions.map((s) => [s.id, s]));
   const grouped = new Map<string, PastSession>();
+  const bwOn = bodyweightLookup(d.weighIns);
   for (const s of d.sets) {
     if (s.exercise_id !== exerciseId) continue;
     const sess = byId.get(s.session_id);
     if (!sess) continue;
     let g = grouped.get(sess.id);
     if (!g) { g = { date: sess.date, day_type: sess.day_type, sets: [] }; grouped.set(sess.id, g); }
-    g.sets.push({ set_number: s.set_number, weight: s.weight, reps: s.reps, bodyweight: s.bodyweight });
+    g.sets.push({ set_number: s.set_number, weight: s.weight, reps: s.reps, bodyweight: s.bodyweight ?? bwOn(sess.date) });
   }
   return [...grouped.values()].map((g) => ({ ...g, sets: g.sets.sort((a, b) => a.set_number - b.set_number) }))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -108,6 +128,9 @@ export function bodyweightToday(d: TrainingData): number | null {
   const today = localDate();
   const t = d.weighIns.filter((w) => w.date === today);
   if (t.length) return t[t.length - 1].weight_kg;
+  // Added on this phone a moment ago (or offline): the body copy has it before the training copy does.
+  const fresh = cachedBody()?.weighIns.filter((w) => w.date === today) ?? [];
+  if (fresh.length) return fresh[fresh.length - 1].weight_kg;
   const week = d.weighIns.filter((w) => w.date >= addDays(today, -6));
   if (week.length) return Math.round((week.reduce((a, w) => a + w.weight_kg, 0) / week.length) * 10) / 10;
   return d.weighIns.length ? d.weighIns[d.weighIns.length - 1].weight_kg : null;

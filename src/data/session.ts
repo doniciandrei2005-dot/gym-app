@@ -15,6 +15,7 @@ export interface SessionItem {
   plan: SetPlan[]; E: number | null; reason: string; logged: LoggedSet[];
   stoppedForPain?: boolean; isAbs?: boolean;
   /** At the machine's max (plan adds reps only). */ maxed?: boolean;
+  /** Why today's bodyweight moved the rep targets. */ bwNote?: string;
   /** Paired with the next exercise: no rest after this one's set. */ superset?: boolean;
   /** Pump and joints after the exercise (idea 71). */ pump?: Pump; joints?: Joints;
 }

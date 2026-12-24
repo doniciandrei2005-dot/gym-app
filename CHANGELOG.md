@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.60.0 (2026-12-24)
+Pull-up targets follow your body weight (no migration).
+- The added weight stays the same, and the rep target is worked out from the total you lift (you + the added kg). About 2.5 kg heavier than last time (water, big meal) asks for 1 rep less per set; lighter asks for more. Under about 1.5 kg of change nothing moves.
+- The exercise card says so when it happens: "You are 2.5 kg heavier than last time, so targets are 1 rep lower than usual."
+- It uses this morning's weigh-in (also one not synced yet, for a gym without signal), else your 7-day average. The same goes for every exercise where your body is part of the load, assisted machines included.
+- Old sets saved without a body weight now use the weigh-in from around that day, not today's, so a heavy day no longer makes your past pull-ups look stronger.
+
 ## 0.59.0 (2026-12-21)
 Abs on leg days too (no migration).
 - Abs are now due every other session whatever the day: push, pull or legs. Leg days are no longer skipped.

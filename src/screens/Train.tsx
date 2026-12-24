@@ -893,6 +893,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
         </div>
       ) : !done && ex.note && <p class="tiny ex-note">📝 {ex.note}</p>}
       {!done && last && <p class="tiny last-time">Last time {last}</p>}
+      {!done && item.bwNote && <p class="tiny">{item.bwNote}</p>}
       {!done && item.maxed && n === 0 && (
         <div class="banner warn maxed">At this machine's max: today adds reps. <button class="link" onClick={onSwap}>Swap to something heavier</button></div>
       )}
