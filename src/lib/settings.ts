@@ -7,16 +7,29 @@ import { supabase } from './supabase';
 export async function loadSettings(): Promise<Settings> {
   const { data, error } = await supabase!.from('user_settings').select('settings').is('deleted_at', null).maybeSingle();
   if (error) throw error;
+  keep(data?.settings ?? {});
   return deepMerge(DEFAULTS, data?.settings ?? {});
 }
+
+/** The last settings seen, for when there is no signal. Without them the app would fall back to the defaults. */
+const COPY = 'gym:settings-copy';
+const keep = (x: unknown) => { try { localStorage.setItem(COPY, JSON.stringify(x)); } catch { /* storage full: next time */ } };
+export function savedSettings(): Settings | null {
+  try { const x = JSON.parse(localStorage.getItem(COPY) || 'null'); return x ? deepMerge(DEFAULTS, x) : null; } catch { return null; }
+}
+/** Weak signal: show the phone's copy after this long; the real ones replace it when they arrive. */
+const SLOW_MS = 2000;
 
 export function useSettings(): Settings | null {
   const [s, setS] = useState<Settings | null>(null);
   useEffect(() => {
-    loadSettings().then(setS).catch(() => setS(DEFAULTS));
+    const copy = () => setS((x) => x ?? savedSettings());
+    if (!navigator.onLine) copy();
+    const slow = setTimeout(copy, SLOW_MS);
+    loadSettings().then(setS).catch(() => setS((x) => x ?? savedSettings() ?? DEFAULTS)).finally(() => clearTimeout(slow));
     const on = (e: Event) => setS((x) => (x ? deepMerge(x, (e as CustomEvent).detail) : x));
     addEventListener('gym:settings', on);
-    return () => removeEventListener('gym:settings', on);
+    return () => { clearTimeout(slow); removeEventListener('gym:settings', on); };
   }, []);
   return s;
 }
@@ -44,4 +57,5 @@ async function writeSettings(change: Record<string, unknown>): Promise<void> {
   const settings = deepMerge((data?.settings ?? {}) as Record<string, unknown>, change);
   const res = data ? await sb.from('user_settings').update({ settings }).eq('id', data.id) : await sb.from('user_settings').insert({ settings });
   if (res.error) throw res.error;
+  keep(settings);
 }

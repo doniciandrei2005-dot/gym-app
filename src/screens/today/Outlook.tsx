@@ -5,7 +5,7 @@ import type { Settings } from '../../config/defaults';
 import type { BodyData } from '../../data/body';
 import type { TrainingData } from '../../data/training';
 import type { BodyLog } from '../../data/bodylog';
-import { saveSettings } from '../../lib/settings';
+import { saveSettingsLive } from '../../lib/settings';
 import { daysAhead, rideDays } from '../../data/cardioplan';
 import { PlanWeek } from './PlanWeek';
 import { Info } from '../ui';
@@ -15,9 +15,9 @@ import { addDays, localDate } from '../../lib/dates';
 const SHORT: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function Outlook({ s, t, b, log, update, onPlanned }: { s: Settings; t: TrainingData | null; b: BodyData; log: BodyLog | null; update: (d: BodyData) => void; onPlanned?: () => void }) {
+export function Outlook({ s, t, b, log, update }: { s: Settings; t: TrainingData | null; b: BodyData; log: BodyLog | null; update: (d: BodyData) => void }) {
   const today = localDate();
-  const [rest, setRest] = useState<string[]>(() => (s.training.plannedRest ?? []).filter((d) => d >= today));
+  const rest = useMemo(() => (s.training.plannedRest ?? []).filter((d) => d >= today), [s, today]);
   const [err, setErr] = useState('');
   const [plan, setPlan] = useState(false);
   const { days, rides } = useMemo(() => {
@@ -25,16 +25,16 @@ export function Outlook({ s, t, b, log, update, onPlanned }: { s: Settings; t: T
     const due = log?.ready ? currentDue(today, log.checkins, s.body) : null;
     return {
       days: daysAhead(s, t, b, 7, rest, b.partyDates, due && due.date >= today ? due.date : null),
-      rides: rideDays({ ...s, training: { ...s.training, plannedRest: rest } }, t, b, log),
+      rides: rideDays(s, t, b, log),
     };
   }, [t, s, b, log, rest]);
   if (!days) return null;
   const toggle = (date: string) => {
     const next = rest.includes(date) ? rest.filter((d) => d !== date) : [...rest, date].sort();
-    setRest(next); setErr('');
+    setErr('');
     // Past planned rest days stay saved (last 2 weeks): Train uses them so a planned rest never counts as missed.
     const past = (s.training.plannedRest ?? []).filter((d) => d < today && d >= addDays(today, -14));
-    saveSettings({ training: { plannedRest: [...past, ...next] } }).catch(() => setErr('Not saved: no connection.'));
+    saveSettingsLive({ training: { plannedRest: [...past, ...next] } }).catch(() => setErr('Not saved: no connection.'));
   };
   const ride = (d: string) => rides?.get(d);
   const trainDays = days.filter((d) => d.kind === 'train').length;
@@ -60,7 +60,7 @@ export function Outlook({ s, t, b, log, update, onPlanned }: { s: Settings; t: T
         })}
       </div>
       <button class="link center-link" onClick={() => setPlan(true)}>Plan next week</button>
-      {plan && t && <PlanWeek s={{ ...s, training: { ...s.training, plannedRest: [...(s.training.plannedRest ?? []).filter((d) => d < today), ...rest] } }} t={t} b={b} log={log} update={update} onRest={(r) => setRest(r.filter((d) => d >= today))} onClose={() => { setPlan(false); onPlanned?.(); }} />}
+      {plan && t && <PlanWeek s={s} t={t} b={b} log={log} update={update} onClose={() => setPlan(false)} />}
       {err && <p class="note">{err}</p>}
     </section>
   );

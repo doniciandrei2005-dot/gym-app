@@ -87,3 +87,7 @@ export function watchTwin(cardio: Cardio[], date: string, times?: { from: number
   const fits = times ? xs.filter((c) => ms(c.started_at) < times.to && ms(c.started_at) + (c.minutes ?? 0) * 60000 > times.from) : xs.filter((c) => (c.minutes ?? 0) >= 20);
   return fits.sort((a, b) => (b.hr_peak ?? 0) - (a.hr_peak ?? 0))[0] ?? null;
 }
+
+/** Other untouched Watch entries during the same ride: the Watch was stopped and started again. */
+export const watchParts = (cardio: Cardio[], twin: Cardio, times: { from: number; to: number }): Cardio[] => cardio.filter((c) => c.id !== twin.id && c.source === 'health' && c.kind === 'easy' && c.modality === twin.modality
+  && ms(c.started_at) < times.to && ms(c.started_at) + (c.minutes ?? 0) * 60000 > times.from);

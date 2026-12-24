@@ -3,9 +3,9 @@
 import { useState } from 'preact/hooks';
 import type { Settings } from '../../config/defaults';
 import type { BodyLog, Cardio as CardioRow, Interval } from '../../data/bodylog';
-import { save, patch } from '../../data/outbox';
-import { watchTwin } from '../../data/cardioplan';
-import { isHardKind, MAX_NOTE, sprintReps } from '../../rules/cardio';
+import { save, patch, softDelete } from '../../data/outbox';
+import { watchParts, watchTwin } from '../../data/cardioplan';
+import { isHardKind, isMaxTest, keepMaxNote, MAX_NOTE, ridePeak, sprintReps } from '../../rules/cardio';
 import { SHORT } from '../../rules/cardioplan';
 import type { IntervalHr } from '../../rules/cardiofit';
 import type { RideResult } from './Ride';
@@ -47,6 +47,8 @@ export function LogSheet({ s, log, update, spec, watts, onClose }: {
 
   // The Watch already added this ride as a plain one: put the watts on that entry.
   const twin = !row && (hardKind || isMax) ? watchTwin(log.cardio, date, ride) : null;
+  // A ride the Watch split in two: the other parts belong to this one entry too.
+  const parts = twin && ride ? watchParts(log.cardio, twin, ride) : [];
   const [same, setSame] = useState(true);
   const target = row ?? (twin && same ? twin : null);
 
@@ -58,12 +60,17 @@ export function LogSheet({ s, log, update, spec, watts, onClose }: {
     const peak = Math.max(0, ...intervals.map((i) => i.peak_hr ?? 0));
     const fields = {
       date, kind: kind as CardioRow['kind'], minutes: num(minutes) ?? target?.minutes ?? (hardKind ? defMin : null), hard_watts: hardKind ? hw : null, easy_watts: hardKind ? num(easy) : null,
-      intervals, hr_avg: num(avg) ? Math.round(num(avg)!) : target?.hr_avg ?? null, hr_peak: Math.max(peak, target?.hr_peak ?? 0) || null, note: note.trim() || null,
+      intervals, hr_avg: num(avg) ? Math.round(num(avg)!) : target?.hr_avg ?? null, hr_peak: ridePeak(peak, target, hardKind),
+      note: (isMax || (row && isMaxTest(row)) ? keepMaxNote(note.trim()) : note.trim()) || null,
     };
     let cardio = log.cardio;
     if (target) {
       patch('cardio_sessions', target.id, fields);
       cardio = cardio.map((x) => (x.id === target.id ? { ...x, ...fields } : x));
+      if (!row) {
+        parts.forEach((x) => softDelete('cardio_sessions', x.id));
+        cardio = cardio.filter((x) => !parts.includes(x));
+      }
     } else {
       const r = { id: uuid(), ...fields, modality: 'bike', source: 'app', session_id: null, health_ref: null,
         started_at: ride ? new Date(ride.from).toISOString() : null, ended_at: ride ? new Date(ride.to).toISOString() : null };
@@ -92,7 +99,7 @@ export function LogSheet({ s, log, update, spec, watts, onClose }: {
             }}>{KIND[x]}</button>)}
           </div>
         )}
-        {twin && <Switch label={`Same ride as your Watch's${twin.started_at ? ` at ${time(twin.started_at)}` : ''}`} hint={`${Math.round(twin.minutes ?? 0)} min${twin.hr_avg ? `, average ${twin.hr_avg} bpm` : ''}. Saved as one entry.`} checked={same} onChange={setSame} />}
+        {twin && <Switch label={`Same ride as your Watch's${twin.started_at ? ` at ${time(twin.started_at)}` : ''}`} hint={`${Math.round(twin.minutes ?? 0)} min${twin.hr_avg ? `, average ${twin.hr_avg} bpm` : ''}. ${parts.length ? `Your Watch split it in ${parts.length + 1} parts. ` : ''}Saved as one entry.`} checked={same} onChange={setSame} />}
         <div class="row-gap">
           <label>Date<input type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} /></label>
           <label>Minutes<input type="text" inputMode="decimal" value={minutes} placeholder={str(target?.minutes ?? (hardKind ? defMin : null))} onInput={(e) => setMinutes((e.target as HTMLInputElement).value)} /></label>

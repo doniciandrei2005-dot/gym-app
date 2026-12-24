@@ -18,6 +18,15 @@ export function isClean(c: CardioLite, fb: FourByFour): boolean {
 export const MAX_NOTE = 'Max heart rate test';
 export const isMaxTest = (c: { kind: string; note?: string | null }) => c.kind === 'other' && !!c.note?.startsWith(MAX_NOTE);
 
+/** The note of a max test after editing: it keeps its first words, because they are what makes it a max test. */
+export const keepMaxNote = (note: string) => (note.startsWith(MAX_NOTE) ? note : [MAX_NOTE, note].filter(Boolean).join('. '));
+
+/** The highest heart rate to save with an interval ride: what you typed when it is only yours, else the Watch's when that is higher. */
+export function ridePeak(typed: number, was: { hr_peak: number | null; source: string; health_ref?: string | null } | null, hard: boolean): number | null {
+  const own = !!was && hard && typed > 0 && was.source !== 'health' && !was.health_ref;
+  return Math.max(typed, own ? 0 : was?.hr_peak ?? 0) || null;
+}
+
 /**
  * The peak band of a 4x4 from your own max. The Norwegian 4x4 asks for 90-95% of max in the last two minutes of each
  * interval (NTNU CERG). With a max that is only estimated, the band starts at 85%: my own margin, because a formula
@@ -81,11 +90,11 @@ export function nextShortWatts(cardio: CardioLite[], fb: FourByFour, sets = 3): 
 
 const lastPeak = (c: CardioLite) => [...c.intervals].reverse().find((i) => i.peak_hr !== null)?.peak_hr ?? null;
 
-/** The last peak of the last two clean 4x4s (at most 6 weeks apart), averaged and held against the band. */
+/** The last peak of the last two clean 4x4s (at most 6 weeks apart), averaged and held against the band. Nothing while the latest one has no heart rate. */
 export function cleanHr(cardio: CardioLite[], fb: FourByFour): { hr: number | null; rides: number; check: 'low' | 'in' | 'high' | null } {
-  const xs = byDate(cardio).filter((c) => c.kind === '4x4' && c.hard_watts !== null && isClean(c, fb) && lastPeak(c) !== null);
-  const last = xs[xs.length - 1];
-  if (!last) return { hr: null, rides: 0, check: null };
+  const clean = byDate(cardio).filter((c) => c.kind === '4x4' && c.hard_watts !== null && isClean(c, fb));
+  const xs = clean.filter((c) => lastPeak(c) !== null), last = xs[xs.length - 1];
+  if (!last || last !== clean[clean.length - 1]) return { hr: null, rides: 0, check: null };
   const two = xs.slice(-2).filter((c) => c.date >= addDays(last.date, -42));
   const hr = Math.round(two.reduce((n, c) => n + lastPeak(c)!, 0) / two.length);
   return { hr, rides: two.length, check: !fb.hrBand ? null : hr < fb.hrBand.min ? 'low' : hr > fb.hrBand.max ? 'high' : 'in' };

@@ -160,12 +160,12 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
       {askTest && (
         <section class="card">
           <h2 class="card-title">Your test reached {askTest.hr_peak} bpm</h2>
-          {askTest.hr_peak! < bestSeen ? <p class="note">You have reached {bestSeen} before, so this was not your max. The app keeps {max}.</p>
-            : <p class="note">Use it as your max heart rate? The app now uses {max}{s.profile.hrMax ? '' : ', an estimate from your age'}. Zones, points, VO2max from rides and your target band all follow it.</p>}
+          {askTest.hr_peak! < bestSeen ? <p class="note">You have reached {bestSeen} before, so this was not your max.{max ? ` The app keeps ${max}.` : ''}</p>
+            : <p class="note">Use it as your max heart rate? {max ? `The app now uses ${max}${s.profile.hrMax ? '' : ', an estimate from your age'}.` : 'The app has no max for you yet.'} Zones, points, VO2max from rides and your target band all follow it.</p>}
           {testErr && <p class="note">{testErr}</p>}
           <div class="row-gap">
             {askTest.hr_peak! >= bestSeen && <button class="primary" onClick={() => answerTest(true)}>Use {askTest.hr_peak}</button>}
-            <button class="secondary" onClick={() => answerTest(false)}>{askTest.hr_peak! < bestSeen ? 'OK' : 'Keep ' + max}</button>
+            <button class="secondary" onClick={() => answerTest(false)}>{askTest.hr_peak! < bestSeen ? 'OK' : max ? 'Keep ' + max : 'Not now'}</button>
           </div>
         </section>
       )}
@@ -385,6 +385,7 @@ function CfgSheet({ s, max, hasHistory, onSave, onTest, onClose }: { s: Settings
     const g = num(stepsGoal) ? Math.round(num(stepsGoal)!) : null;
     const hrMax = num(hm) ? Math.round(num(hm)!) : null;
     if (hrMax !== null && (hrMax < 120 || hrMax > 230)) return setErr('Max heart rate should be between 120 and 230.');
+    if (band && band.min >= band.max) return setErr('The peak heart rate band needs a lower number first, then a higher one.');
     const goalSince = goal === cfg.goal ? cfg.goalSince : localDate();
     const next: Cfg = { goal, goalSince, fourByFour: { ...fb, startWatts: num(start), wattsStep: num(step) ?? fb.wattsStep, hrBandAuto: auto, hrBand: band }, sprint: { ...sp, enabled: on }, steps: { dailyGoal: g } };
     try {
@@ -393,7 +394,7 @@ function CfgSheet({ s, max, hasHistory, onSave, onTest, onClose }: { s: Settings
       onClose();
     } catch (e) { setErr(navigator.onLine ? (e as Error).message : 'Needs a connection.'); }
   }
-  const measured = !!num(hm), follow = max ? bandOf(num(hm) ?? (s.profile.hrMax ? hrMaxForAge(age ?? 30) : max), measured) : null;
+  const measured = !!num(hm), base = num(hm) ?? (s.profile.hrMax ? (age ? hrMaxForAge(age) : null) : max), follow = base ? bandOf(base, measured) : null;
   const val = (set: (v: string) => void) => (e: Event) => set((e.target as HTMLInputElement).value);
   return (
     <Sheet title="Cardio settings" onClose={onClose} closeLabel="Cancel">
@@ -407,8 +408,8 @@ function CfgSheet({ s, max, hasHistory, onSave, onTest, onClose }: { s: Settings
           <label>Step, W<input type="text" inputMode="decimal" value={step} onInput={val(setStep)} /></label>
         </div>
         {hasHistory && <p class="note">Start watts only count before your first 4x4; after that the app goes from your last one.</p>}
-        {max && <Switch label="Target heart rate follows my max" hint={`now ${follow!.min}-${follow!.max} at the end of an interval${measured ? '' : ', a little wider while your max is an estimate'}`} checked={auto} onChange={setAuto} />}
-        {(!auto || !max) && (
+        {follow && <Switch label="Target heart rate follows my max" hint={`now ${follow.min}-${follow.max} at the end of an interval${measured ? '' : ', a little wider while your max is an estimate'}`} checked={auto} onChange={setAuto} />}
+        {(!auto || !follow) && (
           <div class="row-gap">
             <label>Peak HR from<input type="text" inputMode="numeric" value={lo} onInput={val(setLo)} /></label>
             <label>to<input type="text" inputMode="numeric" value={hi} onInput={val(setHi)} /></label>

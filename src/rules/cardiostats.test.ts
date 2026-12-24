@@ -31,6 +31,6 @@ describe('cardio numbers', () => {
     const form = (d: number) => hard.flatMap((h, i) => [{ date: addDays(h, 1), pct: d + (i % 2) }, { date: addDays(h, 4), pct: i % 2 }]);
     expect(afterHardRides(form(-3), hard)).toMatchObject({ diff: -3, clear: true, n: 8 });
     expect(afterHardRides(form(-0.2), hard)).toMatchObject({ clear: false });
-    expect(afterHardRides(form(-3), hard.slice(0, 2))).toEqual({ need: 6, rides: 2 });
+    expect(afterHardRides(form(-3), hard.slice(0, 2))).toMatchObject({ need: 6, rides: 2 });
   });
 });

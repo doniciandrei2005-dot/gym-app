@@ -53,7 +53,9 @@ export function cardioTotals(cardio: Row[], from: string): { sessions: number; h
 
 /** Hard rides needed before the lifting comparison says anything. */
 export const AFTER_RIDES = 8;
-export type AfterHard = { need: number; rides: number } | { after: number; other: number; diff: number; /** Bigger than chance would give (2 standard errors). */ clear: boolean; n: number; rides: number };
+/** Lifting sessions needed on each side. */
+export const AFTER_SESSIONS = 5;
+export type AfterHard = { need: number; rides: number; /** Sessions of the smaller group, of the 5 needed. */ sessions: number } | { after: number; other: number; diff: number; /** Bigger than chance would give (2 standard errors). */ clear: boolean; n: number; rides: number };
 
 /**
  * Lifting in the 2 days after a hard ride against your other sessions (idea 122). `form` is each session's strength
@@ -65,7 +67,10 @@ export function afterHardRides(form: { date: string; pct: number }[], hard: stri
   const from = days.length ? addDays([...days].sort()[0], -56) : '9999';
   const other = form.filter((f) => f.date >= from && !days.includes(f.date) && !after.includes(f));
   const rides = days.length;
-  if (rides < AFTER_RIDES || after.length < 5 || other.length < 5) return { need: Math.max(1, AFTER_RIDES - rides), rides };
+  if (rides < AFTER_RIDES || after.length < AFTER_SESSIONS || other.length < AFTER_SESSIONS) {
+    const sessions = Math.min(after.length, other.length);
+    return { need: rides < AFTER_RIDES ? AFTER_RIDES - rides : AFTER_SESSIONS - sessions, rides, sessions };
+  }
   const va = (xs: { pct: number }[]) => { const m = mean(xs.map((x) => x.pct)); return xs.reduce((n, x) => n + (x.pct - m) ** 2, 0) / (xs.length - 1) / xs.length; };
   const a = mean(after.map((x) => x.pct)), o = mean(other.map((x) => x.pct));
   return { after: r1(a), other: r1(o), diff: r1(a - o), clear: Math.abs(a - o) > 2 * Math.sqrt(va(after) + va(other)), n: after.length, rides };

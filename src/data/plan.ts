@@ -21,7 +21,7 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
   const ex = d.exercises.find((e) => e.id === exerciseId)!;
   const past = historyFor({ ...d, sessions: d.sessions.filter((x) => !isStopShort(x.exclude_reason)) }, exerciseId);
   // A sore lift (idea 102) is planned from before it hurt; coming back, at a share of that weight.
-  const trained = past.map((x) => x.date);
+  const trained = historyFor(d, exerciseId).map((x) => x.date); // every session counts as a step back, also one stopped 2 short
   const sore = (s.training.sore ?? []).filter((x) => x.exerciseId === exerciseId);
   const now = sore.map((x) => soreState(x, trained, localDate())).find((x) => x.kind === 'back');
   const r = recommend({
@@ -48,11 +48,11 @@ export function absPlan(d: TrainingData, s: Settings): { suggested: string | nul
   return { suggested, next };
 }
 
-/** What to do for a lift today: itself, its swap while it is sore, or null to leave it out (no swap, or the swap is already in the session). */
+/** What to do for a lift today: itself, its swap while it is sore, or null to leave it out (no swap, the swap hurts too, or it is already in the session). */
 export function soreSwap(d: TrainingData, s: Settings, exerciseId: string, inSession: string[]): string | null {
-  const e = (s.training.sore ?? []).find((x) => x.exerciseId === exerciseId && !x.backFrom);
+  const out = (s.training.sore ?? []).filter((x) => !x.backFrom), e = out.find((x) => x.exerciseId === exerciseId);
   if (!e) return exerciseId;
-  return e.swapTo && d.exercises.some((x) => x.id === e.swapTo) && !inSession.includes(e.swapTo) ? e.swapTo : null;
+  return e.swapTo && !out.some((x) => x.exerciseId === e.swapTo) && d.exercises.some((x) => x.id === e.swapTo) && !inSession.includes(e.swapTo) ? e.swapTo : null;
 }
 
 /** adjust: how recovery changes the session (fewer sets or stop 2 short; weights never change). */
