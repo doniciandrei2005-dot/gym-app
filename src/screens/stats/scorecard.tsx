@@ -14,8 +14,8 @@ import { flagWeighIns } from '../../rules/weight';
 import { dayTotals, targetFor } from '../../rules/nutrition';
 import { scorecard, ruleActions, type Scorecard } from '../../rules/scorecard';
 import { Loading } from '../ui';
+import { DAY_NAME as DAY } from '../../lib/days';
 
-const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const sgn = (x: number, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
 type Tone = 'ok' | 'warn' | 'bad' | '';
 

@@ -1,6 +1,7 @@
 // Cardio rules: 4x4 and 30/15 watts, the clash flag, the sprint finisher and VO2max trend. The week's plan is in cardioplan.ts.
 import type { Settings } from '../config/defaults';
 import { addDays } from '../lib/dates';
+import { halfOf } from '../lib/days';
 
 export interface IntervalLite { n: number; watts: number | null; peak_hr: number | null; arm_help: boolean; drop?: number | null }
 /** Hard interval rides: 4x4 and the optional 30/15 (kind 'short'). */
@@ -107,12 +108,15 @@ export function hrCheck(c: CardioLite, fb: FourByFour): 'low' | 'in' | 'high' | 
   return p < fb.hrBand.min ? 'low' : p > fb.hrBand.max ? 'high' : 'in';
 }
 
+/** "legs" reads better than "lower" in a sentence about rides. */
+export const legWord = (d: string) => (d === 'lower' ? 'legs' : d);
+
 /** A hard ride on legs day or the day before legs. */
 export function clash(c: { date: string; kind: string; note?: string | null }, sessions: { date: string; day_type: string }[], fb: FourByFour): string | null {
   if (!isHardKind(c.kind) && !isMaxTest(c)) return null;
-  const legs = sessions.filter((x) => x.day_type === fb.notOnOrBeforeDay);
-  if (legs.some((x) => x.date === c.date)) return `Same day as ${fb.notOnOrBeforeDay}`;
-  if (legs.some((x) => x.date === addDays(c.date, 1))) return `Day before ${fb.notOnOrBeforeDay}`;
+  const legs = sessions.filter((x) => x.day_type === fb.notOnOrBeforeDay || (halfOf(x.day_type) === 'lower' && halfOf(fb.notOnOrBeforeDay) === 'lower'));
+  if (legs.some((x) => x.date === c.date)) return `Same day as ${legWord(fb.notOnOrBeforeDay)}`;
+  if (legs.some((x) => x.date === addDays(c.date, 1))) return `Day before ${legWord(fb.notOnOrBeforeDay)}`;
   return null;
 }
 

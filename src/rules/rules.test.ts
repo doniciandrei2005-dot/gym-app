@@ -117,6 +117,10 @@ describe('rotation and abs', () => {
     expect(nextDayType(['push', 'pull', 'legs'], ['push', 'pull', 'legs'])).toBe('push');
     expect(nextDayType(['push', 'pull', 'legs'], ['legs', 'other', 'push'])).toBe('pull');
     expect(nextDayType(['push', 'pull', 'legs'], [])).toBe('push');
+    // After a change of program the other half of the body comes next.
+    expect(nextDayType(['upper', 'lower'], ['legs', 'push'])).toBe('lower');
+    expect(nextDayType(['upper', 'lower'], ['pull', 'legs'])).toBe('upper');
+    expect(nextDayType(['push', 'pull', 'legs'], ['push', 'lower', 'upper'])).toBe('legs');
   });
   it('counts days in a row', () => {
     expect(daysInARow(['2026-12-11', '2026-12-12', '2026-12-13'], '2026-12-14')).toBe(3);

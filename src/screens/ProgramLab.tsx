@@ -7,19 +7,21 @@ import { useBody, type BodyData } from '../data/body';
 import { useBodyLog, type BodyLog } from '../data/bodylog';
 import type { Settings } from '../config/defaults';
 import type { Exercise } from '../rules/types';
-import { applyDraft, beforeAfter, exerciseFor, labInputs, switchTo, type BeforeAfter } from '../data/programlab';
-import { changesOf, clone, evener, focusOn, MAX_SETS, measure, programOf, sameProgram, shorter, whyOf, type LabContext, type LabNumbers, type LabProgram } from '../rules/programlab';
+import { applyDraft, applySplit, beforeAfter, exerciseFor, labInputs, switchTo, type BeforeAfter } from '../data/programlab';
+import { changesOf, liftsOf, LOWER, upperLower, clone, evener, focusOn, MAX_SETS, measure, programOf, sameProgram, shorter, whyOf, type LabContext, type LabNumbers, type LabProgram } from '../rules/programlab';
 import { fmtDay } from '../lib/dates';
+import { dayLabel } from '../lib/days';
 import { Info, Loading, Sheet, Switch } from './ui';
 
-type Key = 'evener' | 'shorter' | 'focus';
+type Key = 'evener' | 'shorter' | 'focus' | 'split';
 const TABS: [Key, string][] = [['evener', 'Evener'], ['shorter', 'Shorter'], ['focus', 'Focus']];
+const SPLIT: [Key, string] = ['split', 'Upper/lower'];
 const LINE: Record<Key, string> = {
   evener: 'Same session length. Sets move from muscles that get plenty to the ones that get least.',
   shorter: 'About a fifth less time in the gym. Every muscle keeps enough to hold or grow, but growth will be a little slower.',
+  split: 'Two days instead of three, so each muscle comes round more often. That helps strength more than size. Fewer different lifts, and no session longer than your longest now.',
   focus: 'Same session length. The muscles you pick get more sets; the others give some up.',
 };
-export const dayLabel = (d: string) => d.charAt(0).toUpperCase() + d.slice(1);
 
 export function ProgramLab() {
   const s = useSettings();
@@ -53,12 +55,17 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
       const e = exerciseFor(t, m);
       if (!e) continue;
       extra.push(e.ex);
-      add.push({ muscle: m, exerciseId: e.ex.id, day: e.ex.day_type && now.days[e.ex.day_type] ? e.ex.day_type : now.rotation[now.rotation.length - 1] });
+      add.push({ muscle: m, exerciseId: e.ex.id, day: e.ex.day_type && now.days[e.ex.day_type] ? e.ex.day_type : now.days[LOWER.has(m) ? 'lower' : 'upper'] ? (LOWER.has(m) ? 'lower' : 'upper') : now.rotation[now.rotation.length - 1] });
     }
+    // Upper/lower has room for calves when you train none.
+    const has = Object.values(now.days).flat().some((x) => input.exOf(x.exerciseId)?.muscle === 'calves');
+    const calf = has ? null : extra.find((e) => e.muscle === 'calves') ?? exerciseFor(t, 'calves')?.ex;
+    if (calf && !extra.includes(calf)) extra.push(calf);
     const ctx: LabContext = { ...input, exOf: (id) => input.exOf(id) ?? extra.find((e) => e.id === id), hurting: healthy ? [] : input.hurting };
-    return { ctx, added: extra, drafts: { evener: evener(now, ctx), shorter: shorter(now, ctx), focus: focusOn(now, ctx, focus, add) } as Record<Key, LabProgram> };
+    return { ctx, added: extra, drafts: { evener: evener(now, ctx), shorter: shorter(now, ctx), focus: focusOn(now, ctx, focus, add), split: upperLower(now, ctx, calf ? [{ muscle: 'calves', exerciseId: calf.id }] : []) } as Record<Key, LabProgram> };
   }, [t, now, input, healthy, focus.join()]);
 
+  const tabs = now.days.upper ? TABS : [...TABS, SPLIT], split = key === 'split';
   const p = mine[key] ?? drafts[key];
   const edit = (f: (q: LabProgram) => void) => { const q = clone(p); f(q); setMine({ ...mine, [key]: q }); };
   const reset = () => { const m = { ...mine }; delete m[key]; setMine(m); };
@@ -66,7 +73,14 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
   const n = useMemo(() => measure(p, ctx), [p, ctx]);
   const changes = changesOf(now, p, ctx);
   const same = sameProgram(now, p, ctx);
-  const title = TABS.find(([k]) => k === key)![1];
+  const lifts = split ? liftsOf(now, p, ctx) : [];
+  const [busy, setBusy] = useState(false), [fail, setFail] = useState('');
+  const use = async () => {
+    if (!split) { setT(applyDraft(t, p, title, added)); setConfirm(false); scrollTo(0, 0); return; }
+    setBusy(true); setFail('');
+    try { setT(await applySplit(t, s, p, title, added)); scrollTo(0, 0); } catch (e) { setFail(navigator.onLine ? (e as Error).message : 'You need a connection to change your days.'); setBusy(false); }
+  };
+  const title = [...TABS, SPLIT].find(([k]) => k === key)![1];
   // Where each day comes from: a day you mixed in from another version, or your own edit.
   const source = (day: string): Key | 'now' | null => {
     const as = JSON.stringify(p.days[day]);
@@ -79,7 +93,7 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
   return (
     <>
       <div class="segmented" role="group" aria-label="Version">
-        {TABS.map(([k, l]) => <button class={k === key ? 'seg on' : 'seg'} aria-pressed={k === key} onClick={() => setKey(k)}>{l}{mine[k] && <small>edited</small>}</button>)}
+        {tabs.map(([k, l]) => <button class={k === key ? 'seg on' : 'seg'} aria-pressed={k === key} onClick={() => setKey(k)}>{l}{mine[k] && <small>edited</small>}</button>)}
       </div>
       <section class="card">
         <p class="pl-line">{LINE[key]} <Info>Drafted from your last weeks: {input.perWeek} sessions a week and {input.perSetMin.toFixed(1)} minutes per set{input.ownPace ? '' : ' (standard numbers until you have more sessions)'}. Abs are left out and stay as they are. How many sets help comes from studies, because your own history does not show it clearly for most muscles.</Info></p>
@@ -99,17 +113,17 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
       <h2 class="section-title">Day by day</h2>
       {Object.keys(p.days).map((day) => (
         <section class="card">
-          <div class="card-head"><h3 class="card-title">{dayLabel(day)}</h3><span class="muted small">{sum(a, day)} → {sum(n, day)} min</span></div>
-          <div class="chips pl-src" role="group" aria-label={`${dayLabel(day)} from`}>
+          <div class="card-head"><h3 class="card-title">{dayLabel(day)}</h3><span class="muted small">{split ? '' : `${sum(a, day)} → `}{sum(n, day)} min</span></div>
+          {!split && <div class="chips pl-src" role="group" aria-label={`${dayLabel(day)} from`}>
             <span class="muted small">Take from</span>
             {([['now', 'Now'], ...TABS] as [Key | 'now', string][]).map(([k, l]) => <button class={'chip' + (source(day) === k ? ' on' : '')} aria-pressed={source(day) === k}
               onClick={() => edit((q) => { q.days[day] = (k === 'now' ? now : drafts[k]).days[day].map((x) => ({ ...x })); })}>{l}</button>)}
-          </div>
+          </div>}
           {p.days[day].map((x, i) => {
-            const c = changes.find((z) => z.day === day && z.exerciseId === x.exerciseId), ex = ctx.exOf(x.exerciseId);
+            const c = split ? undefined : changes.find((z) => z.day === day && z.exerciseId === x.exerciseId), l = lifts.find((z) => z.exerciseId === x.exerciseId), ex = ctx.exOf(x.exerciseId);
             return (
               <div class="pl-ex">
-                <div><span>{ex?.name ?? '?'}{c?.from === 0 && <strong class="ok-text"> new</strong>}</span>{c && <small class="muted">{whyOf(c, ctx, key === 'focus' ? focus : [], name)}</small>}</div>
+                <div><span>{ex?.name ?? '?'}{(c?.from === 0 || l?.from === 0) && <strong class="ok-text"> new</strong>}</span>{c && <small class="muted">{whyOf(c, ctx, key === 'focus' ? focus : [], name)}</small>}{l && <small class="muted">{l.from === l.to ? `${l.to} sets a week, as now.` : `${l.from ? `${l.from} → ` : ''}${l.to} sets a week.`} {l.muscle && `${name(l.muscle)} in all: ${l.muscleFrom} → ${l.muscleTo}.`}</small>}</div>
                 <span class="mini-stepper">
                   <button aria-label={`One set fewer of ${ex?.name}`} disabled={x.sets <= 1} onClick={() => edit((q) => { q.days[day][i].sets--; })}>−</button>
                   <span class={c ? (c.to > c.from ? 'pl-up' : 'pl-down') : ''}>{c && <s>{c.from}</s>} {x.sets}</span>
@@ -120,15 +134,21 @@ function Lab({ s, t, b, log, setT }: { s: Settings; t: TrainingData; b: BodyData
           })}
         </section>
       ))}
+      {split && lifts.some((l) => !l.to) && <section class="card">
+        <h3 class="card-title">Left out</h3>
+        {lifts.filter((l) => !l.to).map((l) => <div class="pl-ex"><div><span>{ctx.exOf(l.exerciseId)?.name}</span>{l.muscle && <small class="muted">{name(l.muscle)} in all: {l.muscleFrom} → {l.muscleTo} sets a week.</small>}</div></div>)}
+      </section>}
       {mine[key] && <button class="link center-link" onClick={reset}>Undo my edits to this version</button>}
       {!same && <button class="primary pl-use" onClick={() => setConfirm(true)}>Use this program</button>}
-      <Programs t={t} setT={setT} />
+      <Programs t={t} s={s} setT={setT} />
       <Check t={t} s={s} />
       {confirm && (
         <Sheet title={`Use “${title}”?`} onClose={() => setConfirm(false)} closeLabel="Not now">
-          <p>{changes.length} exercise{changes.length === 1 ? ' changes' : 's change'}. It counts from the next session you start. Weights, rep ranges and history stay the same.</p>
+          <p>{split ? `${now.rotation.map(dayLabel).join(', ').replace(/, ([^,]*)$/, ' and $1')} become Upper and Lower.` : `${changes.length} exercise${changes.length === 1 ? ' changes' : 's change'}.`} It counts from the next session you start. Weights, rep ranges and history stay the same.</p>
           <p class="muted small">Your program now is kept. You can bring it back here at any time.</p>
-          <button class="primary" onClick={() => { setT(applyDraft(t, p, title, added)); setConfirm(false); scrollTo(0, 0); }}>Use this program</button>
+          {split && <p class="muted small">The first-set check, the hard rides and the sprint finisher follow the new days.</p>}
+          {fail && <p class="note">{fail}</p>}
+          <button class="primary" disabled={busy} onClick={use}>{busy ? 'Saving…' : 'Use this program'}</button>
         </Sheet>
       )}
     </>
@@ -187,13 +207,13 @@ function Bars({ a, n, focus, name }: { a: LabNumbers; n: LabNumbers; focus: stri
 }
 
 /** Every program you have had, and one tap to bring one back. */
-function Programs({ t, setT }: { t: TrainingData; setT: (t: TrainingData) => void }) {
+function Programs({ t, s, setT }: { t: TrainingData; s: Settings; setT: (t: TrainingData) => void }) {
   const [busy, setBusy] = useState(''), [err, setErr] = useState('');
   const vs = t.versions ?? [];
   if (vs.length < 2) return null;
   async function back(id: string) {
     setBusy(id); setErr('');
-    try { setT(await switchTo(t, id)); scrollTo(0, 0); } catch (e) { setErr(navigator.onLine ? (e as Error).message : 'You need a connection to bring a program back.'); setBusy(''); }
+    try { setT(await switchTo(t, s, id)); scrollTo(0, 0); } catch (e) { setErr(navigator.onLine ? (e as Error).message : 'You need a connection to bring a program back.'); setBusy(''); }
   }
   return (
     <section class="card">

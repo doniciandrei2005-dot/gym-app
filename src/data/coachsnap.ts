@@ -20,9 +20,9 @@ import { flagWeighIns, cleanAverage, trend } from '../rules/weight';
 import { LIBRARY, movementOf, MOVEMENTS } from './library';
 import { addDays } from '../lib/dates';
 import { supabase } from '../lib/supabase';
+import { DAY_NAME as DAY } from '../lib/days';
 
 const r1 = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10) / 10);
-const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs', abs: 'Abs' };
 
 /** Runs one part; a part that fails is left out instead of losing the whole snapshot. */
 function part<T>(f: () => T): T | null { try { return f(); } catch { return null; } }

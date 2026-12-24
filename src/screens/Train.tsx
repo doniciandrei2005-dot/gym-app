@@ -49,8 +49,8 @@ import { cachedFood } from '../data/food';
 import { cachedBodyLog } from '../data/bodylog';
 import { levelFrom, planBeatsBest, type Level, type XpItem } from '../rules/game';
 import { XpBar } from './Game';
+import { DAY_NAME as DAY_LABEL } from '../lib/days';
 
-const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 /** One line for a planned exercise, e.g. "3 × 55 kg · 9/7/7" (reps per set; "+" = at least). */
 export function planLine(plan: { weight: number; reps: number; min?: boolean }[]): string {

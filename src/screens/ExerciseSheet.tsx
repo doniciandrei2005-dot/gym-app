@@ -16,8 +16,8 @@ import { SoreBox } from './sore';
 import { StallBox } from './stall';
 import { ExerciseFigure } from './stats/figure';
 import type { Settings } from '../config/defaults';
+import { DAY_NAME as DAY_LABEL } from '../lib/days';
 
-const DAY_LABEL: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs' };
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 
 export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingData; s: Settings; exerciseId: string; bw: number | null; onClose: () => void }) {
