@@ -1141,3 +1141,20 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .totals td:first-child { text-align: left; }
 .multi { padding-top: 2.4rem; }
 .stat-tiles + .card { margin-top: 0.6rem; }
+
+/* Experiments (idea 127) */
+.test-bar { height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden; margin: 0.6rem 0 0.3rem; }
+.test-bar span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.test-past { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); text-align: left; min-height: 44px; margin-top: 0.5rem; }
+.test-rules { padding-left: 1.1rem; margin: 0.9rem 0; font-size: 0.875rem; }
+.test-rules li { margin-bottom: 0.4rem; }
+.test-ask { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.75rem; font-size: 0.9375rem; }
+.yes-no { display: flex; gap: 0.35rem; flex: none; }
+.yes-no .toggle { flex: none; min-width: 3.4rem; }
+.test-dot { fill: var(--accent); fill-opacity: 0.75; }
+.test-dot.hollow { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.test-arm-b .test-dot { fill: #d9730d; }
+.test-arm-b .test-dot.hollow { fill: none; stroke: #d9730d; }
+.test-mean { stroke: var(--text); stroke-width: 2; }
+.test-line strong { font-weight: 600; }
+.test-setup { margin-top: 0.75rem; }

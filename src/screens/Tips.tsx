@@ -18,6 +18,7 @@ import { targetFor, type Target } from '../rules/nutrition';
 import { localDate, uuid, addDays, fmtDay } from '../lib/dates';
 import { go } from '../lib/route';
 import { Info, Loading } from './ui';
+import { ExperimentsCard } from './Experiments';
 
 const GROUPS: [TipGroup, string, string][] = [
   ['now', 'Now', 'For today'],
@@ -138,6 +139,7 @@ export function Tips() {
         if (as === 'undone') undoTrial(x, t, f, updateFood);
         saveTrials(trials.map((y) => (y.id === x.id ? { ...y, done: { on: today, as, after } } : y)));
       }} />}
+      <ExperimentsCard b={b} />
       {top.length > 0 && <h2 class="tips-head">{top.length === 1 ? 'Do this first' : `Top ${top.length}`} <Info>Rules from published studies and your own data, the most pressing first. Nothing changes until you tap a button, and a change to your training or food is checked after {TRIAL_DAYS / 7} weeks.</Info></h2>}
       {top.map(card)}
       {rest.length > 0 && <button class="secondary all-tips" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show only the top tips' : `All tips (${rest.length} more)`}</button>}
