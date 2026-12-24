@@ -1151,6 +1151,27 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .goal-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: currentColor; opacity: 0.5; }
 .ask-row { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; margin-top: 0.5rem; }
 .coach-debrief { margin: 0.8rem 0; padding: 0.6rem; border-radius: 10px; background: var(--card-2, rgba(127,127,127,0.12)); }
+/* Program lab (0.66.0) */
+.pl-link { display: grid; gap: 0.15rem; width: 100%; text-align: left; border: 0; color: inherit; font: inherit; min-height: 44px; }
+.pl-line { margin: 0 0 0.6rem; }
+.pl-bars { display: grid; gap: 0.45rem; margin: 0.7rem 0 0.4rem; }
+.pl-bar { display: grid; grid-template-columns: 6.6rem 1fr 5.6rem; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.pl-track { position: relative; height: 0.7rem; background: var(--sunk); border-radius: 3px; }
+.pl-track i { position: absolute; inset: 0 auto 0 0; background: var(--muted); opacity: 0.55; border-radius: 3px; }
+.pl-track i.up { background: var(--green); opacity: 1; } .pl-track i.down { background: var(--down); opacity: 1; }
+.pl-track b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
+.pl-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; } .pl-val small { font-weight: 400; }
+.pl-pick { font-weight: 700; }
+.pl-src { gap: 0.4rem; margin: 0.1rem 0 0.5rem; } .pl-src > span { flex-basis: 100%; }
+.pl-use { margin-bottom: 1rem; }
+.pl-ex { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-top: 1px solid var(--line); }
+.pl-ex > div { min-width: 0; } .pl-ex small { display: block; font-size: 0.8125rem; line-height: 1.35; }
+.pl-ex .mini-stepper { flex: none; } .pl-ex .mini-stepper > span { min-width: 2.2rem; text-align: center; font-weight: 650; }
+.pl-ex s { color: var(--muted); font-weight: 400; font-size: 0.8125rem; } .pl-up { color: var(--green); } .pl-down { color: var(--down); }
+.pl-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; margin: 0.4rem 0; }
+.pl-table th { font-weight: 500; color: var(--muted); font-size: 0.8125rem; } .pl-table th, .pl-table td { text-align: right; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.pl-table th:first-child, .pl-table td:first-child { text-align: left; }
+
 /* Stats lab (0.65.0) */
 .lab-note { margin: 0 0 0.6rem; padding: 0.55rem 0.8rem; border-radius: var(--r-sm); background: var(--yellow-soft); font-size: 0.8125rem; }
 .lab-boards { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0 -1rem 0.6rem; padding: 0 1rem; scrollbar-width: none; }

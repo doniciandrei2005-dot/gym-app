@@ -4,7 +4,7 @@
 // Two kinds of address (0034): "read" can only look; "coach" can also suggest changes (you Apply them in the app or
 // in the chat), log weigh-ins, food, drinks and the morning check-in, keep notes, injuries, goals and messages.
 // Everything it does is logged. The app saves its own numbers in coach_snapshots when Today opens.
-// Round 2 (0039, app 0.66): in-chat screens (MCP Apps: ui.ts), a coach skill (skill.ts), small forms (elicitation),
+// Round 2 (0039, app 0.67): in-chat screens (MCP Apps: ui.ts), a coach skill (skill.ts), small forms (elicitation),
 // protocol 2026-07-28 (server/discover, stateless) next to the older initialize handshake.
 // Several files now: deploy with the Supabase CLI (docs/COACH.md):
 //   supabase functions deploy coach --no-verify-jwt --project-ref <ref>

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.66.0 (2026-12-24)
+## 0.67.0 (2026-12-24)
 The Claude coach, round 2 (migration 0039, then redeploy the coach function with the Supabase CLI).
 - Screens in the Claude chat: charts of a lift's e1RM, recovery, weight and food; today's session as a card you can edit and send to the app; suggestions with Apply and Dismiss; the muscle map; a food plate that closes today's calorie and protein gap with foods you eat often (Log buttons); "what if" sliders on your own strength model and on calories vs weight.
 - Apply in the chat: the app applies the change the next time Today opens, or tells you why it no longer fits.
@@ -13,6 +13,14 @@ The Claude coach, round 2 (migration 0039, then redeploy the coach function with
 - "Ask the coach" links on Today open a Claude chat with the question typed in.
 - A coach skill, small forms in the chat (check-in, pain, goals) and the newest connector protocol.
 - Fixed: the coach saw goals as empty, and lift changes rounded to 0.
+
+## 0.66.0 (2026-12-24)
+Program lab: other versions of your program next to the one you run now (no migration). Opens from Train > Edit program.
+- Three drafts made from your own sets. Evener: same length, sets move from muscles that get plenty to the ones that get least. Shorter: about a fifth fewer sets, taken where they cost least. Focus: one or two muscles you pick get more, the others give some up.
+- For each: sets a week per muscle against now, minutes per session and per week, how often a muscle is trained and how recovered it is, and the reason for every changed exercise. No session gets longer than your longest one now, and a lift that hurts never gains sets.
+- Take each day from a different version, or change sets by hand. Nothing changes until you tap Use this program. Your old program is kept, with "Go back to this".
+- Four weeks after a switch: strength, session length and sets, before and since.
+- Fixed: "Cable straight one arm pulldown" was read as a normal pulldown, so it added biceps sets that were not there. It now counts for lats only.
 
 ## 0.65.1 (2026-12-24)
 Experiments on yourself. Needs migration 0038_experiments.sql, then redeploy the coach function.
