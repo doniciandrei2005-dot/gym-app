@@ -20,7 +20,7 @@ export interface Snapshot {
   rules?: Record<string, any>; muscles?: Record<string, string>; movements?: Record<string, string>;
   mine?: { name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; rest_seconds: number | null; active: boolean }[];
   library?: { key: string; name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; day: string | null }[];
-  // Round 2 (app 0.68.0)
+  // Round 2 (app 0.69.0)
   series?: { lifts: Record<string, { d: string; v: number }[]>; score: { d: string; v: number | null }[]; weight: { d: string; v: number }[]; food: { d: string; kcal: number; protein: number }[] } | null;
   weekSets?: Record<string, number> | null;
   model?: { coef: Record<string, { b: number; mean: number }>; n: number; sd: number } | null;

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.68.0 (2026-12-24)
+## 0.69.0 (2026-12-24)
 The Claude coach, round 2 (migrations 0039 and 0041, then redeploy the coach function with the Supabase CLI).
 - Backups (the app's export and the weekly backup, 0041) now keep injuries, goals, coach messages and the coach's notes.
 - Screens in the Claude chat: charts of a lift's e1RM, recovery, weight and food; today's session as a card you can edit and send to the app; suggestions with Apply and Dismiss; the muscle map; a food plate that closes today's calorie and protein gap with foods you eat often (Log buttons); "what if" sliders on your own strength model and on calories vs weight.
@@ -14,6 +14,17 @@ The Claude coach, round 2 (migrations 0039 and 0041, then redeploy the coach fun
 - "Ask the coach" links on Today open a Claude chat with the question typed in.
 - A coach skill, small forms in the chat (check-in, pain, goals) and the newest connector protocol.
 - Fixed: the coach saw goals as empty, and lift changes rounded to 0.
+
+## 0.68.0 (2026-12-24)
+Week kitchen: plan a week of meals around one big cook (idea 136). Needs migration 0040_week_plans.sql.
+- Food > Plan a week of meals: tap the meals you eat out, pick the cooking day and how many dishes. The app plans the rest against your calories, protein, net carbs and fat, on the phone and without signal.
+- A meal out counts as the middle of your biggest single meals in the log (or your own number); the rest of that day is filled around it.
+- Big cook: raw amounts for exactly the portions you need, sized to your calorie target. Weigh the pot once and every portion has its real numbers. The first 3 days stay in the fridge, the rest is frozen; cooked rice keeps 1 day.
+- 10 starter dishes to add, change or delete. A recipe can now be deleted, and marked as not suited to the freezer.
+- Breakfasts and snacks come from foods you eat, in your usual amounts. Left out: takeaway, estimates, raw meat, sweets and soft drinks. "Another idea", "Keep this" and "Never plan" change a meal.
+- "Ate it" on the Food tab logs a planned meal in one tap; deleting the entry undoes it.
+- When a day goes differently, "Refit the rest" moves uneaten portions to later meals and fills today around what you logged. Spare frozen portions go into your next plan.
+- Shopping list from the plan, with ticks that are kept. The list of what you usually eat is still there.
 
 ## 0.67.0 (2026-12-24)
 Program lab: upper/lower (no migration; redeploy the coach function so the coach knows the new days).

@@ -274,6 +274,8 @@ export interface Settings {
     };
     /** Calorie cycling: training days get +plus kcal (carbs), rest days less, same weekly total. */
     cycling?: { on: boolean; plus: number };
+    /** Week kitchen: a box's share of the day's calories, dishes per big cook, days a dish keeps in the fridge, and the meals that are boxes. */
+    week: { dishShare: number; dishes: number; fridgeDays: number; dishMeals: string[] };
   };
   health: {
     /** Name of the iPhone Shortcut that the "Sync now" button runs. */
@@ -464,6 +466,7 @@ export const DEFAULTS: Settings = {
       absorbInto: 'carbs',
     },
     cycling: { on: false, plus: 200 },
+    week: { dishShare: 0.28, dishes: 3, fridgeDays: 3, dishMeals: ['lunch', 'dinner'] },
   },
   health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch', via: 'shortcut' },
   coach: { photos: false, askButtons: true },
