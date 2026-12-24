@@ -86,15 +86,17 @@ export interface Settings {
     };
   };
   cardio: {
+    /** hold = 2 sessions a week, 1 hard; build = 3, 2 hard, for 8 weeks from goalSince (rules/cardioplan.ts). */
+    goal: 'hold' | 'build'; goalSince: string | null;
     fourByFour: {
       warmupMin: number; intervals: number; hardMin: number; easyMin: number; cooldownMin: number;
       /** Hard-interval watts for the next 4x4. Filled per user; then raised by the app. */
       startWatts: number | null;
-      /** Added after a 4x4 with every interval done and no arm help. */
+      /** Added after a clean 4x4 (every interval, no arm help); doubled when heart rate stayed under the band. */
       wattsStep: number;
       /** Peak heart rate band for the last minutes of a hard interval. */
       hrBand: { min: number; max: number } | null;
-      /** Suggest the 4x4 only on a day off lifting, and never on legs day or the day before. */
+      /** No hard ride on this day type or the day before it. */
       notOnOrBeforeDay: string;
     };
     sprint: {
@@ -102,7 +104,7 @@ export interface Settings {
       /** Day types it follows. */
       afterDays: string[];
       seconds: number; restSeconds: number;
-      startReps: number; maxReps: number; addRepsPerWeek: number;
+      startReps: number;
     };
     /** Daily steps goal. null = compare with your own 4-week average. */
     steps: { dailyGoal: number | null };
@@ -137,7 +139,7 @@ export interface Settings {
   /** Today's cards (idea 84): your order and the ones you hid. Empty = the default order, all shown. */
   today?: { order?: string[]; hidden?: string[] };
   /** About you, for age- and sex-based norms (VO2max). Filled per user. */
-  profile: { birthYear: number | null; sex: 'male' | 'female' };
+  profile: { birthYear: number | null; sex: 'male' | 'female'; /** Your measured max heart rate; empty = worked out from age and your highest readings. */ hrMax?: number | null };
   /** Tips tab: thresholds of the science-based links (src/rules/links.ts). Sources are named there. */
   tips: {
     /** g/kg body weight (Morton 2018); on a deficit, g/kg of lean mass (Helms 2014); per meal g/kg in `meals` meals (Schoenfeld & Aragon 2018). */
@@ -342,13 +344,14 @@ export const DEFAULTS: Settings = {
     },
   },
   cardio: {
+    goal: 'hold', goalSince: null,
     fourByFour: {
       warmupMin: 10, intervals: 4, hardMin: 4, easyMin: 3, cooldownMin: 5,
       startWatts: null, wattsStep: 5, hrBand: null, notOnOrBeforeDay: 'legs',
     },
     sprint: {
       enabled: false, afterDays: ['push', 'pull'], seconds: 30, restSeconds: 120,
-      startReps: 4, maxReps: 6, addRepsPerWeek: 1,
+      startReps: 4,
     },
     steps: { dailyGoal: null },
   },

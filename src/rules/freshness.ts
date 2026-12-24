@@ -102,7 +102,7 @@ export function personalScale(outings: Outing[], minPairs = 6): Record<string, {
  */
 export function cardioLoad(c: { kind: string; minutes: number | null; modality?: string | null; note?: string | null }): FreshSession['sets'] {
   const sets = (m: string, n: number) => Array.from({ length: n }, () => ({ exercise: { muscle: m, secondary_muscles: [] as string[] } }));
-  if (c.kind === '4x4') return [...sets('quads', 3), ...sets('glutes', 2), ...sets('calves', 1)];
+  if (c.kind === '4x4' || c.kind === 'short') return [...sets('quads', 3), ...sets('glutes', 2), ...sets('calves', 1)];
   if (c.kind === 'sprint') return [...sets('quads', 2), ...sets('glutes', 1)];
   // Walking (0.52.1): an everyday walk doesn't tire trained legs; only a long walk or hike (90+ min) counts, as one easy set.
   const walk = c.modality === 'walk' || (!c.modality && /walk|hik/i.test(c.note ?? ''));

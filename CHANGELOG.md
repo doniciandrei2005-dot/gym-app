@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.61.0 (2026-12-24)
+Cardio revamp. Needs migration 0035_cardio_one_ride.sql before deploying.
+- One ride, one entry: a ride you log joins the Watch's workout of that day instead of standing next to it. The migration joins the old doubles too (the Watch's copy is hidden, not deleted).
+- Weekly plan on the Cardio tab and Today: places the hard ride away from legs, trips and go-lighter mornings, and says which day. Goal "Hold fitness" is 2 sessions a week, 1 hard; "Build fitness" is 3 with 2 hard (Cardio > Settings). Everyday walks do not count as a session.
+- Start ride: a full-screen interval timer with the watts, beeps, pause, skip and arm help. It carries on after the app reloads and fills in the log at the end.
+- 30/15 intervals (3 sets of 13 x 30 s) as an option to try. The 4x4 stays the default.
+- Heart rate zones from your own resting and max heart rate. The max is the higher of your 2nd highest peak and 211 - 0.64 x age, or the one you type in.
+- Interval peaks and the drop in the minute after come from the Watch. A Watch ride shaped like a 4x4 asks "Was this a 4x4?" and only needs the watts.
+- Smarter watts: +10 W when the last 4x4 was clean and under the heart rate band, +5 inside it, the same when over it or not clean, and about 5% less once after 3 weeks off.
+- Getting fitter: watts per heartbeat, and a monthly bike check (6 steady minutes in the warm-up) with a VO2max estimate, next to the watts and the Watch's VO2max.
+- Weekly cardio score from minutes and heart rate, against your usual week.
+- Sprint finishers stay at the start number of reps instead of growing every week.
+
 ## 0.60.0 (2026-12-24)
 Pull-up targets follow your body weight (no migration).
 - The added weight stays the same, and the rep target is worked out from the total you lift (you + the added kg). About 2.5 kg heavier than last time (water, big meal) asks for 1 rep less per set; lighter asks for more. Under about 1.5 kg of change nothing moves.

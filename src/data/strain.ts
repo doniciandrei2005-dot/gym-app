@@ -9,14 +9,14 @@ import type { TrainingData } from './training';
 
 export interface Strain { strain: number; factor: number; perSet: number }
 export interface Workout {
-  name: string; start_at: string; end_at: string; minutes: number | null; active_kcal: number | null;
+  ext_id: string; name: string; start_at: string; end_at: string; minutes: number | null; active_kcal: number | null;
   hr_avg: number | null; hr_max: number | null; effort: number | null; hr: [number, number][] | null; hr_recovery: [number, number][] | null;
 }
 
 /** Watch workouts since `since` (health_workouts, 0031). Empty before that migration. */
 export async function loadWorkouts(since: string): Promise<Workout[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase.from('health_workouts').select('name,start_at,end_at,minutes,active_kcal,hr_avg,hr_max,effort,hr,hr_recovery')
+  const { data, error } = await supabase.from('health_workouts').select('ext_id,name,start_at,end_at,minutes,active_kcal,hr_avg,hr_max,effort,hr,hr_recovery')
     .is('deleted_at', null).gte('start_at', since + 'T00:00:00Z').order('start_at').limit(500);
   if (error) return [];
   const n = (x: unknown) => (x === null || x === undefined ? null : Number(x));
@@ -24,7 +24,7 @@ export async function loadWorkouts(since: string): Promise<Workout[]> {
 }
 
 /** The Watch's own resting HR readings of the last 30 days (awake resting HR, for the heart-rate reserve). */
-async function loadRestHr(since: string): Promise<number[]> {
+export async function loadRestHr(since: string): Promise<number[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from('health_samples').select('value').eq('kind', 'rhr').is('deleted_at', null)
     .gte('start_at', since + 'T00:00:00Z').limit(200);

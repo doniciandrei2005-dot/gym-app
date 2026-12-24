@@ -12,7 +12,6 @@ import { stallStatus, type StatSession } from './stats';
 import { swapOptions, libraryFor } from '../data/library';
 import { achyLifts, type SessionFeedback } from './feedback';
 import { saltWeek, type FibreSaltDay } from './fibresalt';
-import { suggest4x4 } from './cardio';
 import { balanceWord, levelWord, type Balance } from './strengthbalance';
 import type { BalanceReview } from '../data/strengthbalance';
 import {
@@ -67,6 +66,8 @@ export interface TipsInput {
   checkins: TapePoint[];
   vo2: { date: string; value: number }[];
   nextDay: string | null;
+  /** Why today is the day for the hard ride, or null when it isn't (rules/cardioplan.ts). */
+  cardioToday?: string | null;
   /** The weekly scorecard's own actions for this week. */
   weekActions: string[];
   /** Round 3 links (src/data/tips.ts round3). */
@@ -120,8 +121,7 @@ export function buildTips(x: TipsInput): Tip[] {
       body: v.verdict === 'rest' ? 'Recovery says rest: a walk is fine, no intervals.' : 'HRV is down. Hard intervals add load that competes with lifting recovery; 20 to 30 easy minutes (you can talk) is fine, or rest.',
       sources: ['interference', 'hrv'], link: 'Cardio ← Recovery', route: 'cardio' });
   } else if (v) {
-    const sug = suggest4x4({ today, verdict: v.verdict, liftedToday: x.sessions.some((q) => q.date === today), nextDay: x.nextDay, cardio: x.cardio.map((c) => ({ ...c, hard_watts: null, intervals: [] })) as never, fb: s.cardio.fourByFour });
-    if (sug.show) add({ id: '4x4-today', group: 'now', tone: 'info', rank: 50, title: 'Good day for the 4x4', body: sug.text, sources: ['interference'], link: 'Cardio ← Training', route: 'cardio' });
+    if (x.cardioToday) add({ id: '4x4-today', group: 'now', tone: 'info', rank: 50, title: 'Good day for the hard ride', body: x.cardioToday, sources: ['interference'], link: 'Cardio ← Training', route: 'cardio' });
   }
   // 13. Scale jump that is likely water.
   if (x.food) {

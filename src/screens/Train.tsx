@@ -1232,7 +1232,7 @@ function SprintFinisher({ a }: { a: ActiveSession }) {
   const [timer, setTimer] = useState<{ rep: number; phase: 'go' | 'rest'; left: number } | null>(null);
   const today = localDate();
   const sp = st?.cardio.sprint;
-  const reps = sp && log ? sprintReps(log.cardio, today, sp) : 0;
+  const reps = sp && log ? sprintReps(sp) : 0;
   const [done, setDone] = useState<number | null>(null);
   useEffect(() => {
     if (!timer || !sp) return;
@@ -1275,7 +1275,7 @@ function SprintFinisher({ a }: { a: ActiveSession }) {
           </div>
           <div class="sore" style="margin:0.6rem 0">
             <span>Sprints done</span>
-            <input type="range" min={0} max={sp.maxReps} step={1} value={n} onInput={(e) => setDone(Number((e.target as HTMLInputElement).value))} aria-label="Sprints done" />
+            <input type="range" min={0} max={Math.max(6, sp.startReps)} step={1} value={n} onInput={(e) => setDone(Number((e.target as HTMLInputElement).value))} aria-label="Sprints done" />
             <strong>{n}</strong>
           </div>
           <div class="row-gap">

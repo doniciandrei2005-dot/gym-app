@@ -232,7 +232,7 @@ export function cardioMinutes(rows: { date: string; kind: string; minutes: numbe
   const protocol = fb.warmupMin + fb.intervals * fb.hardMin + (fb.intervals - 1) * fb.easyMin + fb.cooldownMin;
   for (const r of rows) {
     if (r.date < from || r.date > to) continue;
-    if (r.kind === '4x4') vigorous += r.minutes ?? protocol;
+    if (r.kind === '4x4' || r.kind === 'short') vigorous += r.minutes ?? protocol;
     else if (r.kind === 'sprint') vigorous += r.minutes ?? Math.round((sprint.startReps * (sprint.seconds + sprint.restSeconds)) / 60);
     else moderate += r.minutes ?? 0;
   }
