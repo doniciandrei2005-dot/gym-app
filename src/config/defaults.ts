@@ -33,6 +33,8 @@ export interface Settings {
     autoRestTimer: boolean;
     /** Rest set by how much the muscle tired: reps short of plan after set 1, reps lost against your usual after set 2 on. Kept within min..max s. */
     adaptiveRest?: { enabled: boolean; minSeconds: number; maxSeconds: number };
+    /** Targets for set 2 and on follow your usual drop from set 1 (off: one more rep on every set). */
+    usualDrop?: boolean;
     /** Rest between warm-up sets, and seconds one set takes (for the time estimate). */
     warmupRestSeconds: number;
     setSeconds: number;
@@ -145,7 +147,7 @@ export interface Settings {
   };
   lifestyle: { partyDaysPerMonth: number };
   /** Today's cards (idea 84): your order and the ones you hid. Empty = the default order, all shown. */
-  today?: { order?: string[]; hidden?: string[] };
+  today?: { order?: string[]; hidden?: string[]; /** Keep every card open instead of folding the quiet ones. */ open?: boolean };
   /** Progress: the numbers shown big on its overview (keys of data/metrics.ts). Empty = the default eight. */
   stats?: { pins?: string[] };
   /** Progress > Lab: your dashboards. Empty = three to start from. */
@@ -311,6 +313,7 @@ export const DEFAULTS: Settings = {
     restSeconds: 120,
     autoRestTimer: true,
     adaptiveRest: { enabled: true, minSeconds: 120, maxSeconds: 240 },
+    usualDrop: false,
     warmupRestSeconds: 60,
     setSeconds: 40,
     repRange: { min: 5, max: 10 },

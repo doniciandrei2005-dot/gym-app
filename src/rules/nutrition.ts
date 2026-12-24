@@ -388,3 +388,9 @@ export function eatenMinutes(e: Pick<Entry, 'date' | 'meal' | 'eaten_at'>, usual
   if (e.eaten_at) { const d = new Date(e.eaten_at); if (localDate(d) === e.date) return d.getHours() * 60 + d.getMinutes(); }
   return usual.get(e.meal) ?? null;
 }
+
+/** A real meal (not a snack) eaten from `hour` on, on that day: used to tick "Late meal" the morning after (idea 161). */
+export function lateMeal(entries: Entry[], date: string, hour = 21, minKcal = 300): boolean {
+  return entries.filter((e) => e.date === date && e.eaten_at && localDate(new Date(e.eaten_at)) === date && new Date(e.eaten_at).getHours() >= hour)
+    .reduce((n, e) => n + (e.kcal ?? 0), 0) >= minKcal;
+}

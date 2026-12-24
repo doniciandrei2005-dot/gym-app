@@ -23,6 +23,7 @@ export const GROUPS: Group[] = [
     fields: [
       { path: 'training.restSeconds', label: 'Rest between sets', kind: 'int', unit: 's' },
       { path: 'training.autoRestTimer', label: 'Start the rest timer by itself after each set', kind: 'bool' },
+      { path: 'training.usualDrop', label: 'Sets 2 and 3 follow your usual drop', hint: 'Set 1 still asks for one more rep. Later sets ask for set 1 minus the reps you usually lose on that lift (last 5 sessions). Off: one more rep on every set.', kind: 'bool' },
       { path: 'training.adaptiveRest.enabled', label: 'Adapt rest to how tired the muscle is after each set', kind: 'bool' },
       { path: 'training.adaptiveRest.minSeconds', label: 'Adaptive rest from', kind: 'int', unit: 's' },
       { path: 'training.adaptiveRest.maxSeconds', label: 'Adaptive rest up to', kind: 'int', unit: 's' },

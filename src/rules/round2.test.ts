@@ -6,7 +6,7 @@ import { openCheck, TOO_FEW } from './target';
 import { DEFAULTS } from '../config/defaults';
 import type { Exercise, PastSession } from './types';
 import type { FlaggedWeighIn } from './weight';
-import type { Target } from './nutrition';
+import { lateMeal, type Entry, type Target } from './nutrition';
 import { addDays } from '../lib/dates';
 
 const ex = (x: Partial<Exercise> = {}) => ({ id: 'x', name: 'Raise', loading: 'dumbbell', rep_min: 10, rep_max: 15, weight_step: 2, max_weight: null, active: true, muscle: 'side_delts', ...x }) as unknown as Exercise;
@@ -52,5 +52,27 @@ describe('second try of the target check (idea 159)', () => {
     expect(openCheck('2026-12-30', c, target(TOO_FEW), w.slice(8))).toMatchObject({ open: null });
     expect(openCheck('2027-01-04', c, target(TOO_FEW), weigh(days('2026-12-20', 14)))).toMatchObject({ open: null, next: '2027-01-06' });
     expect(openCheck('2027-01-06', c, target(TOO_FEW), w)).toMatchObject({ open: '2027-01-06', retry: false });
+  });
+});
+
+describe('later sets follow your usual drop (idea 164)', () => {
+  const row = ex({ rep_min: 5, rep_max: 10, weight_step: 2.5 });
+  const h = [ses('2026-12-01', 'pull', [80, 8], [80, 6], [80, 5]), ses('2026-12-05', 'pull', [80, 9], [80, 7], [80, 5]), ses('2026-12-09', 'pull', [80, 9], [80, 7], [80, 6])];
+  it('off: one more rep on every set; on: set 1 minus the usual drop', () => {
+    expect(recommend(inp(h, { exercise: row })).sets.map((s) => s.reps)).toEqual([10, 8, 7]);
+    expect(recommend(inp(h, { exercise: row, usualDrop: true })).sets.map((s) => s.reps)).toEqual([10, 8, 7]);
+    const steep = [...h, ses('2026-12-13', 'pull', [80, 9], [80, 8], [80, 8])];
+    expect(recommend(inp(steep, { exercise: row, usualDrop: true })).sets.map((s) => s.reps)).toEqual([10, 8, 7]) // not the 9 and 9 of one more rep each;
+    expect(recommend(inp(h.slice(1), { exercise: row, usualDrop: true })).sets.map((s) => s.reps)).toEqual([10, 8, 7]);
+  });
+});
+
+describe('late meal ticks itself (idea 161)', () => {
+  const e = (kcal: number, at: string) => ({ date: '2026-12-23', kcal, eaten_at: new Date(at).toISOString() }) as Entry;
+  it('a real meal after 21:00 on that day, not a snack and not an entry stamped another day', () => {
+    expect(lateMeal([e(500, '2026-12-23T21:30')], '2026-12-23')).toBe(true);
+    expect(lateMeal([e(150, '2026-12-23T21:30')], '2026-12-23')).toBe(false);
+    expect(lateMeal([e(500, '2026-12-23T20:30')], '2026-12-23')).toBe(false);
+    expect(lateMeal([e(500, '2026-12-24T21:30')], '2026-12-23')).toBe(false);
   });
 });

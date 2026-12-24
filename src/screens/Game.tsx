@@ -84,7 +84,7 @@ export function GameCard({ g }: { g: GameState }) {
         <span>{g.streak ? `${g.streak}-week streak` : 'No streak yet'}</span>
         <span>{day && day.xp ? `+${n(day.xp)} XP today` : 'No XP yet today'}</span>
       </p>
-      {week && week.quests.length > 0 && <QuestList quests={week.quests} compact />}
+      {week && week.quests.length > 0 && <p class="muted small" style="margin:0.4rem 0 0">{week.quests.length - open} of {week.quests.length} quests done this week</p>}
     </section>
   );
 }
