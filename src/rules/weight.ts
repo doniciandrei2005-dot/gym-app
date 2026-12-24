@@ -3,14 +3,15 @@ import { addDays } from '../lib/dates';
 
 export interface WeighInRow { id: string; date: string; measured_at: string; weight_kg: number; not_fasted: boolean; source: string }
 export interface Trip { start_date: string; end_date: string }
-export type Flag = 'before_start' | 'post_trip' | 'not_fasted' | 'off_median';
-export interface FlaggedWeighIn extends WeighInRow { flags: Flag[]; median: number | null }
+export type Flag = 'before_start' | 'post_trip' | 'not_fasted' | 'repeat' | 'off_trend';
+/** expected: what your other weigh-ins around that day point to (null with fewer than 2 of them). */
+export interface FlaggedWeighIn extends WeighInRow { flags: Flag[]; expected: number | null }
 
 export interface BodyRules {
-  noiseMedianDeltaKg: number;
-  noiseMedianWindowDays: number;
-  /** 'calendarWeek': median of that Monday-Sunday week; 'trailing': the last N days up to the reading. */
-  noiseMedianMode: 'calendarWeek' | 'trailing';
+  /** A weigh-in further than this from your own trend around that day is left out. */
+  noiseTrendDeltaKg: number;
+  /** Days before and after a weigh-in that its trend is read from. */
+  noiseTrendWindowDays: number;
   postTripNoisyWeighIns: number;
   avgWindowDays: number;
   minCleanForConfidence: number;
@@ -30,25 +31,45 @@ export function mondayOf(date: string): string {
   return addDays(date, -((dow + 6) % 7));
 }
 
-/** Flags every weigh-in. Flagged ones are kept and shown, but left out of the average and trend. */
+const dayNo = (d: string) => Date.parse(d + 'T12:00:00Z') / 86400000;
+
+/** What the other weigh-ins say you weighed on `date`: a line through them that single odd readings can't pull
+ *  (median of all pairwise slopes, Theil-Sen), or their median with fewer than 4. */
+function expectedOn(date: string, others: WeighInRow[]): number | null {
+  if (others.length < 2) return null;
+  const x0 = dayNo(date);
+  const pts = others.map((w) => ({ x: dayNo(w.date) - x0, y: w.weight_kg }));
+  if (pts.length < 4) return median(pts.map((p) => p.y));
+  const slopes: number[] = [];
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (pts[i].x !== pts[j].x) slopes.push((pts[j].y - pts[i].y) / (pts[j].x - pts[i].x));
+  const m = median(slopes) ?? 0;
+  return median(pts.map((p) => p.y - m * p.x));
+}
+
+/**
+ * Flags every weigh-in. Flagged ones are kept and shown, but left out of the average and trend.
+ * One reading per morning counts (the first fasted one). Odd readings are judged against your own trend, not the
+ * week's median (24 Dec): in a week when weight really moves, the median threw out the readings that showed it.
+ */
 export function flagWeighIns(rows: WeighInRow[], trips: Trip[], r: BodyRules): FlaggedWeighIn[] {
-  const sorted = [...rows].sort((a, b) => a.measured_at.localeCompare(b.measured_at));
-  // The first N weigh-ins after each trip's last day.
+  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date) || a.measured_at.localeCompare(b.measured_at));
+  const first = new Map<string, WeighInRow>();
+  for (const w of sorted) { const f = first.get(w.date); if (!f || (f.not_fasted && !w.not_fasted)) first.set(w.date, w); }
+  // The first N mornings with a weigh-in after each trip's last day.
   const postTrip = new Set<string>();
-  for (const t of trips) {
-    sorted.filter((w) => w.date > t.end_date).slice(0, r.postTripNoisyWeighIns).forEach((w) => postTrip.add(w.id));
-  }
+  const days = [...first.keys()].sort();
+  for (const t of trips) days.filter((d) => d > t.end_date).slice(0, r.postTripNoisyWeighIns).forEach((d) => postTrip.add(d));
+  const usable = [...first.values()].filter((w) => !postTrip.has(w.date) && !w.not_fasted && !(r.startDate && w.date < r.startDate));
   return sorted.map((w) => {
-    const [from, to] = r.noiseMedianMode === 'calendarWeek'
-      ? [mondayOf(w.date), addDays(mondayOf(w.date), 6)]
-      : [addDays(w.date, -(r.noiseMedianWindowDays - 1)), w.date];
-    const med = median(sorted.filter((x) => x.date >= from && x.date <= to).map((x) => x.weight_kg));
+    const near = usable.filter((x) => x.date !== w.date && Math.abs(dayNo(x.date) - dayNo(w.date)) <= r.noiseTrendWindowDays);
+    const expected = expectedOn(w.date, near);
     const flags: Flag[] = [];
     if (r.startDate && w.date < r.startDate) flags.push('before_start');
-    if (postTrip.has(w.id)) flags.push('post_trip');
+    if (postTrip.has(w.date)) flags.push('post_trip');
     if (w.not_fasted) flags.push('not_fasted');
-    if (med !== null && Math.abs(w.weight_kg - med) > r.noiseMedianDeltaKg) flags.push('off_median');
-    return { ...w, flags, median: med };
+    if (first.get(w.date) !== w) flags.push('repeat');
+    if (expected !== null && Math.abs(w.weight_kg - expected) > r.noiseTrendDeltaKg) flags.push('off_trend');
+    return { ...w, flags, expected };
   });
 }
 

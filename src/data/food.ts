@@ -1,6 +1,7 @@
 // Loads what Food and Today need (foods, recent entries, days, targets) and keeps a copy on the phone,
 // so logging works without signal. Writes go through the outbox like every other screen.
 import { useEffect, useState } from 'preact/hooks';
+import { withGoodMaintenance } from '../rules/target';
 import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
 import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target, type RecipeItem, type Batch, partyFromEntries } from '../rules/nutrition';
@@ -65,7 +66,7 @@ export async function loadFood(): Promise<FoodData> {
     foods: (f as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), servings: (x.servings as Food['servings']) ?? [] }) as Food),
     entries: (e as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), grams: num(x.grams), serving_qty: num(x.serving_qty) }) as Entry),
     days: (d.data ?? []).map((x) => ({ ...x, kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat) }) as NutritionDay),
-    targets: (t.data ?? []) as Target[],
+    targets: withGoodMaintenance((t.data ?? []) as Target[]),
     recipeItems: (ri.data ?? []).map((x) => ({ ...x, grams: Number(x.grams) })) as RecipeItem[],
     batches: (rb.data ?? []).map((x) => ({ ...x, cooked_weight_g: Number(x.cooked_weight_g) })) as Batch[],
     parties: (pd.data ?? []).map((x) => ({ ...x, alcohol_g: num(x.alcohol_g), est_kcal: num(x.est_kcal) })) as Party[],

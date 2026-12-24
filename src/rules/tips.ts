@@ -280,8 +280,11 @@ export function buildTips(x: TipsInput): Tip[] {
       body: 'Your 7-day HRV is lower than usual. Nothing has stalled yet; protect sleep and keep the plan.',
       numbers: [`7-day ${hrv.week} ms vs normal ${hrv.normal} (${hrv.z} SD)`], sources: ['hrv', 'hrvRange'], link: 'Recovery', route: 'today' });
   }
-  // The weekly scorecard's own actions.
-  x.weekActions.forEach((a, i) => add({ id: 'action-' + a.split(':')[0].slice(0, 40), group: 'week', tone: 'info', rank: 20 - i, title: a.split(':')[0], body: a.includes(':') ? a.slice(a.indexOf(':') + 1).trim() : 'From the weekly scorecard.', link: 'Scorecard', route: 'stats' }));
+  // The weekly scorecard's own actions. A lift gets one tip: its action from Sunday goes once a tip above covers it,
+  // or once the lift moves again.
+  const covered = new Set(out.map((o) => /^(?:swap|achy)-(.+)$/.exec(o.id)?.[1]).filter(Boolean).map((id) => x.exercises.find((e) => e.id === id)?.name));
+  const liftOf = (a: string) => x.exercises.find((e) => a.startsWith(`${e.name}: stalled`) || a.startsWith(`${e.name}: deload`))?.name ?? null;
+  x.weekActions.filter((a) => { const l = liftOf(a); return !l || (!covered.has(l) && (a.startsWith(`${l}: deload`) || stalled.includes(l))); }).forEach((a, i) => add({ id: 'action-' + a.split(':')[0].slice(0, 40), group: 'week', tone: 'info', rank: 20 - i, title: a.split(':')[0], body: a.includes(':') ? a.slice(a.indexOf(':') + 1).trim() : 'From the weekly scorecard.', link: 'Scorecard', route: 'stats' }));
 
   // ------------------------------------------------ watch: health and body
   // 19. WHO cardio minutes (last 7 days).

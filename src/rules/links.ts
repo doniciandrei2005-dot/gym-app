@@ -4,7 +4,7 @@ import { addDays } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import { muscleWeights, sessionE1rm, weekStart, type StatSession } from './stats';
 import type { Exercise } from './types';
-import { verdictFor, eligible, hadAlcohol, HRV_MS_RANGE, type RecoveryDay, type RecoveryContext, type RecoveryRules } from './recovery';
+import { verdictFor, eligible, hadAlcohol, noNightData, HRV_MS_RANGE, type RecoveryDay, type RecoveryContext, type RecoveryRules } from './recovery';
 import { clean, trend, type FlaggedWeighIn } from './weight';
 
 export type TipsRules = Settings['tips'];
@@ -219,7 +219,10 @@ export function daysOff(sessionDates: string[], today: string): number | null {
 /** Resting HR at least rhrRiseBpm over normal on each of the last rhrRiseMornings mornings (Buchheit 2014). */
 export function rhrRising(rec: RecoveryDay[], today: string, normal: number | null, t: TipsRules): number[] | null {
   if (normal === null) return null;
-  const last = [...Array(t.rhrRise.mornings).keys()].map((i) => rec.find((r) => r.date === addDays(today, -i))?.resting_hr ?? null);
+  const last = [...Array(t.rhrRise.mornings).keys()].map((i) => {
+    const row = rec.find((r) => r.date === addDays(today, -i));
+    return row && !noNightData(row) ? row.resting_hr : null;
+  });
   if (last.some((x) => x === null || x < normal + t.rhrRise.bpm)) return null;
   return last.map((x) => Math.round(x!)).reverse();
 }

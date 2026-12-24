@@ -238,6 +238,8 @@ export interface DayVerdict {
   feelOverride?: 'up' | 'down';
   /** Your normal: typical HRV (geometric mean) and resting HR of the baseline mornings. */
   normal: { hrv: number | null; restingHr: number | null };
+  /** No sleep, HRV or sleeping heart rate for the night (Watch off or not synced): no score, go by feel. */
+  noNight?: boolean;
   /** This week's HRV against your normal range (null until 14 mornings). */
   band: HrvBand | null;
 }
@@ -260,6 +262,10 @@ export function illnessSigns(day: RecoveryDay, b: Baseline): string[] {
   return out;
 }
 
+/** A morning with only the Watch's daytime resting HR (no sleep, no HRV, no night of heart rate). That number runs
+ *  about 10 bpm above a sleeping one, so it can't be scored or held against the resting HR limit (24 Dec). */
+export const noNightData = (d: RecoveryDay): boolean => !d.sleep_h && !d.hrv_ms && !!d.resting_hr && (d.rhr_samples ?? 0) < FULL_NIGHT_READINGS;
+
 export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryContext, r: RecoveryRules): DayVerdict {
   const byDate = new Map(days.map((d) => [d.date, cleanHrv(d)]));
   const row = byDate.get(date) ?? null;
@@ -272,7 +278,8 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   if (!row || (!row.hrv_ms && !row.resting_hr && !row.sleep_h && !row.illness)) {
     return { verdict: 'unknown', reasons: ['No sleep or heart data for this morning yet. Sync Health or wait for the 9:00 run.'], score: null, parts: {}, illness: [], hrvIgnored: false, ...base };
   }
-  const sc = score(row, b, r, sriOf(byDate, date));
+  const noNight = noNightData(row);
+  const sc = noNight ? { value: null, parts: {} as Parts } : score(row, b, r, sriOf(byDate, date));
   const ignored = hrvArtifact(row, b);
   const flag = reduceFlag(byDate, date, ctx, r);
   const reasons: string[] = [];
@@ -280,7 +287,7 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   if (ignored) reasons.push('HRV ignored: it jumped while resting HR did not (sensor artifact).');
   if (b.n < MIN_BASELINE) reasons.push(`Baseline still building (${b.n} of ${MIN_BASELINE}+ clean mornings).`);
   else if (row.resting_hr && !b.rhr) reasons.push('Resting HR is not in the score yet: it now comes from the whole night, and needs 7 such mornings to compare with.');
-  const ill = el && !row.illness ? illnessSigns(row, b) : [];
+  const ill = el && !row.illness && !noNight ? illnessSigns(row, b) : [];
 
   let v: Verdict = 'train';
   if (row.illness === 'fever_aches_chest') { v = 'rest'; reasons.unshift('Fever, aches or chest symptoms.'); }
@@ -289,6 +296,9 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   }
   else if (el && r.restRestingHrAbove !== null && row.resting_hr && row.resting_hr > r.restRestingHrAbove && sc.value !== null && sc.value < r.restScoreBelow) {
     v = 'rest'; reasons.unshift(`Resting HR ${row.resting_hr} (above ${r.restRestingHrAbove}) and score ${sc.value} (under ${r.restScoreBelow}).`);
+  } else if (noNight) {
+    if (row.illness === 'cold_above_neck') { v = 'train_excluded'; reasons.unshift('Cold above the neck: train if you feel fine; today does not count against your progress.'); }
+    reasons.unshift('No sleep or HRV from last night, so there is no score. Go by how you feel.');
   } else if (flag.band && flag.on) {
     // Range rule: lighter while the weekly HRV is under your range; rest once it has been for a few mornings and
     // resting HR is up too (both pointing the same way).
@@ -326,7 +336,7 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
     reasons.unshift(`${why}: train, but go easy.`);
   }
   if (ill.length === 2 && v !== 'rest') reasons.unshift(`Watch for illness: ${ill.join(' and ')}.`);
-  return { verdict: v, reasons, score: sc.value, parts: sc.parts, illness: ill, hrvIgnored: ignored, ...(feelOverride ? { feelOverride } : {}), ...base };
+  return { verdict: v, reasons, score: sc.value, parts: sc.parts, illness: ill, hrvIgnored: ignored, ...(feelOverride ? { feelOverride } : {}), ...(noNight ? { noNight } : {}), ...base };
 }
 
 /** How you feel, 1-5 (idea 76). */
@@ -338,6 +348,7 @@ export const FEEL_WORD: Record<number, string> = { 1: 'Off', 2: 'Low', 3: 'Okay'
  */
 export function askFeel(v: DayVerdict, sleepH: number | null, r: RecoveryRules): boolean {
   if (v.verdict === 'unknown') return false;
+  if (v.noNight) return true;
   return v.verdict === 'reduce' || v.verdict === 'rest' || !!v.feelOverride || (v.score !== null && v.score < r.restScoreBelow)
     || (sleepH !== null && sleepH < r.shortSleepH) || v.illness.length >= 2;
 }

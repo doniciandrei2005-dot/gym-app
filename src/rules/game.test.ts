@@ -82,7 +82,7 @@ describe('XP only for following the plan', () => {
     expect(dayXp(g, addDays(START, 1), 'protein')!.xp).toBe(S.game.xp.protein);
   });
   it('food on target earns 0 while losing weight faster than the target check allows', () => {
-    const w = Array.from({ length: 14 }, (_, i) => ({ id: `${i}`, date: addDays(START, i - 13), measured_at: '', weight_kg: 85 - i * 0.15, not_fasted: false, source: 'x', flags: [], median: null }));
+    const w = Array.from({ length: 14 }, (_, i) => ({ id: `${i}`, date: addDays(START, i - 13), measured_at: '', weight_kg: 85 - i * 0.15, not_fasted: false, source: 'x', flags: [], expected: null }));
     const g = computeGame(input({ weighIns: w, food: [{ date: START, t: tot(2700) }] }));
     expect(dayXp(g, START, 'food')!.xp).toBe(0);
   });
@@ -131,7 +131,7 @@ describe('weeks, streak and quests', () => {
   it('quests: sessions first, then last week\'s weakest areas; bonus XP when done', () => {
     const w2 = addDays(START, 7);
     const sleepBad = [0, 1, 2, 3, 4, 5, 6].map((i) => rec(addDays(START, i), { sleep_h: 6 }));
-    const g = computeGame(input({ today: addDays(w2, 6), recovery: sleepBad, weighIns: [0, 1, 2, 3, 4].map((i) => ({ id: `${i}`, date: addDays(START, i), measured_at: '', weight_kg: 80, not_fasted: false, source: 'x', flags: [], median: null })) }));
+    const g = computeGame(input({ today: addDays(w2, 6), recovery: sleepBad, weighIns: [0, 1, 2, 3, 4].map((i) => ({ id: `${i}`, date: addDays(START, i), measured_at: '', weight_kg: 80, not_fasted: false, source: 'x', flags: [], expected: null })) }));
     const q = g.weeks[1].quests.map((x) => x.key);
     expect(q[0]).toBe('sessions');
     expect(q.indexOf('sleep')).toBeLessThan(q.includes('weigh') ? q.indexOf('weigh') : 99);

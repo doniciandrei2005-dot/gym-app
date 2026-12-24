@@ -3,7 +3,7 @@
 import { e1rm } from './brzycki';
 import { muscleShares } from './synergists';
 import { effectiveLoad } from './recommend';
-import type { Exercise } from './types';
+import { BODYWEIGHT_LOADINGS, type Exercise } from './types';
 import { addDays } from '../lib/dates';
 
 export interface StatSet { weight: number; reps: number; bodyweight: number | null; set_number: number }
@@ -45,6 +45,16 @@ export interface StallStatus { count: number; stalled: boolean; deload: boolean;
  * from before a break does not make every session look like a stall. `since` (the program start date) is a floor
  * for that window: lifts from before the current program are a different baseline.
  */
+/** Body weight moves a little between sessions; up to 1.5% lighter is worth under half a rep, so reps still compare. */
+const BW_SHIFT = 0.015;
+/** Pull-ups and the like: more reps at the same added weight (or the same help on an assisted machine). */
+function sameAdded(ex: Exercise, before: StatSet[], now: StatSet[]): boolean {
+  const hardest = (ss: StatSet[]) => (ex.loading === 'assisted' ? Math.min : Math.max)(...ss.map((x) => x.weight));
+  const w = hardest(now);
+  const total = (ss: StatSet[]) => ss.filter((x) => Math.abs(x.weight - w) < 1e-6).reduce((n, x) => n + x.reps, 0);
+  return Math.abs(hardest(before) - w) < 1e-6 && total(now) > total(before);
+}
+
 export function stallStatus(ex: Exercise, sessions: StatSession[], maxReps: number,
   opts: { windowDays?: number; since?: string | null; bw?: number | null; stallAfter?: number; deloadPct?: number } = {}): StallStatus {
   const { windowDays = 90, since = null, bw = null, stallAfter = 3, deloadPct = 0.05 } = opts;
@@ -66,6 +76,7 @@ export function stallStatus(ex: Exercise, sessions: StatSession[], maxReps: numb
       progress = e > best * 1.0001
         || s.sets.some((x) => x.reps > ex.rep_max)
         || (Math.abs(top - prevTop) < 1e-6 && reps(s.sets, top) > reps(prev!.sets, top))
+        || (BODYWEIGHT_LOADINGS.includes(ex.loading) && top >= prevTop * (1 - BW_SHIFT) && sameAdded(ex, prev!.sets, s.sets))
         || (top > prevTop + 1e-6 && e >= best * 0.98);
     }
     if (s.counted) {

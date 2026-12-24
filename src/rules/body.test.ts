@@ -4,14 +4,14 @@ import { verdictFor, score, baseline, sessionAdjust, STOP_SHORT_PREFIX, GATE_SHO
 import { DEFAULTS } from '../config/defaults';
 import { addDays } from '../lib/dates';
 
-const BR: BodyRules = { noiseMedianDeltaKg: 0.5, noiseMedianWindowDays: 7, noiseMedianMode: 'trailing', postTripNoisyWeighIns: 2, avgWindowDays: 7, minCleanForConfidence: 4, startDate: '2026-10-28' };
+const BR: BodyRules = { noiseTrendDeltaKg: 1.5, noiseTrendWindowDays: 10, postTripNoisyWeighIns: 2, avgWindowDays: 7, minCleanForConfidence: 4, startDate: '2026-10-28' };
 const w = (date: string, kg: number, extra: Partial<WeighInRow> = {}): WeighInRow =>
   ({ id: date + kg, date, measured_at: date + 'T07:00:00Z', weight_kg: kg, not_fasted: false, source: 'health', ...extra });
 
 describe('weigh-ins', () => {
-  it('flags post-trip, not fasted, off median and before start', () => {
+  it('flags post-trip mornings, not fasted, far from trend and before start', () => {
     const rows = [w('2026-10-27', 87), w('2026-12-01', 84.0), w('2026-12-02', 84.2), w('2026-12-03', 84.1),
-      w('2026-12-07', 85.5), w('2026-12-08', 85.0), w('2026-12-09', 84.2), w('2026-12-10', 84.1, { not_fasted: true }), w('2026-12-11', 83.4)];
+      w('2026-12-07', 85.5), w('2026-12-08', 85.0), w('2026-12-09', 84.2), w('2026-12-10', 84.1, { not_fasted: true }), w('2026-12-11', 86.4), w('2026-12-12', 84.0)];
     const f = flagWeighIns(rows, [{ start_date: '2026-12-04', end_date: '2026-12-06' }], BR);
     const by = (d: string) => f.find((x) => x.date === d)!.flags;
     expect(by('2026-10-27')).toContain('before_start');
@@ -19,14 +19,19 @@ describe('weigh-ins', () => {
     expect(by('2026-12-08')).toContain('post_trip');
     expect(by('2026-12-09')).toEqual([]);
     expect(by('2026-12-10')).toEqual(['not_fasted']);
-    expect(by('2026-12-11')).toContain('off_median');
+    expect(by('2026-12-11')).toEqual(['off_trend']);
+    expect(by('2026-12-12')).toEqual([]);
   });
-  it('calendar-week median', () => {
-    // Week Mon 30 Nov - Sun 6 Dec: median 85.9, so 86.7 on Monday is off by 0.8.
-    const rows = [w('2026-11-30', 86.7), w('2026-12-02', 85.8), w('2026-12-03', 85.9), w('2026-12-04', 85.6), w('2026-12-05', 85.9), w('2026-12-06', 86.3)];
-    const f = flagWeighIns(rows, [], { ...BR, noiseMedianMode: 'calendarWeek' });
-    expect(f[0].flags).toEqual(['off_median']);
-    expect(f.slice(1).every((x) => x.flags.length === 0)).toBe(true);
+  it('a real, fast change counts: a kilo a week is not noise', () => {
+    const rows = [...Array(10).keys()].map((i) => w(addDays('2026-12-01', i * 2), 84 + i * 0.3 + (i % 2 ? 0.4 : -0.4)));
+    expect(flagWeighIns(rows, [], BR).every((x) => x.flags.length === 0)).toBe(true);
+  });
+  it('one reading a morning: a second one is left out and uses up no post-trip morning', () => {
+    const second = { ...w('2026-12-07', 85.9), id: 'b', measured_at: '2026-12-07T07:05:00Z' };
+    const f = flagWeighIns([w('2026-12-07', 85.5), second, w('2026-12-08', 85.0), w('2026-12-09', 84.8)], [{ start_date: '2026-12-04', end_date: '2026-12-06' }], BR);
+    expect(f.find((x) => x.id === 'b')!.flags).toContain('repeat');
+    expect(f.find((x) => x.date === '2026-12-08')!.flags).toContain('post_trip');
+    expect(f.find((x) => x.date === '2026-12-09')!.flags).toEqual([]);
   });
   it('average uses clean weigh-ins in 7 days; low confidence under 4', () => {
     const f = flagWeighIns([w('2026-12-10', 84), w('2026-12-12', 84.2), w('2026-12-14', 84.4)], [], BR);
@@ -164,5 +169,22 @@ describe('very short night (decided 14 Dec: rest under 5 h)', () => {
     expect(verdictFor([day('2026-12-01', 2)], '2026-12-01', ctx, R).verdict).toBe('rest');
     expect(verdictFor([day('2026-12-01', 6)], '2026-12-01', ctx, R).verdict).toBe('train_excluded');
     expect(verdictFor([day('2026-12-01', 2)], '2026-12-01', ctx, { ...R, restSleepBelowH: null }).verdict).toBe('train_excluded');
+  });
+});
+
+describe('a morning without night data (24 Dec)', () => {
+  const off = { trips: [], partyDates: [] };
+  const only = (rhr: number, x: Partial<RecoveryDay> = {}): RecoveryDay => ({ ...day('2026-12-14', 0, rhr, 0), hrv_ms: null, sleep_h: null, ...x });
+  it('the daytime resting HR gives no score and no rest day', () => {
+    const v = verdictFor([...normal('2026-12-14'), only(60)], '2026-12-14', off, RR);
+    expect(v).toMatchObject({ verdict: 'train', score: null, noNight: true });
+    expect(v.reasons[0]).toContain('No sleep or HRV');
+  });
+  it('feeling off still lightens the day, and a fever still means rest', () => {
+    expect(verdictFor([...normal('2026-12-14'), only(60, { feel: 1 })], '2026-12-14', off, RR).verdict).toBe('reduce');
+    expect(verdictFor([...normal('2026-12-14'), only(60, { illness: 'fever_aches_chest' })], '2026-12-14', off, RR).verdict).toBe('rest');
+  });
+  it('a whole night of heart rate without sleep stages is still scored', () => {
+    expect(verdictFor([...normal('2026-12-14'), only(48, { rhr_samples: 120 })], '2026-12-14', off, RR).noNight).toBeUndefined();
   });
 });
