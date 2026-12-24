@@ -6,6 +6,7 @@ Bug test of 0.61 to 0.64 (no migration).
 - Next watts: a clean ride without heart rate yet could get a double step from an older ride's heart rate.
 - Editing a ride: correcting a mistyped peak heart rate now also corrects the ride's highest. A max heart rate test stays one when you change its note.
 - A ride your Watch split in two is saved as one entry.
+- Migration 0037: the same for a split ride that reaches the database before the app shows it (the other part is hidden, never deleted).
 - "Do hard rides cost you lifting?" says when lifting sessions are missing, not hard rides. Cardio settings refuse a heart rate band that is upside down, and never show an empty max.
 - Plan next week: closing it with "Not now" no longer ticks it off, and a rest day set there is no longer undone by the next tap in Next 7 days.
 - Next up: tapping a finished weigh-in, ride or tape day opens its page instead of leaving an empty space.
