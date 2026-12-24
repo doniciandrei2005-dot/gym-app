@@ -11,7 +11,7 @@ export interface StatSet { weight: number; reps: number; bodyweight: number | nu
 export interface StatSession { id: string; date: string; counted: boolean; sets: StatSet[] }
 export interface Point { date: string; value: number; counted: boolean }
 
-/** Best e1RM of a session: sets of <= maxReps (all sets for high-rep lifts); if only longer sets, the best counted as maxReps reps. */
+/** Best e1RM of a session: sets of <= maxReps (all sets for high-rep lifts); a longer set counts as maxReps reps. */
 export function sessionE1rm(ex: Exercise, sets: StatSet[], maxReps: number, bw: number | null = null): number {
   const highRep = ex.rep_max > maxReps;
   let best = 0, bestLong = 0;
@@ -20,7 +20,8 @@ export function sessionE1rm(ex: Exercise, sets: StatSet[], maxReps: number, bw: 
     if (highRep || s.reps <= maxReps) best = Math.max(best, e1rm(w, s.reps));
     else bestLong = Math.max(bestLong, e1rm(w, maxReps));
   }
-  return best || bestLong;
+  // The longer set counts too, as at least maxReps reps: 80 x 11 is never worth less than 80 x 10 (idea 157).
+  return Math.max(best, bestLong);
 }
 
 /** bw: bodyweight for sets logged without one (weighted pull-ups etc.). */

@@ -29,6 +29,24 @@ export function checkSchedule(today: string, c: Check, targets: Target[]): { ope
   return { open: lastDue && !answered ? lastDue : null, next: d };
 }
 
+/** Written into the target's reason when a check had too few weigh-ins; openCheck looks for it. */
+export const TOO_FEW = 'too few to judge';
+
+/**
+ * The check to answer now (idea 159): the scheduled one, or a second try of a check that had too few weigh-ins, as soon
+ * as both weeks before today have enough. No second try in the last 3 days before the next scheduled check.
+ */
+export function openCheck(today: string, c: Check, targets: Target[], weighIns: FlaggedWeighIn[]): { open: string | null; next: string; retry: boolean } | null {
+  const x = checkSchedule(today, c, targets);
+  if (!x || x.open) return x && { ...x, retry: false };
+  const last = [...targets].filter((t) => t.start_date <= today).sort((a, b) => a.start_date.localeCompare(b.start_date)).at(-1);
+  if (!last?.reason?.includes(TOO_FEW) || addDays(today, 3) >= x.next) return { ...x, retry: false };
+  const end = addDays(today, -1), from = addDays(end, -(c.windowDays - 1)), mid = addDays(from, 7);
+  const cl = weighIns.filter((w) => clean(w) && w.date >= from && w.date <= end);
+  const ready = cl.filter((w) => w.date < mid).length >= c.minCleanPerWeek && cl.filter((w) => w.date >= mid).length >= c.minCleanPerWeek;
+  return { ...x, open: ready ? today : null, retry: ready };
+}
+
 /** First check date on or after `today`, counting every `everyDays` from `anchor` (the current target's start). */
 export function nextCheckFrom(anchor: string, today: string, everyDays: number): string {
   let d = anchor;
@@ -96,7 +114,7 @@ export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayR
 
   if (!enough || !tr) {
     return { ...base, action: 'skip', proposed: null,
-      reasons: [`Only ${perWeek[0]} and ${perWeek[1]} clean weigh-ins in the two weeks (need ${c.minCleanPerWeek} each): too few to judge, target kept.`] };
+      reasons: [`Only ${perWeek[0]} and ${perWeek[1]} clean weigh-ins in the two weeks (need ${c.minCleanPerWeek} each): ${TOO_FEW}, target kept.`] };
   }
   const raise: string[] = [];
   if (tr.perWeek < c.raiseIfTrendBelow) raise.push(`losing ${f2(tr.perWeek)} kg/week, faster than ${c.raiseIfTrendBelow}`);

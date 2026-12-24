@@ -30,7 +30,16 @@ import { targetFor, mealTimes, eatenMinutes } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
 import { scores } from '../rules/links';
 import { balanceAt, balanceReview, tapesOf } from './strengthbalance';
+import { injuredBy } from './coachday';
+import { phoneInjuries } from './coach';
 import { reviewWindow } from '../rules/strengthbalance';
+
+/** Muscles of the program lifts that an active injury or a sore lift keeps out (idea 160). */
+export function restingMuscles(s: Settings, t: TrainingData, injuries = phoneInjuries()): string[] {
+  const sore = new Set((s.training.sore ?? []).filter((x) => !x.backFrom).map((x) => x.exerciseId));
+  const exs = t.slots.filter((x) => !x.backup_for).map((x) => t.exercises.find((e) => e.id === x.exercise_id));
+  return [...new Set(exs.filter((e) => e && (sore.has(e.id) || injuredBy(e, injuries) !== null)).map((e) => e!.muscle).filter((m): m is string => !!m))];
+}
 
 export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null): Tip[] {
   const today = localDate();
@@ -59,7 +68,7 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
   const tapes = tapesOf(log);
   const balance = { now: balanceAt(t, s, today, bw, tapes), review: rw ? balanceReview(t, s, rw.month, rw.to, bw, ctx.trips, tapes) : null };
   return buildTips({
-    r3, balance,
+    r3, balance, resting: restingMuscles(s, t),
     today, s,
     verdict: b ? verdictFor(b.recovery, today, ctx, s.recovery) : null,
     recovery: b?.recovery ?? [], ctx, weighIns, bw,

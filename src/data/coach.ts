@@ -143,7 +143,8 @@ export async function markSessionPlanUsed(id: string) {
 
 // ------------------------------------------------------------------ injuries, goals, messages (ideas 18, 19, 20, 23)
 const INJ_KEY = 'gym:injuries';
-const phoneInjuries = (): Injury[] => { try { return JSON.parse(localStorage.getItem(INJ_KEY) || '[]'); } catch { return []; } };
+/** The phone's last copy of your active injuries, for screens that can't wait for the network. */
+export const phoneInjuries = (): Injury[] => { try { return JSON.parse(localStorage.getItem(INJ_KEY) || '[]'); } catch { return []; } };
 /** Active injuries; without signal, the phone's copy. */
 export async function loadInjuries(): Promise<Injury[]> {
   if (!supabase) return [];

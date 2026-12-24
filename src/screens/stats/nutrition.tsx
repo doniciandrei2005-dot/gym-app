@@ -10,7 +10,7 @@ import { saveSettings } from '../../lib/settings';
 import { addDays, localDate, fmtDay, uuid } from '../../lib/dates';
 import { dayTotals, targetFor, onTarget, type Target } from '../../rules/nutrition';
 import { cycledTargetOn } from '../../rules/food5';
-import { adherence, checkSchedule, nextCheckFrom, targetCheck, partyEffect, type DayRow, type CheckResult } from '../../rules/target';
+import { adherence, openCheck, TOO_FEW, nextCheckFrom, targetCheck, partyEffect, type DayRow, type CheckResult } from '../../rules/target';
 import { flagWeighIns, trend } from '../../rules/weight';
 import { energyBalance } from '../../rules/balance';
 import { stallStatus, type StatSession } from '../../rules/stats';
@@ -57,7 +57,8 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
   }, [current?.id]);
 
   const c = { ...s.nutrition.targetCheck, startDate };
-  const sched = checkSchedule(today, c, d.targets);
+  const flags = useMemo(() => (b ? flagWeighIns(b.weighIns, b.trips, s.body) : []), [b, s]);
+  const sched = openCheck(today, c, d.targets, flags);
   const check = useMemo(() => {
     if (!sched?.open || !current || !b) return null;
     const date = sched.open;
@@ -87,6 +88,8 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
     const { id: _i, start_date: _s, reason: _r, ...vals } = base as Target;
     const row: Target = { ...vals, id: uuid(), start_date: today, reason: `Check ${fmtDay(sched.open, false)}: ${accept ? r.reasons.join(' ') : `kept by choice. ${r.reasons.join(' ')}`}` };
     update(saveTarget(d, row));
+    // After a second try the two weeks count from today.
+    if (sched.retry) moveCheck(addDays(today, c.everyDays));
   }
 
   const parties = d.parties.filter((p) => p.date < today).sort((a, x) => x.date.localeCompare(a.date)).slice(0, 8);
@@ -103,7 +106,7 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
     <>
       {check && sched?.open && (
         <section class="card check-card">
-          <h2 class="card-title">Target check, {fmtDay(sched.open, false)}</h2>
+          <h2 class="card-title">Target check, {sched.retry ? 'second try' : fmtDay(sched.open, false)}</h2>
           <CheckView r={check} current={current!} />
           <div class="row-gap" style="margin-top:0.6rem">
             {(check.action === 'raise' || check.action === 'lower') && <button class="primary" onClick={() => answer(check, true)}>Accept {check.action === 'raise' ? '+' : '−'}{c.stepKcal} kcal</button>}
@@ -139,7 +142,7 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
           <p class="small">{fmt(current.kcal)} kcal ({fmt(current.kcal_low)} to {fmt(current.kcal_high)}), protein {current.protein} g (minimum {current.protein_floor}), net carbs {current.net_carbs ?? '–'} g, fat {current.fat ?? '–'} g. Since {fmtDay(current.start_date, false)}.</p>
         ) : <p class="muted">No target yet.</p>}
         {current?.maintenance && <p class="small">Estimated maintenance: <strong>~{fmt(current.maintenance)} kcal</strong> (recomputed at every check).</p>}
-        {sched && <p class="muted small">{sched.open ? 'A check is waiting above.' : `Next check ${fmtDay(sched.next, false)}, then every ${c.everyDays} days.`}</p>}
+        {sched && <p class="muted small">{sched.open ? 'A check is waiting above.' : current?.reason?.includes(TOO_FEW) ? `The last check had too few weigh-ins. It comes back as soon as you have ${c.minCleanPerWeek} usable ones in each of two weeks, at the latest on ${fmtDay(sched.next, false)}.` : `Next check ${fmtDay(sched.next, false)}, then every ${c.everyDays} days.`}</p>}
         {sched && !sched.open && (
           <div class="row-gap" style="margin-top:0.3rem">
             {sched.next <= addDays(today, 2) && <button class="secondary" onClick={() => moveCheck(today)}>Do the check now</button>}
