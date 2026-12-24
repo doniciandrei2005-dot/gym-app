@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestDates, compare, movers, readMetric, rolling, setKg, weeksBack, type Metric, type P } from './metrics';
+import { bestDates, movers, readMetric, rolling, setKg, weeksBack, type Metric, type P } from './metrics';
 import { addDays } from '../lib/dates';
 import type { Exercise } from './types';
 
@@ -44,11 +44,5 @@ describe('metrics', () => {
   it('ranks clear moves above noise', () => {
     const steady = metric(line(60, (i) => 50 + i * 0.05), { key: 'steady' }), noise = metric(line(60, (i) => 50 + (i % 2 ? 5 : -5)), { key: 'noise' });
     expect(movers([noise, steady], TODAY).map((x) => x.m.key)).toEqual(['steady']);
-  });
-  it('compares two numbers by week and says when there is too little', () => {
-    const a = line(100, (i) => i), b = line(100, (i) => -2 * i + (i % 5));
-    expect(compare(a, b, TODAY).text).toBe('opposite');
-    expect(compare(a, line(20, (i) => i), TODAY)).toMatchObject({ r: null, text: 'few' });
-    expect(compare(a, line(100, () => 5), TODAY).text).toBe('none');
   });
 });

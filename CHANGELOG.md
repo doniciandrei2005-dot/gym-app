@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.65.0 (2026-12-24)
+Stats lab, a new tab in Progress (no migration).
+- Dashboards: as many as you like, each with its own numbers, charts and comparisons. Three to start from: Pull day, Sleep and Bulk. New numbers for them: strength per kind of session and every lift's estimated max.
+- Compare: two numbers by day, session or week, with a delay (sleep before the session, steps before the night), only on push, pull or legs days, and without party days or trips. Every day is a dot; bars show what follows a low, middle and high value. It replaces "Compare two numbers" on the overview.
+- Links: the app searches all pairs in every second two-week block and checks what it finds in the blocks between. Links that hold up come first; unproven ones are listed apart as Maybe, with how many weeks they need. Updates every Monday.
+- Slow trends are taken out first, so two numbers that both climb for months are not called linked. Resting heart rate uses whole nights only, because earlier mornings were measured another way.
+- The lab loads up to 400 days of history.
+
 ## 0.64.1 (2026-12-24)
 Bug test of 0.61 to 0.64 (no migration).
 - Ride timer: a ride that ended with the phone locked saved too many minutes and wrong interval times, so the Watch's peaks could land in the wrong place. It now uses the real times, however late you save.
