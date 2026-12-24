@@ -29,7 +29,7 @@ export function planItem(d: TrainingData, s: Settings, dayType: string, exercise
     exercise: ex,
     // A session that stopped 2 short on purpose (recovery) is skipped as the base for reps.
     history: past.filter((x) => !sore.some((e) => soreDay(e, trained, x.date))), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
-    startWeight: slot?.start_weight ?? null, maxRepsForProjection: s.training.maxRepsForProjection,
+    startWeight: slot?.start_weight ?? null, maxRepsForProjection: s.training.maxRepsForProjection, usualDrop: !!s.training.usualDrop,
     windowStart: addDays(localDate(), -s.training.e1rmWindowDays),
   });
   if (now?.kind === 'back') return { key: uuid(), exerciseId, slotId: slot?.id ?? null, position, plan: lighter(ex, r.sets, now.frac, bw), E: r.baseE1rm === null ? null : r.baseE1rm * now.frac,

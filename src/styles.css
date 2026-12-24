@@ -1256,3 +1256,8 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 /* Food values that look wrong (0.72.0) */
 .odd-line { margin: 0.4rem 0; } .odd-line p { margin: 0 0 0.35rem; }
 .odd-food { padding: 0.75rem 0; border-top: 1px solid var(--line); }
+/* Next up: this week's quests, and cards folded to a line (0.73.0) */
+.nu-week { display: block; width: 100%; padding: 0.6rem 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; }
+.nu-quest { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.25rem 0; font-size: 0.9375rem; }
+.nu-quest strong { font-variant-numeric: tabular-nums; }
+.fold-less { display: block; margin: -0.4rem auto 0.6rem; min-height: 44px; }

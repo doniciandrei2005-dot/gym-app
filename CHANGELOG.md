@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.73.0 (2026-12-24)
+Less to do and read on Today (ideas 161, 163) and a switch for the later sets (164). No migration.
+- Today: this week's quests sit in the to-do list with their counts, and one that is already a to-do isn't listed twice. Sleep, Movement and fitness and Next 7 days fold to one line with their number when nothing needs you: sleep opens after a short night and in the evening, the week opens on Sunday and Monday. A tap opens a card for the day; Edit Today's cards can keep them all open.
+- Late meal: ticked by itself when you logged 300 kcal or more after 21:00. Take it off and it stays off.
+- Settings > Training: "Sets 2 and 3 follow your usual drop", off by default. Set 1 still asks for one more rep; later sets ask for set 1 minus the reps you usually lose on that lift.
+
 ## 0.72.1 (2026-12-24)
 Four misleading numbers (ideas 157-160) and one volume tip instead of two (162). No migration.
 - Strength: a set of more than 10 reps now counts as at least 10 in the charts, records and stalls, also when the session has a shorter set. One more rep at the same weight no longer reads as a drop. The weights the app plans are worked out as before.

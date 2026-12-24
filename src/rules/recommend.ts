@@ -12,6 +12,8 @@ export interface RecommendInput {
   /** Fallback first weight when there is no history (template start weight). */
   startWeight: number | null;
   maxRepsForProjection: number;
+  /** Sets 2 and on follow your usual drop from set 1, instead of one more rep on every set (idea 164). */
+  usualDrop?: boolean;
   windowStart: string; // yyyy-mm-dd: only sets on/after this date count for the base e1RM
 }
 
@@ -79,6 +81,17 @@ export function baseE1rm(ex: Exercise, history: PastSession[], bw: number | null
   return bestLong > 0 ? bestLong : null;
 }
 
+/** Reps you usually lose from set 1 to each later set at the same weight: the median of your last 5 sessions on this day
+ *  type that had that set; null with fewer than 3. */
+export function usualDrops(history: PastSession[], dayType: string, n: number): (number | null)[] {
+  const past = history.filter((s) => s.day_type === dayType && s.sets.length);
+  return Array.from({ length: n }, (_, i) => {
+    if (i === 0) return 0;
+    const xs = past.filter((s) => s.sets[i] && s.sets[i].weight === s.sets[0].weight).slice(-5).map((s) => s.sets[0].reps - s.sets[i].reps).sort((a, b) => a - b);
+    return xs.length < 3 ? null : Math.max(0, xs[Math.floor(xs.length / 2)]);
+  });
+}
+
 /** Days back a session of the same lift on another day still says something about today. */
 const CROSS_DAYS = 21;
 /** Your other day must be this much stronger before it moves the plan (a rep or so is noise). */
@@ -90,7 +103,7 @@ const CROSS_MIN = 1.03;
  * the average of both days' sets, at most one step heavier than this day's last weight.
  */
 export function recommend(inp: RecommendInput): Recommendation {
-  const own = ownDayPlan(inp);
+  const own = withDrops(inp, ownDayPlan(inp));
   const { exercise: ex } = inp;
   if (BODYWEIGHT_LOADINGS.includes(ex.loading) || own.maxed) return own;
   const done = inp.history.filter((s) => s.sets.length);
@@ -106,6 +119,15 @@ export function recommend(inp: RecommendInput): Recommendation {
   if (e1rm(w, sets[0].reps) <= e1rm(own.sets[0].weight, own.sets[0].reps) * 1.0001) return own;
   const o = other.sets[0];
   return { ...own, sets, reason: `Between this day's last sets and your better ones on ${other.day_type} day (${o.weight} kg x ${o.reps}, ${other.date}).` };
+}
+
+/** Later sets by your usual drop; never more than the plan asked anyway. */
+function withDrops(inp: RecommendInput, r: Recommendation): Recommendation {
+  if (!inp.usualDrop || !r.sets.length) return r;
+  const drops = usualDrops(inp.history, inp.dayType, r.sets.length), first = r.sets[0];
+  const sets = r.sets.map((x, i) => { const d = drops[i]; return i === 0 || d === null || x.weight !== first.weight ? x : { ...x, reps: Math.max(1, Math.min(x.reps, first.reps - d)) }; });
+  if (sets.every((x, i) => x.reps === r.sets[i].reps)) return r;
+  return { ...r, sets, reason: `${r.reason} Later sets follow your usual drop.` };
 }
 
 function ownDayPlan(inp: RecommendInput): Recommendation {

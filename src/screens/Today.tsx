@@ -2,7 +2,9 @@ import { stepsSummary } from '../rules/cardio';
 import { openCheck } from '../rules/target';
 import { dayLoad, effortTarget, effortText, unloggedMinutes } from '../rules/effort';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
+import { movement, fitnessTrend } from '../rules/fitness';
+import { daysAhead } from '../data/cardioplan';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
 import { useTraining, cached as cachedTraining, type TrainingData } from '../data/training';
@@ -122,7 +124,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
 
   const rhrAsk = rhrUp && (v.score ?? 100) < s.recovery.restScoreBelow + 10 ? rhrUp : null;
   // Pick your Today cards (idea 84): your order and hidden cards, kept here so a change shows at once.
-  const [layout, setLayout] = useState(() => ({ order: s.today?.order, hidden: s.today?.hidden ?? [] }));
+  const [layout, setLayout] = useState(() => ({ order: s.today?.order, hidden: s.today?.hidden ?? [], open: !!s.today?.open }));
   const [editing, setEditing] = useState(false);
   const needed: TodayCard[] = (feelAsk && row?.feel == null) || rhrAsk ? ['checkin'] : [];
   const shown = todayLayout(layout.order, layout.hidden, needed);
@@ -211,11 +213,15 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const openKey = openTodo(focus, todos), firstCard = (openKey && CARD_OF[openKey]) ?? null;
   const isOpen = (k: TodoKey) => !!firstCard && k === openKey;
   const lines = [todos.first, ...todos.then].filter((x): x is Todo => !!x && !isOpen(x.key));
+  // This week's quests sit with the to-dos (idea 163); one that is already a to-do today isn't listed twice.
+  const TODO_OF: Partial<Record<string, TodoKey>> = { checkin: 'due', fourByFour: 'ride', weigh: 'weigh', creatine: 'creatine' };
+  const openKeys = new Set([todos.first, ...todos.then].map((x) => x?.key));
+  const quests = (game && s.game.enabled && on('game') ? game.weeks.at(-1)?.quests ?? [] : []).filter((q) => !q.done && !openKeys.has(TODO_OF[q.key]));
   const nextBlock = (
     <div class="nextup">
       <h2 class="section-title">{todos.first ? 'Next up' : 'Nothing left to do today'}</h2>
       {firstCard && card(firstCard)}
-      {(lines.length > 0 || todos.done.length > 0) && (
+      {(lines.length > 0 || todos.done.length > 0 || quests.length > 0) && (
         <section class="card nextup-list">
           {lines.map((x) => (
             <button class={'nu-row' + (x.state === 'soft' ? ' soft' : '')} onClick={() => run(x.key)}>
@@ -224,11 +230,22 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
               <span class="nu-go" aria-hidden="true">{x.key === 'creatine' ? 'Tap when taken' : '›'}</span>
             </button>
           ))}
+          {quests.length > 0 && (
+            <button class="nu-week" onClick={() => go('game')} aria-label="This week's quests">
+              <span class="muted small">This week</span>
+              {quests.map((q) => <span class="nu-quest"><span>{q.label}</span><strong>{Math.min(q.value, q.target)}/{q.target}</strong></span>)}
+            </button>
+          )}
           {todos.done.length > 0 && <div class="nu-done">{todos.done.map((x) => <button onClick={() => run(x.key)}>✓ {x.label}</button>)}</div>}
         </section>
       )}
     </div>
   );
+  /** Cards with nothing that needs you fold to a line with their number; a tap opens them for the day (idea 163). */
+  const folded = (k: TodayCard) => {
+    const line = layout.open ? null : quietLine(k, { s, d, t, log, today, hour, sleepH: row?.sleep_h ?? null });
+    return line ? <Fold k={k} title={TODAY_LABEL[k]} line={line}>{card(k)}</Fold> : card(k);
+  };
   // The level card sits above the headline while you have put it first yourself; otherwise it comes after Next up.
   const gameOnTop = !!layout.order && shown[0] === 'game';
 
@@ -277,17 +294,45 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       <TestLine x={tests} b={d} />
       {nextBlock}
       {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onClose={() => setPlanOpen(false)} />}
-      {shown.filter((k) => !(gameOnTop && k === 'game') && !NEXT_CARDS.includes(k)).map((k) => <Fragment key={k}>{card(k)}</Fragment>)}
+      {shown.filter((k) => !(gameOnTop && k === 'game') && !NEXT_CARDS.includes(k)).map((k) => <Fragment key={k}>{folded(k)}</Fragment>)}
       <button class="link edit-today" onClick={() => setEditing(true)}>Edit Today's cards</button>
       {editing && <EditCards layout={layout} onClose={() => setEditing(false)} onChange={(l) => { setLayout(l); saveSettings({ today: l }).catch(() => {}); }} />}
     </>
   );
 }
 
+/** The line a quiet card folds to, or null when it should stand open: a short night, or the evening before bed. */
+function quietLine(k: TodayCard, x: { s: Settings; d: BodyData; t: TrainingData | null; log: BodyLog | null; today: string; hour: number; sleepH: number | null }): string | null {
+  if (k === 'sleep') return x.sleepH === null || x.sleepH < x.s.recovery.shortSleepH || x.hour >= 20 ? null : `${hm(x.sleepH)}, goal ${x.s.recovery.sleepTargetH} h`;
+  if (k === 'movement') {
+    const move = movement(x.d.daily ?? [], x.today).filter((m) => m.today !== null).slice(0, 2), fit = fitnessTrend(x.d.daily ?? [], x.today).overall;
+    return [...move.map((m) => `${Math.round(m.today!).toLocaleString('en-GB')} ${m.unit || m.label.toLowerCase()}`), fit ? `fitness ${{ better: 'improving', steady: 'steady', worse: 'slipping' }[fit]}` : null].filter(Boolean).join(' · ') || null;
+  }
+  if (k === 'outlook') {
+    // Open on the days you plan: Sunday and Monday.
+    if (!x.t || [0, 1].includes(new Date().getDay())) return null;
+    const days = daysAhead(x.s, x.t, x.d, 4, (x.s.training.plannedRest ?? []).filter((q) => q >= x.today), x.d.partyDates, null);
+    return days.slice(1).map((q) => `${new Date(q.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' })} ${q.kind === 'train' ? DAY_LABEL[q.day!] ?? q.day : q.kind === 'away' ? 'Away' : 'Rest'}`).join(' · ') || null;
+  }
+  return null;
+}
+
+function Fold({ k, title, line, children }: { k: string; title: string; line: string; children: ComponentChildren }) {
+  const key = `gym:unfold:${k}`;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) === localDate());
+  const set = (on: boolean) => { if (on) localStorage.setItem(key, localDate()); else localStorage.removeItem(key); setOpen(on); };
+  if (open) return <>{children}<button class="link fold-less" onClick={() => set(false)}>Fold {title.toLowerCase()}</button></>;
+  return (
+    <button class="card morning-line" aria-expanded={false} onClick={() => set(true)}>
+      <span><strong>{title}</strong> <span class="muted">{line}</span></span><span class="link">Show</span>
+    </button>
+  );
+}
+
 /** Edit sheet (idea 84): move cards up and down and switch them on or off. */
-function EditCards({ layout, onChange, onClose }: { layout: { order?: string[]; hidden: string[] }; onChange: (l: { order: string[]; hidden: string[] }) => void; onClose: () => void }) {
+function EditCards({ layout, onChange, onClose }: { layout: { order?: string[]; hidden: string[]; open: boolean }; onChange: (l: { order: string[]; hidden: string[]; open: boolean }) => void; onClose: () => void }) {
   const order = todayLayout(layout.order, []);
-  const hidden = new Set(layout.hidden);
+  const hidden = new Set(layout.hidden), open = layout.open;
   return (
     <Sheet title="Today's cards" onClose={onClose} closeLabel="Done">
       <p class="hint">The score card stays at the top, then Next up, which holds the to-do cards in the order of the day. Hidden cards still come back while they need you (the morning check-in when the numbers look off).</p>
@@ -295,14 +340,15 @@ function EditCards({ layout, onChange, onClose }: { layout: { order?: string[]; 
         {order.map((k, i) => (
           <li>
             <label class="card-order-name"><input type="checkbox" checked={!hidden.has(k)}
-              onChange={(e) => { const on = (e.target as HTMLInputElement).checked; onChange({ order, hidden: on ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] }); }} />
+              onChange={(e) => { const on = (e.target as HTMLInputElement).checked; onChange({ order, hidden: on ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k], open }); }} />
               {TODAY_LABEL[k]}</label>
-            {NEXT_CARDS.includes(k) ? <span class="muted small">in Next up</span> : <><button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} up`} disabled={i === 0} onClick={() => onChange({ order: moveCard(order, k, -1), hidden: layout.hidden })}>↑</button>
-            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} down`} disabled={i === order.length - 1} onClick={() => onChange({ order: moveCard(order, k, 1), hidden: layout.hidden })}>↓</button></>}
+            {NEXT_CARDS.includes(k) ? <span class="muted small">in Next up</span> : <><button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} up`} disabled={i === 0} onClick={() => onChange({ order: moveCard(order, k, -1), hidden: layout.hidden, open })}>↑</button>
+            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} down`} disabled={i === order.length - 1} onClick={() => onChange({ order: moveCard(order, k, 1), hidden: layout.hidden, open })}>↓</button></>}
           </li>
         ))}
       </ul>
-      <button class="link" onClick={() => onChange({ order: [...TODAY_CARDS], hidden: [] })}>Back to the default</button>
+      <label class="card-order-name" style="margin:0.75rem 0"><input type="checkbox" checked={open} onChange={(e) => onChange({ order, hidden: layout.hidden, open: (e.target as HTMLInputElement).checked })} />Keep every card open (off: quiet cards fold to one line)</label>
+      <button class="link" onClick={() => onChange({ order: [...TODAY_CARDS], hidden: [], open })}>Back to the default</button>
     </Sheet>
   );
 }
