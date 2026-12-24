@@ -22,7 +22,8 @@ import { BAR_LOADINGS, BODYWEIGHT_LOADINGS, type Exercise } from '../rules/types
 import { ExerciseForm } from './Program';
 import { libraryFor, searchLibrary, fromLibrary, swapOptions, MOVEMENTS, type LibraryExercise } from '../data/library';
 import { uuid, fmtDay } from '../lib/dates';
-import { Sheet, Switch, Loading } from './ui';
+import { Info, Sheet, Switch, Loading } from './ui';
+import { soreNow } from './sore';
 import { useBody } from '../data/body';
 import { verdictFor, sessionAdjust, deloadAdjust, GATE_SHORT_REASON } from '../rules/recovery';
 import { daysOff } from '../rules/links';
@@ -221,6 +222,8 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
     });
     setActive({ ...preview, id: uuid(), date: localDate(), startedAt: new Date().toISOString(), items });
   }
+  const soreHere = [...new Set(d.slots.filter((x) => (x.day_type === day && !x.backup_for) || x.abs_rotation).map((x) => x.exercise_id))]
+    .flatMap((id) => { const n = soreNow(d, s, id); return n ? [{ id, ...n }] : []; });
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
   const fullSets = preview0.items.reduce((n, it) => n + it.plan.length, 0);
   const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
@@ -233,6 +236,13 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   return (
     <>
       {err && <p class="note">{err}</p>}
+      <div class="segmented" role="group" aria-label="Session">
+        {s.training.rotation.map((t) => (
+          <button class={t === day ? 'seg on' : 'seg'} aria-pressed={t === day} onClick={() => setDay(t)}>
+            {DAY_LABEL[t] ?? t}{t === sug.dayType && <small>next</small>}
+          </button>
+        ))}
+      </div>
       {sug.inARow >= s.training.maxSessionsInARow && (
         <div class="banner warn">{sug.inARow} sessions in a row. A rest day is due.</div>
       )}
@@ -293,17 +303,10 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           )}
         </section>
       )}
-      <div class="segmented" role="group" aria-label="Session">
-        {s.training.rotation.map((t) => (
-          <button class={t === day ? 'seg on' : 'seg'} aria-pressed={t === day} onClick={() => setDay(t)}>
-            {DAY_LABEL[t] ?? t}{t === sug.dayType && <small>next</small>}
-          </button>
-        ))}
-      </div>
       <section class="card">
         <div class="card-head">
           <h2 class="card-title">{preview.items.length} exercises</h2>
-          <span class="muted small">About {minutes} min</span>
+          <span class="muted small">About {minutes} min{perSet !== null && <Info>From your own pace: {perSet.toFixed(1)} min per working set.</Info>}</span>
         </div>
         <div class="chips time-chips" role="group" aria-label="Time you have">
           <span class="muted small">Short on time?</span>
@@ -325,17 +328,21 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
             </li>
           ))}
         </ol>
+        {soreHere.map(({ id, e, st }) => (
+          <button class="plan-row sore-row" onClick={() => setPage(id)}>
+            <span class="plan-name">🩹 {name(id)}</span>
+            <span class="plan-detail">{st.kind === 'back' ? `coming back at ${Math.round(st.frac * 100)}%` : e.swapTo ? `sore: ${name(e.swapTo)} instead` : 'sore: left out'}{st.kind === 'out' && st.long ? '. 3 weeks: have it looked at' : ''}</span>
+          </button>
+        ))}
         {ab.next && (
           <Switch label="Abs today" checked={absOn} onChange={setAbsOn}
             hint={ab.suggested ? 'Due this session' : 'Not due, done last session'} />
         )}
       </section>
       <Freshness d={d} s={s} model={model} planned={preview.items.map((it) => it.exerciseId).filter((x) => !x.startsWith('lib:'))} />
-      <button class="primary big" onClick={startSession}>Start {DAY_LABEL[day] ?? day}</button>
-      {perSet !== null && <p class="hint center-text">Time based on your pace: {perSet.toFixed(1)} min per working set.</p>}
       <button class="link center-link" onClick={() => go('program')}>Edit program and exercises</button>
       <section class="card">
-        <h2 class="card-title">Recent sessions</h2>
+        <h2 class="card-title">Recent sessions <Info>Tap a session to see its sets.{strains.size > 0 ? ' ♥ is heart-rate strain from your Watch (Banister: minutes weighted by how close to your max you were); a hard one slows muscle recovery a little.' : ''}</Info></h2>
         {recent.map((x) => (
           <button class="list-row" onClick={() => setConfirm(x.id)}>
             <span><strong>{DAY_LABEL[x.day_type] ?? x.day_type}</strong> <span class="muted">{fmtDay(x.date)}</span></span>
@@ -344,8 +351,8 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
         ))}
         {!recent.length && <p class="muted">Your sessions show up here.</p>}
         {d.sessions.length > 6 && <button class="link center-link" onClick={() => setMore(!more)}>{more ? 'Show fewer' : 'Show older sessions'}</button>}
-        {recent.length > 0 && <p class="hint">Tap a session to see its sets.{strains.size > 0 ? ' ♥ is heart-rate strain from your Watch (Banister: minutes weighted by how close to your max you were); a hard one slows muscle recovery a little.' : ''}</p>}
       </section>
+      <div class="start-bar"><button class="primary big" onClick={startSession}>Start {DAY_LABEL[day] ?? day}<small>{preview.items.length} exercises, about {minutes} min</small></button></div>
       {page && <ExerciseSheet d={d} s={s} exerciseId={page} bw={null} onClose={() => setPage(null)} />}
       {sel && (
         <Sheet title={`${DAY_LABEL[sel.day_type] ?? sel.day_type}, ${fmtDay(sel.date, false)}`} onClose={() => setConfirm(null)}>
@@ -906,7 +913,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
       {!done && item.plan.slice(n).map((p, i) => i === 0
         ? <ActiveRow key={`${item.key}-${n}`} num={n + 1} plan={p} ex={ex} plates={s.training.plates} onLog={onLog} />
         : <div class="set-row upcoming"><span class="set-num">{n + i + 1}</span><span>{fmt(p.weight)} kg × {p.reps}{p.min ? '+' : ''}</span></div>)}
-      {item.stoppedForPain && <p class="bad-text small">Stopped for pain. If it was joint or sharp pain, see a physio before training it again.</p>}
+      {item.stoppedForPain && <p class="bad-text small">Stopped for pain. If it was joint or sharp pain, see a physio before training it again. <button class="link inline" onClick={onHistory}>Work around it next time</button></p>}
       {!done && n > 0 && <button class="pain-link" onClick={onPain}>Joint or sharp pain? Stop this exercise</button>}
     </section>
   );
@@ -1110,7 +1117,7 @@ function MusclesWorked({ done, labels }: { done: { ex: Exercise; sets: number }[
   const extraTotal = rows.reduce((a, r) => a + r.extra, 0);
   return (
     <section class="card">
-      <h2 class="card-title">Muscles worked</h2>
+      <h2 class="card-title">Muscles worked <Info>Secondary work added {n(extraTotal)} sets' worth across your muscles. It counts in this week's sets and in each muscle's recovery.</Info></h2>
       <ExerciseFigure primary={primary} secondary={secondary} labels={labels} />
       <div class="muscle-rows">
         {rows.map((r) => (
@@ -1121,7 +1128,6 @@ function MusclesWorked({ done, labels }: { done: { ex: Exercise; sets: number }[
           </div>
         ))}
       </div>
-      <p class="hint">Secondary work added {n(extraTotal)} sets' worth across your muscles. It counts in this week's sets and in each muscle's recovery.</p>
     </section>
   );
 }
@@ -1311,7 +1317,7 @@ function Freshness({ d, s, planned, model }: { d: TrainingData; s: Settings; pla
   for (const m of Object.keys(s.muscles)) all[m] = fresh[m] !== undefined && fresh[m] < 90 ? fresh[m] : null; // fresh muscles stay uncoloured
   return (
     <section class="card fresh-card">
-      <div class="card-head"><h2 class="card-title">Muscle recovery</h2><button class="link" onClick={() => setMap(!map)}>{map ? 'Hide body' : 'Show on body'}</button></div>
+      <div class="card-head"><h2 class="card-title">Muscle recovery <Info>From your sets and hard cardio of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Shown at 90% or under.</Info></h2><button class="link" onClick={() => setMap(!map)}>{map ? 'Hide body' : 'Show on body'}</button></div>
       {tired.length ? (
         <div class="chips" style="margin:0.2rem 0 0">
           {tired.map(([m, v]) => <span class={'chip fresh ' + (v < 50 ? 'low' : 'mid') + (todays.has(m) ? ' today' : '')}>{label(m)} {v}%</span>)}
@@ -1324,7 +1330,6 @@ function Freshness({ d, s, planned, model }: { d: TrainingData; s: Settings; pla
           depthOf={(v) => Math.round(40 + (100 - v) * 0.6)}
           textOf={(v) => (v === null || v === undefined ? 'fully recovered' : `${Math.round(v)}% recovered`)} />
       )}
-      <p class="hint">From your sets and hard cardio of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Shown at 90% or under.</p>
       {learned.length > 0 && (
         <p class="hint">Learned from your lifts: {learned.map(([m, v]) => `${label(m)} ${v.scale < 1 ? 'faster' : 'slower'} (${Math.round(Math.abs(1 - v.scale) * 100)}%)`).join(', ')}.</p>
       )}

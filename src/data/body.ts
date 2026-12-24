@@ -4,6 +4,7 @@ import { addDays, localDate } from '../lib/dates';
 import type { WeighInRow, Trip } from '../rules/weight';
 import type { RecoveryDay } from '../rules/recovery';
 import { withPending } from './outbox';
+import { all } from './training';
 
 export interface RecoveryRow extends RecoveryDay { id: string; sleep_start?: string | null; sleep_end?: string | null }
 export interface BodyData {
@@ -28,6 +29,14 @@ export function storeBody(d: BodyData) { localStorage.setItem(KEY, JSON.stringif
 
 const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
 
+/** All daily Health numbers; empty before migration 0028. */
+async function loadDaily(since: string): Promise<DailyRow[]> {
+  try {
+    const rows = await all<{ date: string; metric: string; value: unknown }>((from, to) => supabase!.from('health_daily').select('date,metric,value').gte('date', since).order('date').order('metric').range(from, to));
+    return rows.map((x) => ({ date: x.date, metric: x.metric, value: Number(x.value) }));
+  } catch { return []; }
+}
+
 export async function loadBody(): Promise<BodyData> {
   const sb = supabase!;
   const since = addDays(localDate(), -DAYS);
@@ -37,11 +46,10 @@ export async function loadBody(): Promise<BodyData> {
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
     sb.from('party_days').select('id,date').is('deleted_at', null).gte('date', since).limit(1000),
     sb.from('recovery_days').select('id,date,sleep_h,sleep_start,sleep_end,hrv_ms,hrv_samples,resting_hr,rhr_samples,alcohol,away,illness,soreness,tags,feel').is('deleted_at', null).gte('date', since).order('date').limit(1000),
-    sb.from('health_daily').select('date,metric,value').gte('date', since).order('date').limit(5000),
+    loadDaily(since),
   ]);
   for (const x of [w, t, p, r]) if (x.error) throw new Error(x.error.message);
-  // Before migration 0028 the table does not exist: the app works without it.
-  const daily: DailyRow[] = hd.error ? [] : (hd.data ?? []).map((x) => ({ date: x.date, metric: x.metric, value: Number(x.value) }));
+  const daily = hd;
   const d: BodyData = {
     loadedAt: Date.now(),
     userId: u.user?.id ?? '',

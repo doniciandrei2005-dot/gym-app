@@ -36,7 +36,8 @@ export function storeCache(d: TrainingData) {
   localStorage.setItem(KEY, JSON.stringify(d));
 }
 
-async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+/** Every row of a query, page by page: one request returns at most 1,000 rows, whatever limit it asks for. */
+export async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await q(from, from + 999);

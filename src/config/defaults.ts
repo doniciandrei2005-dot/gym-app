@@ -24,6 +24,10 @@ export interface Settings {
     deloadUntil?: string | null;
     /** Days marked as planned rest on the week outlook (yyyy-mm-dd); they never count as missed. */
     plannedRest?: string[];
+    /** Lifts that hurt: swapped or left out, then back in lighter steps (rules/sore.ts). */
+    sore?: import('../rules/sore').SoreLift[];
+    /** Monday of the last week you planned ahead (Plan next week). */
+    weekPlanned?: string | null;
     restSeconds: number;
     /** Start the rest timer by itself when a set is logged (off: start it with the Rest button). */
     autoRestTimer: boolean;
@@ -138,10 +142,14 @@ export interface Settings {
   lifestyle: { partyDaysPerMonth: number };
   /** Today's cards (idea 84): your order and the ones you hid. Empty = the default order, all shown. */
   today?: { order?: string[]; hidden?: string[] };
+  /** Progress: the numbers shown big on its overview (keys of data/metrics.ts). Empty = the default eight. */
+  stats?: { pins?: string[] };
   /** About you, for age- and sex-based norms (VO2max). Filled per user. */
   profile: { birthYear: number | null; sex: 'male' | 'female'; /** Your measured max heart rate; empty = worked out from age and your highest readings. */ hrMax?: number | null };
   /** Tips tab: thresholds of the science-based links (src/rules/links.ts). Sources are named there. */
   tips: {
+    /** Changes made from a tip, checked four weeks later (rules/trials.ts). */
+    trials?: import('../rules/trials').Trial[];
     /** g/kg body weight (Morton 2018); on a deficit, g/kg of lean mass (Helms 2014); per meal g/kg in `meals` meals (Schoenfeld & Aragon 2018). */
     protein: { floorPerKg: number; topPerKg: number; deficitPerKgLean: number; perMealPerKg: number; meals: number };
     /** Fibre g per 1000 kcal (Dietary Guidelines) and fat as % of kcal (DRI range starts at 20). */

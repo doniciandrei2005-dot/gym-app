@@ -16,7 +16,7 @@ import { energyBalance } from '../../rules/balance';
 import { stallStatus, type StatSession } from '../../rules/stats';
 import { BarChart } from './charts';
 import { useBodyLog, waistPair } from '../../data/bodylog';
-import { Loading } from '../ui';
+import { Info, Loading } from '../ui';
 
 const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
 const sgn = (x: number, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(d);
@@ -63,7 +63,7 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
     const date = sched.open;
     const fl = flagWeighIns(b.weighIns, b.trips, s.body);
     // A lift counts as stalled for 2 weeks if it was stalled on the check day and 14 days before.
-    const per = byExercise(t);
+    const per = byExercise(t, s.training.sore);
     const bw = bodyweightToday(t);
     const stalledAt = (sess: StatSession[], ex: TrainingData['exercises'][number], at: string) =>
       stallStatus(ex, sess.filter((x) => x.date < at), s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw }).stalled;
@@ -157,7 +157,7 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
 
       {parties.length > 0 && (
         <section class="card">
-          <h2 class="card-title">Party days</h2>
+          <h2 class="card-title">Party days <Info>Weight after a party is mostly water and food in the gut; it usually settles within 3 days.</Info></h2>
           {parties.map((p) => {
             const e = partyEffect(p.date, fl, b?.recovery ?? [], partyDates);
             return (
@@ -167,7 +167,6 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
               </div>
             );
           })}
-          <p class="hint">Weight after a party is mostly water and food in the gut; it usually settles within 3 days.</p>
         </section>
       )}
     </>
@@ -196,11 +195,10 @@ function EnergyBalance({ rows, maintenance, perWeek, kcalPerKg }: { rows: DayRow
   const word = e.balance < -50 ? 'under' : e.balance > 50 ? 'over' : 'about at';
   return (
     <section class="card">
-      <h2 class="card-title">Energy balance, last 30 days</h2>
+      <h2 class="card-title">Energy balance, last 30 days <Info>A gap between the two is usually water, glycogen or days not fully logged; muscle gain in a recomp also hides fat loss on the scale.</Info></h2>
       <div class="big-stat">{e.balance > 0 ? '+' : e.balance < 0 ? '−' : ''}{fmt(Math.abs(e.balance))}<small> kcal a day</small></div>
       <p class="stat-sub">{fmt(e.intake)} kcal a day over {e.days} logged days, {word} your maintenance of about {fmt(e.maintenance)}.</p>
       <p class="small">That predicts <strong>{sgn(e.expectedPerWeek, 2)} kg/week</strong>{e.actualPerWeek !== null ? <>; the scale trend is <strong>{sgn(e.actualPerWeek, 2)} kg/week</strong>.</> : '.'}</p>
-      <p class="hint">A gap between the two is usually water, glycogen or days not fully logged; muscle gain in a recomp also hides fat loss on the scale.</p>
     </section>
   );
 }

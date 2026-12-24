@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { save, withPending } from './outbox';
+import { all } from './training';
 import { median, type CheckinRow } from '../rules/checkin';
 
 export interface Checkin extends CheckinRow {
@@ -110,10 +111,11 @@ export function waistPair(d: BodyLog | null, date: string): { now: number; prev:
 
 /** Health heart rate readings (100 bpm and up, from migration 0009) since a date. Empty if not there yet. */
 export async function loadHr(since: string): Promise<{ t: string; v: number }[]> {
-  const { data, error } = await supabase!.from('health_samples').select('start_at,value').eq('kind', 'hr').is('deleted_at', null)
-    .gte('start_at', since + 'T00:00:00Z').order('start_at').limit(20000);
-  if (error) return [];
-  return (data ?? []).map((x) => ({ t: x.start_at as string, v: Number(x.value) }));
+  try {
+    const rows = await all<{ start_at: string; value: unknown }>((from, to) => supabase!.from('health_samples').select('start_at,value').eq('kind', 'hr').is('deleted_at', null)
+      .gte('start_at', since + 'T00:00:00Z').order('start_at').order('id').range(from, to));
+    return rows.map((x) => ({ t: x.start_at, v: Number(x.value) }));
+  } catch { return []; }
 }
 
 async function loadSteps(): Promise<{ date: string; steps: number }[]> {

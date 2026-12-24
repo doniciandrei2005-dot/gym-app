@@ -4,11 +4,12 @@ import type { TrainingData } from './training';
 import type { BodyData } from './body';
 import type { Cardio } from './bodylog';
 import { byExercise } from './stats';
+import type { SoreLift } from '../rules/sore';
 import { verdictFor, hadAlcohol } from '../rules/recovery';
 import { muscleWeights, sessionE1rm } from '../rules/stats';
 import { muscleFreshness, personalScale, cardioLoad, WINDOW_HOURS, type FreshSession, type Outing } from '../rules/freshness';
 import { dropOff, effortFactor } from '../rules/rest';
-import { formBySession, ridge, expectedStrength, ownScoreWeights, sleepDebt, STRENGTH_KEYS, type Fit } from '../rules/model';
+import { accuracy, type Accuracy, formBySession, ridge, expectedStrength, ownScoreWeights, sleepDebt, STRENGTH_KEYS, type Fit } from '../rules/model';
 
 const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: string }) => Date.parse(x.ended_at ?? x.started_at ?? `${x.date}T18:00:00`);
 /** Lighter days: "2 short", reduced, deload or break sessions (their exclude reason says so). */
@@ -33,11 +34,11 @@ export function freshSessions(d: TrainingData, cardio: Cardio[], strain?: Map<st
 }
 
 /** Your own recovery speed per muscle (see personalScale). */
-export function ownScales(d: TrainingData, maxReps: number) {
+export function ownScales(d: TrainingData, maxReps: number, sore?: SoreLift[]) {
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const sessById = new Map(d.sessions.map((x) => [x.id, x]));
   const outings: Outing[] = [];
-  for (const [exId, list] of byExercise(d)) {
+  for (const [exId, list] of byExercise(d, sore)) {
     const ex = exById.get(exId);
     if (!ex?.muscle) continue;
     for (const g of list) {
@@ -66,7 +67,9 @@ export interface Model {
   scales: Record<string, number>;
   learned: [string, { scale: number; pairs: number }][];
   fresh: Record<string, number>;
+  /** Null too when the last predictions were no better than guessing (see accuracy). */
   expected: ReturnType<typeof expectedStrength>;
+  accuracy: Accuracy | null;
   weights: ReturnType<typeof ownScoreWeights>;
   debt: number | null;
   /** The strength model and its inputs for any day, time and exercises (for the morning notification). */
@@ -93,7 +96,7 @@ export function briefModel(fit: Fit | null, x: Record<string, number | null>, go
  * strength for a session now on `plannedExercises`, your own score weights, and tonight's sleep debt.
  */
 export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[], s: Settings, today: string, now: number, planned: string[], strain?: Map<string, { factor: number }>): Model {
-  const own = ownScales(d, s.training.maxRepsForProjection);
+  const own = ownScales(d, s.training.maxRepsForProjection, s.training.sore);
   const scales = Object.fromEntries(Object.entries(own).map(([m, v]) => [m, v.scale]));
   const all = freshSessions(d, cardio, strain);
   const fresh = freshAt(all, now, scales);
@@ -121,7 +124,7 @@ export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[]
     };
   };
 
-  const form = formBySession(byExercise(d), d.exercises, s.training.maxRepsForProjection, null);
+  const form = formBySession(byExercise(d, s.training.sore), d.exercises, s.training.maxRepsForProjection, null);
   const rows: { id: string; date: string; x: Record<string, number | null>; y: number }[] = [];
   const scoreRows: { hrv?: number; restingHr?: number; sleep?: number; form: number }[] = [];
   for (const x of d.sessions) {
@@ -133,10 +136,11 @@ export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[]
     if (b) { const p = v(x.date).parts; scoreRows.push({ ...p, form: f }); }
   }
   const fit = ridge(rows, [...STRENGTH_KEYS]);
+  const acc = accuracy(rows);
   return {
     scales, learned: Object.entries(own).filter(([, x]) => Math.abs(x.scale - 1) >= 0.05),
-    fresh,
-    expected: planned.length ? expectedStrength(fit, features(today, now, planned)) : null,
+    fresh, accuracy: acc,
+    expected: planned.length && acc?.better !== false ? expectedStrength(fit, features(today, now, planned)) : null,
     weights: ownScoreWeights(scoreRows),
     debt: b ? sleepDebt(rec, today, goal) : null,
     fit, features, rows: rows.map((r) => ({ id: r.id, date: r.date, x: r.x, formPct: r.y })),

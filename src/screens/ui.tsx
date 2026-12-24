@@ -72,6 +72,18 @@ export function Switch({ label, hint, checked, onChange }: { label: string; hint
   );
 }
 
+/** A small i in a title: the explanation opens under it, so it is there when you want it and out of the way when you don't. */
+export function Info({ children }: { children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class={'info-btn' + (open ? ' on' : '')} aria-label={open ? 'Hide the explanation' : 'What is this?'} aria-expanded={open}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(!open); }}><span aria-hidden="true">i</span></button>
+      {open && <span class="info-text" role="note" onClick={(e) => e.stopPropagation()}>{children}</span>}
+    </>
+  );
+}
+
 /** While a screen loads: grey placeholder cards in the shape of content. With an error: the message. */
 export function Loading({ err }: { err?: string }) {
   if (err) return <section class="card empty">{err}</section>;

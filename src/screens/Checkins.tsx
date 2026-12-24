@@ -9,7 +9,7 @@ import { saveSettings } from '../lib/settings';
 import { localDate, fmtDay, uuid } from '../lib/dates';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { currentDue, median, navyBodyFat, leanMass } from '../rules/checkin';
-import { Sheet, Switch } from './ui';
+import { Info, Sheet, Switch } from './ui';
 
 const num = (v: string) => { const n = Number(v.replace(',', '.')); return v.trim() && n > 0 && n < 300 ? n : null; };
 const sgn = (x: number, d = 1) => (x > 0 ? '+' : x < 0 ? '−' : '±') + Math.abs(x).toFixed(d);
@@ -29,7 +29,7 @@ export function Checkins({ s, b }: { s: Settings; b: BodyData }) {
   return (
     <section class="card">
       <div class="card-head">
-        <h2 class="card-title">Check-ins</h2>
+        <h2 class="card-title">Check-ins <Info>Every {s.body.checkinEveryDays} days: morning, fasted, after the toilet. Body fat is the US Navy estimate (±3-4%).</Info></h2>
         {due && <span class={due.state === 'late' ? 'badge warn' : due.state === 'upcoming' ? 'badge' : 'badge ok'}>{DUE_TEXT[due.state]} {fmtDay(due.date, false)}</span>}
       </div>
       {err && <p class="note">{err}</p>}
@@ -57,7 +57,6 @@ export function Checkins({ s, b }: { s: Settings; b: BodyData }) {
         );
       })}
       {!list.length && <p class="muted">No check-ins yet.</p>}
-      <p class="hint">Every {s.body.checkinEveryDays} days: morning, fasted, after the toilet. Body fat is the US Navy estimate (±3-4%).</p>
       {open && <NewCheckin s={s} log={log} update={update} weight={weight} onClose={() => setOpen(false)} />}
       {sel && <Detail s={s} log={log} c={sel} first={first} onClose={() => setSel(null)} />}
     </section>

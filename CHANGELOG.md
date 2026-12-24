@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.62.0 (2026-12-24)
+Easier screens, more numbers (no migration).
+- Progress > Numbers: your numbers big on an overview you choose, the biggest moves of the last weeks, and one tab per topic (Training, Body, Food, Recovery, Cardio) with every number the app tracks: value, change, trend and range over 4 weeks, 12 weeks or 6 months. Every old chart is still there. New: strength index, strength for your weight, new bests, weight moved, sleep regularity, watts per heartbeat and more, and any two numbers compared side by side.
+- Today: one "Next up" list in the order of the day; finished items shrink to one line. The next 7 days show rides too, and on Sunday you can plan next week (training days, rest, party days).
+- Train: the day switch is on top and Start is always in view.
+- "This lift hurts" on an exercise's page: swap it or leave it out, then come back over two lighter sessions (60% and 80%). Those sessions don't count as stuck. After 3 weeks it advises having it looked at.
+- Tips: the 3 most pressing first, the rest under "All tips".
+- "Did it help?": a training or food change made from a tip is checked after 4 weeks against the strength growth of the 4 weeks before, and you keep it or put it back.
+- "Expected today" is judged on your last 10 sessions (Progress > Training > Strength predictions) and hidden on Train and in the morning message while it is no better than guessing "same as usual".
+- Food: empty meals take one line, Add food and Scan stay in reach, and copying a meal from another day moved into the add screen. Each meal shows its protein.
+- Explanations moved behind an "i", and everything you tap is at least 44 px high.
+- Fixed: Progress, food history and heart rate read at most 1,000 rows per request, so long histories were cut off; now all pages are read. Weekly cardio minutes no longer count the bike check twice.
+
 ## 0.61.0 (2026-12-24)
 Cardio revamp. Needs migration 0035_cardio_one_ride.sql before deploying.
 - One ride, one entry: a ride you log joins the Watch's workout of that day instead of standing next to it. The migration joins the old doubles too (the Watch's copy is hidden, not deleted).

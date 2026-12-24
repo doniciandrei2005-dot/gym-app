@@ -7,11 +7,11 @@ import type { Hr } from '../rules/cardiofit';
 import type { Workout } from './strain';
 import { suggestedDay } from './plan';
 import { verdictFor } from '../rules/recovery';
-import { outlook } from '../rules/habits5';
+import { outlook, type OutlookDay } from '../rules/habits5';
 import { tripDates } from '../rules/plan5';
 import { weekStart } from '../rules/stats';
 import { ownHrMax } from '../rules/cardiofit';
-import { weekPlan, type CardioPlan } from '../rules/cardioplan';
+import { countsAs, weekPlan, type CardioPlan } from '../rules/cardioplan';
 import { addDays, localDate } from '../lib/dates';
 
 const REST_KEY = 'gym:rest-hr';
@@ -22,22 +22,37 @@ export function storeRestHr(v: number) { localStorage.setItem(REST_KEY, String(v
 export const ageOf = (s: Settings) => (s.profile.birthYear ? new Date().getFullYear() - s.profile.birthYear : null);
 export const maxHrOf = (s: Settings, cardio: Cardio[]) => ownHrMax(cardio.map((c) => c.hr_peak), ageOf(s), s.profile.hrMax);
 
-/** Null until training, body and cardio have loaded. */
-export function cardioPlanFor(s: Settings, t: TrainingData | null, b: BodyData | null, log: BodyLog | null): CardioPlan | null {
+/** The lifting outlook of the next `n` days, with `rest` as the days you marked as rest. */
+export function daysAhead(s: Settings, t: TrainingData, b: BodyData, n: number, rest: string[], party: string[], checkinDue: string | null = null): OutlookDay[] {
+  const today = localDate(), sug = suggestedDay(t, s);
+  return outlook({
+    today, n, rotation: s.training.rotation, next: sug.dayType, inARow: sug.inARow, maxInARow: s.training.maxSessionsInARow,
+    trainedToday: t.sessions.some((x) => x.date === today), plannedRest: rest,
+    tripDays: tripDates(b.trips, today, addDays(today, n - 1)), partyDays: party, checkinDue,
+  });
+}
+
+/** Null until training, body and cardio have loaded. `week`: 1 plans the week after this one, from its Monday. */
+export function cardioPlanFor(s: Settings, t: TrainingData | null, b: BodyData | null, log: BodyLog | null, week: 0 | 1 = 0): CardioPlan | null {
   if (!t || !b || !log?.ready) return null;
-  const today = localDate();
-  const sug = suggestedDay(t, s);
+  const today = localDate(), next = addDays(weekStart(today), 7), from = week ? next : today;
   const done = t.sessions.filter((x) => x.date === today);
-  const days = outlook({
-    today, n: 8, rotation: s.training.rotation, next: sug.dayType, inARow: sug.inARow, maxInARow: s.training.maxSessionsInARow,
-    trainedToday: done.length > 0, plannedRest: s.training.plannedRest ?? [],
-    tripDays: tripDates(b.trips, today, addDays(today, 7)), partyDays: b.partyDates, checkinDue: null,
-  });
   return weekPlan({
-    today, monday: weekStart(today), days, liftedToday: done[done.length - 1]?.day_type ?? null, partyDates: b.partyDates,
-    verdict: verdictFor(b.recovery, today, { trips: b.trips, partyDates: b.partyDates }, s.recovery).verdict,
-    cardio: log.cardio, goal: s.cardio.goal, fb: s.cardio.fourByFour, hrMax: maxHrOf(s, log.cardio), hrRest: restHr(),
+    today: from, monday: weekStart(from), days: daysAhead(s, t, b, 16, s.training.plannedRest ?? [], b.partyDates).filter((d) => d.date >= from && d.date <= addDays(weekStart(from), 7)),
+    liftedToday: week ? null : done[done.length - 1]?.day_type ?? null, partyDates: b.partyDates,
+    verdict: week ? 'train' : verdictFor(b.recovery, today, { trips: b.trips, partyDates: b.partyDates }, s.recovery).verdict,
+    // Next week keeps its distance from a hard ride still planned for this one.
+    cardio: week ? [...log.cardio, ...(cardioPlanFor(s, t, b, log)?.days ?? []).map((d) => ({ date: d.date, kind: d.ride === 'hard' ? '4x4' : 'easy', minutes: 40, hr_avg: null }))] : log.cardio, goal: s.cardio.goal, fb: s.cardio.fourByFour, hrMax: maxHrOf(s, log.cardio), hrRest: restHr(),
   });
+}
+
+/** Rides per day for this week and next: planned ones, and today's when it is done. */
+export function rideDays(s: Settings, t: TrainingData | null, b: BodyData | null, log: BodyLog | null): Map<string, 'hard' | 'easy' | 'done'> {
+  const out = new Map<string, 'hard' | 'easy' | 'done'>();
+  for (const w of [0, 1] as const) for (const d of cardioPlanFor(s, t, b, log, w)?.days ?? []) out.set(d.date, d.ride);
+  const today = localDate();
+  if (log?.cardio.some((c) => c.date === today && countsAs(c, maxHrOf(s, log.cardio), restHr()))) out.set(today, 'done');
+  return out;
 }
 
 const ms = (x: string | null | undefined) => (x ? Date.parse(x) : NaN);

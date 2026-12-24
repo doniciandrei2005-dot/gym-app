@@ -3,18 +3,21 @@
 import { moveFirst } from '../rules/strengthbalance';
 import { LIBRARY, fromLibrary } from '../data/library';
 import { useMemo, useState } from 'preact/hooks';
-import { useSettings, saveSettings } from '../lib/settings';
+import { useSettings, saveSettings, saveSettingsLive } from '../lib/settings';
+import { addTrial, judge, TRIAL_DAYS, type Growth, type Trial } from '../rules/trials';
+import { afterOf, trialFor, undoTrial } from '../data/trials';
 import { useBody } from '../data/body';
-import { useTraining, storeCache } from '../data/training';
+import { useTraining, storeCache, type TrainingData } from '../data/training';
+import type { Settings } from '../config/defaults';
 import { save } from '../data/outbox';
 import { useFood, saveTarget } from '../data/food';
 import { useBodyLog } from '../data/bodylog';
 import { tipsFrom, useSnoozed } from '../data/tips';
-import { visible, SOURCES, type Tip, type TipGroup } from '../rules/tips';
+import { topTips, visible, SOURCES, type Tip, type TipGroup } from '../rules/tips';
 import { targetFor, type Target } from '../rules/nutrition';
-import { localDate, uuid, addDays } from '../lib/dates';
+import { localDate, uuid, addDays, fmtDay } from '../lib/dates';
 import { go } from '../lib/route';
-import { Loading } from './ui';
+import { Info, Loading } from './ui';
 
 const GROUPS: [TipGroup, string, string][] = [
   ['now', 'Now', 'For today'],
@@ -30,6 +33,7 @@ export function Tips() {
   const [f, , updateFood] = useFood();
   const [log] = useBodyLog();
   const [snoozed, snooze, unsnooze] = useSnoozed(s?.tips.snoozeDays ?? 7);
+  const [all, setAll] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const tips = useMemo(() => (s && t ? tipsFrom(s, t, b, f, log) : null), [s, t, b, f, log]);
@@ -38,7 +42,22 @@ export function Tips() {
   const shown = visible(tips, snoozed, today);
   const hidden = tips.filter((x) => !shown.includes(x));
 
+  const trials = s.tips.trials ?? [];
+  const saveTrials = (l: Trial[]) => saveSettingsLive({ tips: { trials: l } }).catch(() => {});
+  /** Makes the change, and starts its four-week check. */
   function apply(tip: Tip) {
+    const trial = t && trialFor(tip, t, f, s!);
+    change(tip);
+    if (!trial || !t) return;
+    const a = tip.apply!;
+    if (a.kind === 'swap') {
+      const id = t.slots.find((x) => trial.undo!.slots!.some((u) => u.id === x.id))?.exercise_id;
+      if (!id || id === a.from) return;
+      trial.lifts = [id]; trial.undo!.retire = id;
+    }
+    saveTrials(addTrial(trials, trial));
+  }
+  function change(tip: Tip) {
     const a = tip.apply;
     if (a?.kind === 'deload') { saveSettings({ training: { deloadUntil: addDays(today, 6) } }).catch(() => {}); return; }
     if (a?.kind === 'scoreWeights') { saveSettings({ recovery: { weights: a.weights } }).catch(() => {}); return; }
@@ -110,17 +129,25 @@ export function Tips() {
     updateFood(saveTarget(f, row));
   }
 
+  const top = topTips(shown), rest = shown.filter((x) => !top.includes(x));
+  const card = (tip: Tip) => <TipCard key={tip.id} tip={tip} open={open === tip.id} onToggle={() => setOpen(open === tip.id ? null : tip.id)}
+    onSnooze={() => snooze(tip.id)} onApply={() => apply(tip)} days={s.tips.snoozeDays} />;
   return (
     <>
-      <p class="muted small-left">Rules from published studies and your own data. Nothing changes until you tap.</p>
-      {GROUPS.map(([g, title, sub]) => {
-        const list = shown.filter((x) => x.group === g);
+      {t && <Trials t={t} s={s} trials={trials} onAnswer={(x, as, after) => {
+        if (as === 'undone') undoTrial(x, t, f, updateFood);
+        saveTrials(trials.map((y) => (y.id === x.id ? { ...y, done: { on: today, as, after } } : y)));
+      }} />}
+      {top.length > 0 && <h2 class="tips-head">{top.length === 1 ? 'Do this first' : `Top ${top.length}`} <Info>Rules from published studies and your own data, the most pressing first. Nothing changes until you tap a button, and a change to your training or food is checked after {TRIAL_DAYS / 7} weeks.</Info></h2>}
+      {top.map(card)}
+      {rest.length > 0 && <button class="secondary all-tips" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show only the top tips' : `All tips (${rest.length} more)`}</button>}
+      {all && GROUPS.map(([g, title, sub]) => {
+        const list = rest.filter((x) => x.group === g);
         if (!list.length) return null;
         return (
           <section class="tips-group">
             <h2 class="tips-head">{title} <small class="muted">{sub}</small></h2>
-            {list.map((tip) => <TipCard tip={tip} open={open === tip.id} onToggle={() => setOpen(open === tip.id ? null : tip.id)}
-              onSnooze={() => snooze(tip.id)} onApply={() => apply(tip)} days={s.tips.snoozeDays} />)}
+            {list.map(card)}
           </section>
         );
       })}
@@ -130,6 +157,59 @@ export function Tips() {
           <button class="link" onClick={() => setShowHidden(!showHidden)}>{showHidden ? 'Hide' : 'Show'} {hidden.length} tip{hidden.length > 1 ? 's' : ''} set to "Not now"</button>
           {showHidden && hidden.map((tip) => (
             <div class="list-row"><span>{tip.title}</span><button class="small-btn" onClick={() => unsnooze(tip.id)}>Show again</button></div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+const pc = (g: Growth) => `${g.pct > 0 ? '+' : g.pct < 0 ? '−' : ''}${Math.abs(g.pct).toFixed(1)}%`;
+const RESULT = {
+  better: ['It helped', 'good', 'Keep it.'],
+  worse: ['It did not help', 'warn', 'Strength grew more slowly than before.'],
+  same: ['No clear difference', 'info', 'The change is inside the normal ups and downs. Keep it if you like it.'],
+  unclear: ['Not enough sessions to tell', 'info', 'It needs 4 counted sessions of a lift before and after the change.'],
+} as const;
+
+/** "Did it help?" (idea 98): changes ready to judge, the ones still running, and past answers. */
+function Trials({ t, s, trials, onAnswer }: { t: TrainingData; s: Settings; trials: Trial[]; onAnswer: (x: Trial, as: 'kept' | 'undone' | 'closed', after: Growth | null) => void }) {
+  const [past, setPast] = useState(false);
+  const today = localDate();
+  const now = trials.filter((x) => !x.done).map((x) => ({ x, v: judge(x, afterOf(x, t, s), today) }));
+  const running = now.flatMap(({ x, v }) => (v.state === 'running' ? [{ x, until: v.until }] : []));
+  const done = trials.filter((x) => x.done);
+  return (
+    <>
+      {now.map(({ x, v }) => {
+        if (v.state !== 'due') return null;
+        const [title, tone, text] = RESULT[v.result];
+        return (
+          <article class={'card tip trial tone-' + tone}>
+            <p class="tip-link">Did it help? Since {fmtDay(x.at, false)}</p>
+            <p class="tip-title">{x.title}: {title.toLowerCase()}</p>
+            {v.after && x.before && (
+              <div class="trial-nums">
+                <div><span class="stat-label">4 weeks before</span><strong class="stat-num">{pc(x.before)}</strong></div>
+                <div><span class="stat-label">Since the change</span><strong class={'stat-num ' + (v.result === 'better' ? 'ok-text' : v.result === 'worse' ? 'warn-text' : '')}>{pc(v.after)}</strong></div>
+              </div>
+            )}
+            <p class="tip-body">{text} <Info>Strength growth per 4 weeks of the {x.lifts.length === 1 ? 'lift' : `${x.lifts.length} lifts`} this touched, from counted sessions. Only a difference bigger than the usual spread counts as a result. Other things changed in these weeks too, so read it as a hint, not proof.</Info></p>
+            <div class="row-gap">
+              {x.undo && <button class={v.result === 'worse' ? 'primary' : 'secondary'} onClick={() => onAnswer(x, 'undone', v.after)}>Put it back</button>}
+              <button class={v.result === 'worse' && x.undo ? 'secondary' : 'primary'} onClick={() => onAnswer(x, x.undo ? 'kept' : 'closed', v.after)}>{x.undo ? 'Keep it' : 'OK'}</button>
+            </div>
+          </article>
+        );
+      })}
+      {(running.length > 0 || done.length > 0) && (
+        <section class="card">
+          {running.length > 0 && <h2 class="card-title">Being checked <Info>Changes you made from a tip. {TRIAL_DAYS / 7} weeks later the app compares your strength before and after, and you keep the change or put it back.</Info></h2>}
+          {running.map(({ x, until }) => <div class="list-row"><span>{x.title}</span><span class="muted small nowrap">result {fmtDay(until, false)}</span></div>)}
+          {done.length > 0 && <button class="link" aria-expanded={past} onClick={() => setPast(!past)}>{past ? 'Hide' : 'Show'} {done.length} past result{done.length === 1 ? '' : 's'}</button>}
+          {past && [...done].reverse().map((x) => (
+            <div class="list-row"><span>{x.title}<small class="muted block">{fmtDay(x.at, false)} · {x.done!.as === 'undone' ? 'put back' : x.done!.as === 'kept' ? 'kept' : 'done'}</small></span>
+              {x.before && x.done!.after && <span class="small nowrap">{pc(x.before)} → <strong>{pc(x.done!.after)}</strong></span>}</div>
           ))}
         </section>
       )}

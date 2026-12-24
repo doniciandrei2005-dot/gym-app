@@ -14,25 +14,29 @@ import { save } from '../data/outbox';
 import { verdictFor, askFeel, FEEL_WORD, type Verdict } from '../rules/recovery';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { minutesPerSet } from '../rules/estimate';
-import { localDate, fmtDay } from '../lib/dates';
-import { go } from '../lib/route';
+import { addDays, localDate, fmtDay } from '../lib/dates';
+import { go, goStats } from '../lib/route';
 import type { Settings } from '../config/defaults';
 import { ScoreBar, scoreColor } from './ScoreBar';
 import { Loading, Sheet } from './ui';
 import { saveSettings } from '../lib/settings';
-import { todayLayout, moveCard, TODAY_CARDS, TODAY_LABEL, type TodayCard } from '../rules/todaycards';
+import { todayLayout, moveCard, NEXT_CARDS, TODAY_CARDS, TODAY_LABEL, type TodayCard } from '../rules/todaycards';
 import { useFood, saveDay, type FoodData } from '../data/food';
 import { dayTotals, creatineStreak } from '../rules/nutrition';
 import { useBodyLog, type BodyLog } from '../data/bodylog';
 import { useGame } from '../data/game';
 import { GameCard, CheckinReveal, setIconBadge } from './Game';
 import { currentDue } from '../rules/checkin';
+import { nextUp, type Todo, type TodoKey } from '../rules/nextup';
+import { countsAs } from '../rules/cardioplan';
+import { weekStart } from '../rules/stats';
+import { PlanWeek } from './today/PlanWeek';
 import { nextWatts } from '../rules/cardio';
-import { cardioPlanFor } from '../data/cardioplan';
+import { cardioPlanFor, maxHrOf, restHr } from '../data/cardioplan';
 import { SleepCard } from './today/SleepSteps';
 import { DrinksCard } from './today/Drinks';
 import { MovementCard } from './today/Movement';
-import { WeighCard } from './today/Weigh';
+import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
@@ -112,7 +116,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const card = (k: TodayCard) => {
     switch (k) {
       case 'game': return game && s.game.enabled ? <GameCard g={game} /> : null;
-      case 'weigh': return <WeighCard d={d} s={s} update={update} />;
+      case 'weigh': return <WeighCard d={d} s={s} update={update} onSkip={() => setTick((n) => n + 1)} />;
       case 'sleep': return <SleepCard d={d} s={s} />;
       case 'next': return (
           active ? (
@@ -144,7 +148,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
           </section>
         ));
       case 'glance': return <Glance s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
-      case 'outlook': return <Outlook s={s} t={t} b={d} log={log} />;
+      case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} onPlanned={() => setPlanned(true)} />;
       case 'drinks': return <DrinksCard d={d} s={s} weight={avg.avg} update={update}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
       case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} />;
@@ -153,8 +157,68 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       case 'cardio': return <CardioCard s={s} log={log} t={t} b={d} />;
     }
   };
-  // The level card sits above the headline while it is first in your order (as before); anywhere else, below it.
-  const gameOnTop = shown[0] === 'game';
+  // Next up: the cards that ask something of you share one place. The first open one shows whole, the rest are lines,
+  // and what is done shrinks to one line. Hidden cards stay hidden unless they need you.
+  const [, setTick] = useState(0);
+  const [focus, setFocus] = useState<TodayCard | null>(null);
+  const [planned, setPlanned] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const hour = new Date().getHours();
+  const on = (k: TodayCard) => shown.includes(k);
+  const rides = log?.ready && on('cardio') ? cardioPlanFor(s, t, d, log) : null;
+  const rode = (log?.cardio ?? []).some((c) => c.date === today && countsAs(c, maxHrOf(s, log!.cardio), restHr()));
+  const due = log?.ready ? currentDue(today, log.checkins, s.body) : null;
+  const checkedIn = !!log?.checkins.some((c) => c.date === today && !c.skipped);
+  const foodDay = f?.days.find((x) => x.date === today) ?? null;
+  const restDay = v.verdict === 'rest' || !!tooMany || (s.training.plannedRest ?? []).includes(today);
+  const nextMonday = addDays(weekStart(today), 7);
+  const sunday = addDays(nextMonday, -1) === today;
+  const morningDone = !!row?.illness && (!feelAsk || row.feel != null) && !rhrAsk;
+  const dayName = (k: string) => DAY_LABEL[k] ?? k;
+  const todos = nextUp([
+    on('weigh') && (weighedToday ? { key: 'weigh', label: 'Weighed in', state: 'done' } : weighOpen(d, s) && { key: 'weigh', label: 'Weigh in', detail: 'After the toilet, before you eat or drink', state: 'todo' }),
+    on('checkin') && { key: 'checkin', label: morningDone ? 'Morning check-in' : 'This morning', detail: 'Illness, soreness and last night', state: morningDone ? 'done' : 'todo' },
+    on('due') && (checkedIn ? { key: 'due', label: 'Tape and photos', state: 'done' } : due && ['soon', 'today', 'late'].includes(due.state) && { key: 'due', label: 'Tape and photos', detail: due.state === 'late' ? `Was due ${fmtDay(due.date, false)}` : due.state === 'today' ? 'Due today' : `Due ${fmtDay(due.date, false)}`, state: due.state === 'soon' ? 'soft' : 'todo' }),
+    on('next') && (active ? { key: 'session', label: `${dayName(active.dayType)} in progress`, state: 'todo' } : doneToday.length ? { key: 'session', label: `${doneToday.map((x) => dayName(x.day_type)).join(' + ')} done`, state: 'done' }
+      : next && { key: 'session', label: dayName(next.dayType), detail: restDay ? 'Rest is better today' : pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : 'Today\'s session', state: restDay ? 'soft' : 'todo' }),
+    on('cardio') && (rode ? { key: 'ride', label: 'Ride done', state: 'done' } : rides?.today && { key: 'ride', label: rides.today === 'hard' ? '4x4 ride' : 'Easy ride', detail: rides.today === 'hard' ? 'Best day for the hard one' : '20 to 45 min, talking pace', state: 'todo' }),
+    !!f && !!checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && { key: 'target', label: 'Calorie target check', detail: 'Ready: takes a minute', state: 'todo' },
+    sunday && (planned || s.training.weekPlanned === nextMonday ? { key: 'plan', label: 'Next week planned', state: 'done' } : { key: 'plan', label: 'Plan next week', detail: 'Rest days, rides, parties and trips', state: 'todo' }),
+    !!f && { key: 'creatine', label: foodDay?.creatine ? 'Creatine' : 'Take creatine', state: foodDay?.creatine ? 'done' : 'todo' },
+    !!f && hour >= 20 && f.entries.some((e) => e.date === today) && (foodDay?.status === 'logged' ? { key: 'finish', label: 'Food log finished', state: 'done' } : { key: 'finish', label: 'Finish today\'s food log', detail: 'So today counts in your averages', state: 'todo' }),
+  ], { hour, ask: needed.length > 0, running: !!active });
+  const CARD_OF: Partial<Record<TodoKey, TodayCard>> = { weigh: 'weigh', checkin: 'checkin', due: 'due', session: 'next', ride: 'cardio' };
+  const run = async (k: TodoKey) => {
+    const c = CARD_OF[k];
+    if (c) { setFocus(c === focus ? null : c); return; }
+    if (k === 'target') goStats('Food');
+    else if (k === 'plan') setPlanOpen(true);
+    else if (k === 'finish') go('food');
+    else if (k === 'creatine' && f) updateFood(await saveDay(f, today, { creatine: !foodDay?.creatine }));
+  };
+  const firstCard = focus ?? (todos.first ? CARD_OF[todos.first.key] ?? null : null);
+  const isOpen = (k: TodoKey) => !!firstCard && CARD_OF[k] === firstCard;
+  const lines = [todos.first, ...todos.then].filter((x): x is Todo => !!x && !isOpen(x.key));
+  const nextBlock = (
+    <div class="nextup">
+      <h2 class="section-title">{todos.first ? 'Next up' : 'Nothing left to do today'}</h2>
+      {firstCard && card(firstCard)}
+      {(lines.length > 0 || todos.done.length > 0) && (
+        <section class="card nextup-list">
+          {lines.map((x) => (
+            <button class={'nu-row' + (x.state === 'soft' ? ' soft' : '')} onClick={() => run(x.key)}>
+              <span class="nu-box" aria-hidden="true" />
+              <span>{x.label}{x.detail && <small class="muted">{x.detail}</small>}</span>
+              <span class="nu-go" aria-hidden="true">{x.key === 'creatine' ? 'Tap when taken' : '›'}</span>
+            </button>
+          ))}
+          {todos.done.length > 0 && <div class="nu-done">{todos.done.map((x) => <button onClick={() => run(x.key)}>✓ {x.label}</button>)}</div>}
+        </section>
+      )}
+    </div>
+  );
+  // The level card sits above the headline while you have put it first yourself; otherwise it comes after Next up.
+  const gameOnTop = !!layout.order && shown[0] === 'game';
 
   return (
     <>
@@ -197,7 +261,9 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       </section>
 
       <CoachSuggestions />
-      {shown.filter((k) => !(gameOnTop && k === 'game')).map((k) => <Fragment key={k}>{card(k)}</Fragment>)}
+      {nextBlock}
+      {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onRest={() => {}} onClose={() => { setPlanOpen(false); setPlanned(true); }} />}
+      {shown.filter((k) => !(gameOnTop && k === 'game') && !NEXT_CARDS.includes(k)).map((k) => <Fragment key={k}>{card(k)}</Fragment>)}
       <button class="link edit-today" onClick={() => setEditing(true)}>Edit Today's cards</button>
       {editing && <EditCards layout={layout} onClose={() => setEditing(false)} onChange={(l) => { setLayout(l); saveSettings({ today: l }).catch(() => {}); }} />}
     </>
@@ -210,15 +276,15 @@ function EditCards({ layout, onChange, onClose }: { layout: { order?: string[]; 
   const hidden = new Set(layout.hidden);
   return (
     <Sheet title="Today's cards" onClose={onClose} closeLabel="Done">
-      <p class="hint">The score card stays at the top. Hidden cards still come back while they need you (the morning check-in when the numbers look off).</p>
+      <p class="hint">The score card stays at the top, then Next up, which holds the to-do cards in the order of the day. Hidden cards still come back while they need you (the morning check-in when the numbers look off).</p>
       <ul class="card-order">
         {order.map((k, i) => (
           <li>
             <label class="card-order-name"><input type="checkbox" checked={!hidden.has(k)}
               onChange={(e) => { const on = (e.target as HTMLInputElement).checked; onChange({ order, hidden: on ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] }); }} />
               {TODAY_LABEL[k]}</label>
-            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} up`} disabled={i === 0} onClick={() => onChange({ order: moveCard(order, k, -1), hidden: layout.hidden })}>↑</button>
-            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} down`} disabled={i === order.length - 1} onClick={() => onChange({ order: moveCard(order, k, 1), hidden: layout.hidden })}>↓</button>
+            {NEXT_CARDS.includes(k) ? <span class="muted small">in Next up</span> : <><button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} up`} disabled={i === 0} onClick={() => onChange({ order: moveCard(order, k, -1), hidden: layout.hidden })}>↑</button>
+            <button class="icon-sm" aria-label={`Move ${TODAY_LABEL[k]} down`} disabled={i === order.length - 1} onClick={() => onChange({ order: moveCard(order, k, 1), hidden: layout.hidden })}>↓</button></>}
           </li>
         ))}
       </ul>
@@ -339,7 +405,7 @@ function Glance({ s, f, update, log, weight, weightLow, weighedToday, parties, a
             {took ? 'Creatine taken' : 'Creatine'}{streak > 1 ? ` · ${streak} days` : ''}
           </button>
           {checkSchedule(today, s.nutrition.targetCheck, f.targets)?.open && (
-            <button class="link" onClick={() => go('stats')}>Target check ready</button>
+            <button class="link" onClick={() => goStats('Food')}>Target check ready</button>
           )}
         </div>
       )}

@@ -38,7 +38,7 @@ export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today
     for (const [id, sets] of groups) L.push(`  ${name(id)}: ${sets.join(', ')}`);
   }
 
-  const per = byExercise(t);
+  const per = byExercise(t, s.training.sore);
   const flags: string[] = [];
   for (const ex of t.exercises.filter((e) => e.active)) {
     const st = stallStatus(ex, per.get(ex.id) ?? [], s.training.maxRepsForProjection, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw: bodyweightToday(t) });

@@ -20,7 +20,7 @@ import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { weekBudget } from '../rules/balance';
 import { eatingStyle, mealPart, closeGap, goalFrom, dayPlan, type GapItem, type GapPlan } from '../rules/gap';
 import { fibreSaltDay, fibreTarget } from '../rules/fibresalt';
-import { Sheet, Switch, Loading, primeKeyboard } from './ui';
+import { Info, Sheet, Switch, Loading, primeKeyboard } from './ui';
 import type { Settings } from '../config/defaults';
 
 const SOURCE: Record<string, string> = { own: '', off: 'Open Food Facts', usda: 'USDA', import: '' };
@@ -151,25 +151,25 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         )}
         {budget && weekView ? (
           <div class="week-budget">
-            <div class="row-between"><span>Calories left this week</span><strong>{fmt(budget.kcalLeft)} kcal</strong></div>
+            <div class="row-between"><span>Calories left this week <Info>Week from Monday at {fmt(budget.weekKcal / 7)} kcal a day. A day you didn't log counts at the target, so it doesn't free up calories.</Info></span><strong>{fmt(budget.kcalLeft)} kcal</strong></div>
             <div class="row-between"><span>Protein left this week</span><strong>{fmt(Math.max(0, budget.proteinLeft))} g</strong></div>
             <div class="row-between"><span>Each day from today ({budget.daysLeft} days)</span><strong>{fmt(budget.perDay)} kcal</strong></div>
-            <p class="hint">Week from Monday at {fmt(budget.weekKcal / 7)} kcal a day. A day you didn't log counts at the target, so it doesn't free up calories.</p>
+
           </div>
         ) : target && <Bars t={t} target={target} week={week} />}
         {!weekView && target && <FibreSalt entries={entries} kcalTarget={target.kcal} s={s} />}
-        {week && <p class="hint">{target ? 'Small bars on the right: average of the last 7 days' : 'Last 7 days'}: {fmt(week.kcal)} kcal and {week.protein} g protein a day ({week.n} day{week.n === 1 ? '' : 's'} logged).</p>}
+        {week && <p class="week-avg small">7-day average <strong>{fmt(week.kcal)}</strong> kcal, <strong>{week.protein}</strong> g protein {target && <Info>From {week.n} logged day{week.n === 1 ? '' : 's'}. The small bars on the right show it for each number.</Info>}</p>}
         {target?.cycled && <p class="hint">{target.cycled === 'up' ? `Training day: +${s.nutrition.cycling!.plus} kcal, as carbs.` : 'Rest day: a little less, as carbs; the week adds up the same.'}</p>}
         {spread && entries.length > 0 && (
-          <p class="hint protein-spread">Protein in {spread.dose} g doses: <strong>{spread.hit} of {spread.of}</strong> meals{' '}
-            ({spread.per.filter((m) => m.g > 0).map((m) => `${m.label.toLowerCase()} ${m.g} g`).join(', ')}). Four doses spread out build a little more muscle than the same protein in two.</p>
+          <p class="protein-spread small">Protein in {spread.dose} g doses: <strong>{spread.hit} of {spread.of}</strong> meals{' '}
+            ({spread.per.filter((m) => m.g > 0).map((m) => `${m.label.toLowerCase()} ${m.g} g`).join(', ')}) <Info>Four doses spread out build a little more muscle than the same protein in two.</Info></p>
         )}
         {t.carbsAreTotal && <p class="hint">Carbs on this day are total carbs (Cronometer before 16 Nov), not net.</p>}
-        <div class="row-gap" style="margin-top:0.5rem">
-          <button class="primary" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }); }}>Add food</button>
+        <div class="row-gap food-more">
           {date === today && target && t.basis !== 'estimate' && target.kcal - t.kcal > 0 && <button class="secondary" onClick={() => setOpen({ kind: 'fits' })}>What fits?</button>}
           {!entries.length && t.basis !== 'estimate' && <button class="secondary" onClick={() => setOpen({ kind: 'copy', meal: null })}>Copy a day</button>}
-          <button class="secondary" onClick={() => setOpen({ kind: 'estimate' })}>{t.basis === 'estimate' ? 'Edit estimate' : 'Estimate day'}</button>
+          {date === today && <button class="secondary" onClick={() => setOpen({ kind: 'shop' })}>Shopping</button>}
+          <button class="secondary" onClick={() => setOpen({ kind: 'estimate' })}>{t.basis === 'estimate' ? 'Edit estimate' : 'Estimate'}</button>
           {t.basis === 'entries' && date < today && (
             <button class={day?.status === 'partly' ? 'toggle on' : 'toggle'} aria-pressed={day?.status === 'partly'} onClick={() => setDay({ status: day?.status === 'partly' ? null : 'partly' })}>Meals missing</button>
           )}
@@ -185,17 +185,33 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           <p class="hint" style="margin-top:0.5rem">Day finished ✓ It now counts as a complete day: on or off target, the weekly numbers and the maintenance estimate.{' '}
             <button class="link" onClick={() => setDay({ status: null })}>Reopen day</button></p>
         )}
-        {date === today && <button class="link center-link" style="margin-top:0.4rem" onClick={() => setOpen({ kind: 'shop' })}>Shopping list for the week</button>}
       </section>
 
       {s.nutrition.meals.map((m) => {
         const es = entries.filter((e) => e.meal === m.key);
-        const kcal = es.reduce((a, e) => a + e.kcal, 0);
+        const kcal = es.reduce((a, e) => a + e.kcal, 0), prot = es.reduce((a, e) => a + e.protein, 0);
+        const mine = usual.filter((u) => u.meal === m.key);
+        const add = () => { primeKeyboard(); setOpen({ kind: 'add', meal: m.key }); };
+        // Nothing eaten yet: one line, with your usual meal as a tap.
+        if (!es.length) return (
+          <section class="card meal meal-empty">
+            <div class="row-between"><h2 class="card-title">{m.label}</h2><button class="add-plus" aria-label={`Add food to ${m.label.toLowerCase()}`} onClick={add}>+</button></div>
+            {mine.length > 0 && (
+              <div class="chips usual-meals">
+                {mine.map((u) => (
+                  <button class="chip" onClick={() => addUsual(m.key, u.foods.map((x) => x.foodId))} aria-label={`Add your usual: ${u.foods.map((x) => x.name).join(', ')}`}>
+                    ⟳ {u.foods.map((x) => short(x.name)).join(' + ')}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        );
         return (
           <section class="card meal">
             <div class="row-between">
               <h2 class="card-title">{m.label}</h2>
-              <span class="muted small">{es.length ? `${fmt(kcal)} kcal` : ''}</span>
+              <span class="meal-sum"><strong>{fmt(kcal)}</strong> kcal · <strong>{fmt(prot)}</strong> g P</span>
             </div>
             {es.map((e) => (
               <button class="list-row" onClick={() => setOpen({ kind: 'entry', entry: e })}>
@@ -203,24 +219,19 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
                 <span class="food-num"><strong>{fmt(e.kcal)}</strong><small class="muted block">{Math.round(e.protein)} g P</small></span>
               </button>
             ))}
-            {!es.length && usual.some((u) => u.meal === m.key) && (
-              <div class="chips usual-meals">
-                {usual.filter((u) => u.meal === m.key).map((u) => (
-                  <button class="chip" onClick={() => addUsual(m.key, u.foods.map((x) => x.foodId))} aria-label={`Add your usual: ${u.foods.map((x) => x.name).join(', ')}`}>
-                    ⟳ {u.foods.map((x) => short(x.name)).join(' + ')}
-                  </button>
-                ))}
-              </div>
-            )}
             <div class="row-between">
-              <button class="link" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: m.key }); }}>+ Add food</button>
-              {date !== today && es.length > 0
-                ? <button class="link" onClick={() => copyToToday(es)}>Copy to today</button>
-                : <button class="link" onClick={() => setOpen({ kind: 'copy', meal: m.key })}>Copy from another day</button>}
+              <button class="link" onClick={add}>+ Add food</button>
+              {date !== today && <button class="link" onClick={() => copyToToday(es)}>Copy to today</button>}
             </div>
           </section>
         );
       })}
+      {t.basis !== 'estimate' && (
+        <div class="start-bar food-bar">
+          <button class="primary big" onClick={() => { primeKeyboard(); setOpen({ kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }); }}>Add food</button>
+          <button class="primary big" onClick={() => setOpen({ kind: 'scan', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) })}>Scan</button>
+        </div>
+      )}
 
       {open?.kind === 'add' && (
         <AddSheet d={d} s={s} meal={open.meal} onClose={close} added={added}
@@ -228,6 +239,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           onRecipes={() => setOpen({ kind: 'recipes', meal: open.meal })}
           onNew={(name) => setOpen({ kind: 'new', meal: open.meal, name })}
           onQuick={() => setOpen({ kind: 'quick', meal: open.meal })}
+          onMeal={(meal) => setOpen({ kind: 'add', meal })} onCopy={() => setOpen({ kind: 'copy', meal: open.meal })}
           onScan={() => setOpen({ kind: 'scan', meal: open.meal })} />
       )}
       {open?.kind === 'scan' && <ScanSheet onClose={close} onCode={(code) => onBarcode(open.meal, code)} />}
@@ -438,8 +450,8 @@ function amountText(e: Entry): string {
 
 // ---------------------------------------------------------------- add: search and recents
 
-function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick, onScan, onRecipes }: {
-  d: FoodData; s: Settings; meal: string; added: string[]; onClose: () => void; onPick: (f: FoodRow) => void; onRepeat: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void;
+function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick, onScan, onRecipes, onMeal, onCopy }: {
+  d: FoodData; s: Settings; meal: string; added: string[]; onClose: () => void; onPick: (f: FoodRow) => void; onRepeat: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void; onMeal: (m: string) => void; onCopy: () => void;
 }) {
   const [q, setQ] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -455,7 +467,8 @@ function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick
   return (
     <Sheet full title={`Add to ${label.toLowerCase()}`} onClose={onClose} closeLabel={added.length ? 'Done' : 'Cancel'}>
       {added.length > 0 && <p class="added-note" role="status">✓ Added {added.length === 1 ? added[0] : `${added.length} foods: ${added.slice(-3).join(', ')}`}</p>}
-      <div class="add-row" style="margin-top:0">
+      <MealPicker s={s} value={meal} onChange={onMeal} />
+      <div class="add-row">
         <input ref={searchRef} type="search" placeholder="Search foods" aria-label="Search foods" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
         <button class="primary" onClick={onScan}>Scan</button>
       </div>
@@ -481,9 +494,10 @@ function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick
       ))}
       {q.trim() && !results.length && !raw.length && <p class="muted">Nothing matches. Add it as a new food below.</p>}
       {!q.trim() && !recents.length && <p class="muted">Your foods appear here once you have added a few. Start with a new food or a quick add.</p>}
-      <div class="row-gap" style="margin-top:0.75rem">
+      <div class="btn-grid">
         <button class="secondary" onClick={() => onNew(q.trim())}>New food</button>
         <button class="secondary" onClick={onRecipes}>Recipes</button>
+        <button class="secondary" onClick={onCopy}>Copy another day</button>
         <button class="secondary" onClick={onQuick}>Quick add</button>
       </div>
     </Sheet>

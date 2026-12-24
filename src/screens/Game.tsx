@@ -16,7 +16,7 @@ import { levelFrom, muscleLevel, monthRecap, titleFor, chapters, xpByDay, type G
 import { series, change, muscleWeights } from '../rules/stats';
 import { addDays, localDate, fmtDay } from '../lib/dates';
 import { go } from '../lib/route';
-import { Loading } from './ui';
+import { Info, Loading } from './ui';
 
 const n = (x: number) => x.toLocaleString('en-GB');
 
@@ -290,7 +290,7 @@ function MuscleLevels({ s, t }: { s: Settings; t: TrainingData }) {
 
 /** Strength change per muscle since the start date (main muscle counts 1, others 0.5), as on Stats › Strength. */
 export function muscleChanges(t: TrainingData, s: Settings): Record<string, number | null> {
-  const per = byExercise(t), bw = bodyweightToday(t), from = s.body.startDate;
+  const per = byExercise(t, s.training.sore), bw = bodyweightToday(t), from = s.body.startDate;
   const acc: Record<string, { sum: number; w: number }> = {};
   for (const ex of t.exercises.filter((e) => e.active)) {
     const c = change(series(ex, per.get(ex.id) ?? [], s.training.maxRepsForProjection, bw), from);
@@ -361,7 +361,7 @@ function Chapters({ g, s, t, b, log }: { g: GameState; s: Settings; t: TrainingD
     const xp = [...xpByDay(g, ch.start, end).values()].reduce((a, v) => a + v, 0);
     const before = [...xpByDay(g, g.start, addDays(ch.start, -1)).values()].reduce((a, v) => a + v, 0);
     const L = s.game.level;
-    const per = byExercise(t), bw = bodyweightToday(t);
+    const per = byExercise(t, s.training.sore), bw = bodyweightToday(t);
     const pcts = t.exercises.filter((e) => e.active).map((ex) => change(series(ex, per.get(ex.id) ?? [], s.training.maxRepsForProjection, bw), ch.start, end)?.pct).filter((x): x is number => x !== undefined);
     const strength = pcts.length ? pcts.reduce((a, x) => a + x, 0) / pcts.length : null;
     const fl = b ? flagWeighIns(b.weighIns, b.trips, s.body) : [];
@@ -388,7 +388,7 @@ function Chapters({ g, s, t, b, log }: { g: GameState; s: Settings; t: TrainingD
     <section class="card">
       <div class="card-head">
         <button class="small-btn" disabled={i >= list.length - 1} onClick={() => setI(i + 1)} aria-label="Earlier chapter">‹</button>
-        <h2 class="card-title">Chapter {ch.n}{ch.current ? ' (now)' : ''}</h2>
+        <h2 class="card-title">Chapter {ch.n}{ch.current ? ' (now)' : ''} <Info>A chapter is {s.game.chapterDays / 7} weeks: four check-ins and four target checks.</Info></h2>
         <button class="small-btn" disabled={i === 0} onClick={() => setI(i - 1)} aria-label="Later chapter">›</button>
       </div>
       <p class="note" style="text-align:center">{fmtDay(ch.start, false)} to {fmtDay(ch.end, false)}{ch.current ? `, ${Math.round((Date.parse(ch.end) - Date.parse(today)) / 864e5) + 1} days left` : ''}</p>
@@ -405,7 +405,6 @@ function Chapters({ g, s, t, b, log }: { g: GameState; s: Settings; t: TrainingD
           {info.photos[1] && <Thumb p={info.photos[1]} caption={fmtDay(info.photos[3], false)} />}
         </div>
       )}
-      <p class="hint">A chapter is {s.game.chapterDays / 7} weeks: four check-ins and four target checks.</p>
     </section>
   );
 }

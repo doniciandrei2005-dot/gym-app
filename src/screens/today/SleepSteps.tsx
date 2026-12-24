@@ -1,5 +1,6 @@
 // Today: last night's sleep (stage timeline, minutes per stage, bedtime against your usual, the last 7 nights)
 // and steps (today so far, yesterday, the week against your goal).
+import { Info } from '../ui';
 import { useMemo } from 'preact/hooks';
 import type { Settings } from '../../config/defaults';
 import type { BodyData } from '../../data/body';
@@ -10,7 +11,7 @@ import { tonight } from '../../rules/bedtime';
 import { stepsSummary } from '../../rules/cardio';
 import { sri } from '../../rules/regularity';
 import { addDays, localDate } from '../../lib/dates';
-import { go } from '../../lib/route';
+import { go, goStats } from '../../lib/route';
 
 const hm = (min: number) => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
 const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -50,9 +51,9 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
   const span = night ? night.end - night.start : 0;
   const pct = (m: number) => (night && night.asleepMin ? Math.round((m / night.asleepMin) * 100) : 0);
   return (
-    <section class="card sleep-card" onClick={() => go('stats')}>
+    <section class="card sleep-card" onClick={() => goStats('Recovery')}>
       <div class="card-head">
-        <h2 class="card-title">Sleep</h2>
+        <h2 class="card-title">Sleep <Info>Typical for adults: deep 13 to 23% and REM 20 to 25% of the night.</Info></h2>
         <span class="muted small">{night ? `${clock(night.start)} to ${clock(night.end)}` : ''}</span>
       </div>
       <div class="sleep-top">
@@ -81,7 +82,6 @@ export function SleepCard({ d, s }: { d: BodyData; s: Settings }) {
                 <strong>{hm(night.minutes[st])}</strong>{st !== 'awake' && <small class="muted"> {pct(night.minutes[st])}%</small>}</div>
             ))}
           </div>
-          <p class="hint">Typical for adults: deep 13 to 23% and REM 20 to 25% of the night.</p>
         </>
       )}
       <div class="night-strip" aria-label="Sleep, last 7 nights">

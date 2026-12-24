@@ -1,5 +1,6 @@
 // Today: water against today's target (idea 53) and caffeine with its cutoff before bed (idea 52). Caffeine after
 // the cutoff tags the next morning "Late caffeine" by itself, so Stats > Recovery learns what it costs you.
+import { Info } from '../ui';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { Settings } from '../../config/defaults';
 import type { BodyData, RecoveryRow } from '../../data/body';
@@ -55,14 +56,13 @@ export function DrinksCard({ d, s, weight, trainingMin, update }: { d: BodyData;
   const pct = target ? Math.min(100, Math.round((water / target) * 100)) : 0;
   return (
     <section class="card drinks">
-      <div class="card-head"><h2 class="card-title">Drinks</h2>{target && <span class="muted small">{(water / 1000).toFixed(1)} of {(target / 1000).toFixed(1)} l</span>}</div>
+      <div class="card-head"><h2 class="card-title">Drinks {target && <Info>Target: {it.waterMlPerKg} ml per kg{trainingMin ? ` + ${Math.round((trainingMin / 60) * it.waterMlPerHourTraining / 50) * 50} ml for ${trainingMin} min of training` : ''}.</Info>}</h2>{target && <span class="muted small">{(water / 1000).toFixed(1)} of {(target / 1000).toFixed(1)} l</span>}</div>
       <div class="drink-row">
         <span aria-hidden="true">💧</span>
         <div class="effort-bar" aria-label={`Water ${water} of ${target ?? '?'} ml`}><span style={{ width: `${pct}%` }} /></div>
         <button class="small-btn" onClick={() => addIntake('water', it.waterGlassMl)}>+ {it.waterGlassMl} ml</button>
         {lastWater && <button class="link inline small" onClick={() => undoIntake(lastWater.id)}>Undo</button>}
       </div>
-      {target && <p class="hint" style="margin:0.15rem 0 0">Target: {it.waterMlPerKg} ml per kg{trainingMin ? ` + ${Math.round((trainingMin / 60) * it.waterMlPerHourTraining / 50) * 50} ml for ${trainingMin} min of training` : ''}.</p>}
       <div class="drink-row" style="margin-top:0.5rem">
         <span aria-hidden="true">☕</span>
         <span class="small" style="flex:1">{caffeine ? `${Math.round(caffeine)} mg today` : 'No caffeine yet'}{lastCaf ? ` · last ${new Date(lastCaf.taken_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>

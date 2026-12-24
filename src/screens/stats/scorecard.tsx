@@ -30,7 +30,7 @@ export function WeekScorecard({ s, b, t }: { s: Settings; b: BodyData | null; t:
     const rows = food && byDate ? [...Array(7).keys()].map((i) => { const d = addDays(from, i); return { date: d, t: dayTotals(d, today, food.entries, byDate.get(d) ?? null, s.nutrition) }; }) : null;
     return scorecard({
       weekStart: from, today, s,
-      sessions: t.sessions, exercises: t.exercises, perExercise: byExercise(t), bodyweight: bodyweightToday(t),
+      sessions: t.sessions, exercises: t.exercises, perExercise: byExercise(t, s.training.sore), bodyweight: bodyweightToday(t),
       weighIns: fl, recovery: b?.recovery ?? [], partyDates: b?.partyDates ?? [],
       food: rows, targets: food?.targets ?? [], checkins: log?.checkins ?? [], cardio: log?.cardio ?? [],
     });

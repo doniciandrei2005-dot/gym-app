@@ -14,6 +14,9 @@ export function useSettings(): Settings | null {
   const [s, setS] = useState<Settings | null>(null);
   useEffect(() => {
     loadSettings().then(setS).catch(() => setS(DEFAULTS));
+    const on = (e: Event) => setS((x) => (x ? deepMerge(x, (e as CustomEvent).detail) : x));
+    addEventListener('gym:settings', on);
+    return () => removeEventListener('gym:settings', on);
   }, []);
   return s;
 }
@@ -26,6 +29,12 @@ export function saveSettings(change: Record<string, unknown>): Promise<void> {
   const run = queue.then(() => writeSettings(change));
   queue = run.catch(() => {});
   return run;
+}
+
+/** Like saveSettings, and every open screen uses the change at once. Not for values a screen saves by itself in the background. */
+export function saveSettingsLive(change: Record<string, unknown>): Promise<void> {
+  dispatchEvent(new CustomEvent('gym:settings', { detail: change }));
+  return saveSettings(change);
 }
 
 async function writeSettings(change: Record<string, unknown>): Promise<void> {
