@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Fragment } from 'preact';
 import { useSettings } from '../lib/settings';
 import { useBody, dayId, runHealthSync, type BodyData, type RecoveryRow } from '../data/body';
-import { useTraining, cached as cachedTraining } from '../data/training';
+import { useTraining, cached as cachedTraining, type TrainingData } from '../data/training';
 import { dayTarget } from '../data/cycling';
 import { Outlook } from './today/Outlook';
 import { useActive } from '../data/session';
@@ -27,7 +27,8 @@ import { useBodyLog, type BodyLog } from '../data/bodylog';
 import { useGame } from '../data/game';
 import { GameCard, CheckinReveal, setIconBadge } from './Game';
 import { currentDue } from '../rules/checkin';
-import { suggest4x4, nextWatts } from '../rules/cardio';
+import { nextWatts } from '../rules/cardio';
+import { cardioPlanFor } from '../data/cardioplan';
 import { SleepCard } from './today/SleepSteps';
 import { DrinksCard } from './today/Drinks';
 import { MovementCard } from './today/Movement';
@@ -149,7 +150,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} />;
       case 'due': return <CheckinDue s={s} log={log} />;
       case 'movement': return <MovementCard d={d} />;
-      case 'cardio': return <CardioCard s={s} log={log} verdict={v.verdict} lifted={!!t?.sessions.some((x) => x.date === today)} nextDay={next?.dayType ?? null} />;
+      case 'cardio': return <CardioCard s={s} log={log} t={t} b={d} />;
     }
   };
   // The level card sits above the headline while it is first in your order (as before); anywhere else, below it.
@@ -364,20 +365,17 @@ function CheckinDue({ s, log }: { s: Settings; log: BodyLog | null }) {
   );
 }
 
-/** The weekly 4x4, shown only on a good day for it (see rules/cardio suggest4x4). */
-function CardioCard({ s, log, verdict, lifted, nextDay }: { s: Settings; log: BodyLog | null; verdict: string; lifted: boolean; nextDay: string | null }) {
-  if (!log?.ready) return null;
-  const today = localDate();
-  const fb = s.cardio.fourByFour;
-  const sug = suggest4x4({ today, verdict, liftedToday: lifted, nextDay, cardio: log.cardio, fb });
-  const w = nextWatts(log.cardio, fb).watts;
-  if (!sug.show || w === null) return null;
+/** This week's cardio, shown only on a day the plan gives a ride (see rules/cardioplan). */
+function CardioCard({ s, log, t, b }: { s: Settings; log: BodyLog | null; t: TrainingData | null; b: BodyData }) {
+  const plan = cardioPlanFor(s, t, b, log);
+  if (!plan?.today) return null;
+  const w = nextWatts(log!.cardio, s.cardio.fourByFour, localDate()).watts;
   return (
     <section class="card next" onClick={() => go('cardio')}>
       <div>
         <div class="muted small">Cardio</div>
-        <div class="next-day">4x4 at {w} W</div>
-        <div class="muted small">{sug.text}</div>
+        <div class="next-day">{plan.today === 'hard' ? `4x4${w ? ` at ${w} W` : ''}` : 'Easy ride'}</div>
+        <div class="muted small">{plan.text}</div>
       </div>
       <button class="primary pill">Open</button>
     </section>

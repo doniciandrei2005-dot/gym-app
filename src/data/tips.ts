@@ -8,6 +8,7 @@ import type { FoodData } from './food';
 import type { BodyLog } from './bodylog';
 import { byExercise } from './stats';
 import { suggestedDay } from './plan';
+import { cardioPlanFor } from './cardioplan';
 import { addDays, localDate } from '../lib/dates';
 import { dayTotals } from '../rules/nutrition';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
@@ -45,6 +46,7 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
     food = { entries: f.entries.map((e) => ({ date: e.date, meal: e.meal, protein: e.protein })), days, targets: f.targets, creatine: f.days.filter((x) => x.creatine).map((x) => x.date) };
   }
   const ready = !!log?.ready;
+  const cp = cardioPlanFor(s, t, b, log);
   const checkins: TapePoint[] = ready ? log!.checkins.filter((c) => !c.skipped).map((c) => {
     const waist = median(log!.measurements.filter((m) => m.checkin_id === c.id && m.site === 'waist').map((m) => m.value_cm));
     return { date: c.date, weight: c.weight_kg, waist, bf: c.navy_bf };
@@ -65,6 +67,7 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
     cardio: ready ? log!.cardio : [],
     checkins,
     vo2: ready ? log!.vo2 : [],
+    cardioToday: cp?.today === 'hard' ? cp.text : null,
     nextDay: t.slots.length ? suggestedDay(t, s).dayType : null,
     weekActions: ready ? log!.actions.filter((a) => a.week_start === monday && a.origin === 'rule').sort((a, c) => a.position - c.position).map((a) => a.text) : [],
   });

@@ -283,7 +283,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'get_cardio',
-    description: 'Cardio sessions: kind (4x4, sprint, easy), minutes, watts, intervals and heart rate.',
+    description: 'Cardio sessions: kind (4x4, short = 30/15 intervals, sprint, easy, check = 6 steady minutes inside another ride, for a VO2max estimate), minutes, watts, intervals and heart rate.',
     inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 28, at most 180).' } } },
     run: async (c, a) => rows(db.from('cardio_sessions').select('date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,kcal_active').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date')),
   },

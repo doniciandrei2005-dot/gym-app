@@ -160,7 +160,7 @@ export function computeGame(x: GameInput): GameState {
     const st = dueState(due, today, x.checkins, s.body);
     if (st.state === 'done' && st.checkin) checkinDays.add(st.checkin.date);
   }
-  const fourByFour = [...x.cardio].filter((c) => c.kind === '4x4').sort((a, b) => a.date.localeCompare(b.date));
+  const fourByFour = [...x.cardio].filter((c) => c.kind === '4x4' || c.kind === 'short').sort((a, b) => a.date.localeCompare(b.date));
   const first4x4OfWeek = new Set<string>();
   { const seen = new Set<string>(); for (const c of fourByFour) { const w = weekStart(c.date); if (!seen.has(w)) { seen.add(w); first4x4OfWeek.add(c.date); } } }
   const sprintDays = new Set(x.cardio.filter((c) => c.kind === 'sprint').map((c) => c.date));

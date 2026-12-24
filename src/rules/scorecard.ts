@@ -2,6 +2,7 @@
 import { addDays, fmtDay } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import type { Exercise } from './types';
+import { isHardKind } from './cardio';
 import { stallStatus, type StatSession } from './stats';
 import { cleanAverage, trend, type FlaggedWeighIn } from './weight';
 import { adherence, type DayRow } from './target';
@@ -94,7 +95,7 @@ export function scorecard(x: ScoreInput): Scorecard {
     party: { week: x.partyDates.filter(inWeek).length, month: x.partyDates.filter((d) => d.startsWith(month)).length, allowance: s.lifestyle.partyDaysPerMonth },
     shortSleep: nights.filter((r) => r.sleep_h! < s.recovery.shortSleepH).length, sleepNights: nights.length,
     checkin,
-    cardio: { fourByFour: cw.filter((c) => c.kind === '4x4').length, sprint: cw.filter((c) => c.kind === 'sprint').length, other: cw.filter((c) => c.kind !== '4x4' && c.kind !== 'sprint').length },
+    cardio: { fourByFour: cw.filter((c) => isHardKind(c.kind)).length, sprint: cw.filter((c) => c.kind === 'sprint').length, other: cw.filter((c) => c.kind === 'easy' || c.kind === 'other').length },
     targetCheckDue,
   };
 }
@@ -108,7 +109,7 @@ export function ruleActions(card: Scorecard, s: Settings, protein: number | null
   for (const n of card.deload) out.push(`${n}: deload watch. Check sleep and illness, then one lighter session with half the sets`);
   for (const n of card.stalled) out.push(`${n}: stalled. Hold the weight and add reps (or rest-pause); next, move it earlier; then swap the variation`);
   if (card.food && card.food.proteinMisses >= 2 && protein) out.push(`Protein at or over ${protein} g every day (missed on ${card.food.proteinMisses} days)`);
-  if (card.cardio.fourByFour === 0) out.push('One 4x4 on the bike, on a day off lifting and not before legs');
+  if (card.cardio.fourByFour === 0) out.push('One 4x4 on the bike, not on legs day or the day before');
   const next = addDays(card.to, 1), end = addDays(next, 6);
   const due = dueDates(s.body, end).find((d) => d >= next && d <= end);
   if (due) out.push(`Check-in on ${fmtDay(due, false)}: tape and photos, fasted, after the toilet`);

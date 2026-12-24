@@ -80,10 +80,10 @@ export const GROUPS: Group[] = [
   },
   {
     key: 'cardio', title: 'Cardio',
-    summary: (s) => `4x4 step ${s.cardio.fourByFour.wattsStep} W · sprints ${s.cardio.sprint.enabled ? 'on' : 'off'}`,
+    summary: (s) => `${s.cardio.goal === 'build' ? 'build' : 'hold'} fitness · 4x4 step ${s.cardio.fourByFour.wattsStep} W · sprints ${s.cardio.sprint.enabled ? 'on' : 'off'}`,
     fields: [
       { path: 'cardio.fourByFour.startWatts', label: '4x4 start watts', kind: 'int', unit: 'W', nullable: true, hint: 'Only used before your first 4x4.' },
-      { path: 'cardio.fourByFour.wattsStep', label: 'Watts added after a clean 4x4', kind: 'int', unit: 'W' },
+      { path: 'cardio.fourByFour.wattsStep', label: 'Watts added after a clean 4x4', kind: 'int', unit: 'W', hint: 'Double when heart rate stayed under the band.' },
       { path: 'cardio.fourByFour.hrBand.min', label: 'Peak HR band from', kind: 'int', unit: 'bpm', nullable: true },
       { path: 'cardio.fourByFour.hrBand.max', label: 'Peak HR band to', kind: 'int', unit: 'bpm', nullable: true },
       { path: 'cardio.sprint.enabled', label: 'Sprint finisher after push and pull', kind: 'bool' },

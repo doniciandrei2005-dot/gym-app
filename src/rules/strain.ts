@@ -16,11 +16,12 @@ export function trimp(hr: { t: number; v: number }[], from: number, to: number, 
   return Math.round(s);
 }
 
-/** Your max heart rate: the highest reading of the last 90 days (2nd highest, to skip a glitch), else 208 − 0.7 × age. */
+/** Your max heart rate: the higher of the 2nd highest reading (the top one may be a glitch) and 211 − 0.64 × age (Nes 2013):
+ *  readings alone are too low for someone who never went all out. */
 export function hrMaxOf(hr: { v: number }[], age: number | null): number | null {
   const top = hr.map((x) => x.v).filter((v) => v < 230).sort((a, b) => b - a);
-  if (top.length >= 20) return top[1];
-  return age ? Math.round(208 - 0.7 * age) : null;
+  const seen = top.length >= 20 ? top[1] : 0;
+  return Math.max(seen, age ? Math.round(211 - 0.64 * age) : 0) || null;
 }
 
 /** Strain per set against your usual as a recovery multiplier: 0.9 to 1.15, 1 when unknown. */

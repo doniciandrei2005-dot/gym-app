@@ -1,10 +1,11 @@
 // Daily effort target (idea 27): a 0-10 load target from this morning's recovery,
 // and today's load from working sets and cardio minutes on the same scale.
+import { isHardKind } from './cardio';
 import type { Verdict } from './recovery';
 
 /** 3 working sets or 10 cardio minutes = 1 point; hard cardio (4x4, sprints) counts double. */
 export function dayLoad(sets: number, cardio: { kind: string; minutes: number | null }[]): number {
-  const cardioPts = cardio.reduce((n, c) => n + ((c.minutes ?? (c.kind === 'sprint' ? 5 : c.kind === '4x4' ? 28 : 0)) / 10) * (c.kind === '4x4' || c.kind === 'sprint' ? 2 : 1), 0);
+  const cardioPts = cardio.reduce((n, c) => n + ((c.minutes ?? (c.kind === 'sprint' ? 5 : isHardKind(c.kind) ? 28 : 0)) / 10) * (isHardKind(c.kind) || c.kind === 'sprint' ? 2 : 1), 0);
   return Math.min(10, Math.round((sets / 3 + cardioPts) * 10) / 10);
 }
 

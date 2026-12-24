@@ -120,7 +120,9 @@ describe('strain (60)', () => {
     expect(trimp(hr.slice(0, 3), 0, 1e6, 190)).toBeNull();
   });
   it('max heart rate and factor', () => {
-    expect(hrMaxOf([], 30)).toBe(187);
+    expect(hrMaxOf([], 30)).toBe(192);
+    expect(hrMaxOf(Array(30).fill({ v: 175 }), 30)).toBe(192);
+    expect(hrMaxOf(Array(30).fill({ v: 199 }), 30)).toBe(199);
     expect(strainFactor(60, 20, 2)).toBe(1.15);
     expect(strainFactor(40, 20, 2)).toBe(1);
     expect(strainFactor(null, 20, 2)).toBe(1);
