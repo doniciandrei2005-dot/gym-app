@@ -4,7 +4,7 @@ import { STARTERS, INGREDIENT_NAMES } from '../data/starters';
 import { eatingStyle } from './gap';
 import { recipePer100, rawWeight, type Batch, type Entry, type Food, type RecipeItem, type Target } from './nutrition';
 import {
-  planWeek, planDay, storeFor, typicalOut, refit, drift, setOut, swapsFor, swapBoxes, entriesFor, planShopping, leftoverBoxes, otherIdea, currentPlan, boxTotals, isDone,
+  canBatch, planWeek, planDay, storeFor, typicalOut, refit, drift, setOut, swapsFor, swapBoxes, entriesFor, planShopping, leftoverBoxes, otherIdea, currentPlan, boxTotals, isDone,
   type Ctx, type PlanInput, type RefitInput, type WeekPlan, type Slot,
 } from './weekplan';
 import { addDays } from '../lib/dates';
@@ -58,6 +58,17 @@ function cookAll(w: WeekPlan, ctx: Ctx): { w: WeekPlan; ctx: Ctx } {
 const refitIn = (ctx: Ctx, today: string, entries: Entry[]): RefitInput => ({ today, ctx, entries, targetOf: () => target, style, cfg });
 
 describe('starter dishes', () => {
+  it('never cooks a breakfast or a salad as a big dish', () => {
+    expect(canBatch(food('Oats', 1, 1, 1, 1, { kind: 'recipe', prep: { freezes: false, fridge_days: 2, meal: 'breakfast', batch: false } }))).toBe(false);
+    expect(canBatch(food('Own stew', 1, 1, 1, 1, { kind: 'recipe' }))).toBe(true);
+    const c = world();
+    const id = STARTERS[0].name;
+    c.foods.set(id, { ...c.foods.get(id)!, prep: { ...STARTERS[0].prep, batch: false } });
+    const w = planWeek(input({ ctx: c, pins: [id] }))!;
+    expect(w.plan.dishes.length).toBeGreaterThan(0);
+    expect(w.plan.dishes.some((x) => x.recipe_id === id)).toBe(false);
+  });
+
   it('use foods that are in the shipped list, and their portion fits a macro target', () => {
     for (const s of STARTERS) {
       for (const [id] of s.items) { expect(usda.has(id), `${s.name} ${id}`).toBe(true); expect(INGREDIENT_NAMES[id]).toBeTruthy(); }

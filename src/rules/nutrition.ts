@@ -10,7 +10,12 @@ export type Totals = Nutrients & { kcal: number; protein: number; net_carbs: num
 
 export interface Serving { name: string; grams: number }
 /** How a cooked recipe keeps (week kitchen). */
-export interface Prep { freezes: boolean; fridge_days: number; how?: string }
+export type MealType = 'breakfast' | 'main' | 'soup' | 'salad' | 'snack' | 'side';
+export interface Prep {
+  freezes: boolean; fridge_days: number; how?: string;
+  meal?: MealType; /** Portions the ingredient amounts make. */ portions?: number;
+  /** false: not a dish for the big cook (a breakfast, a salad, or best eaten at once). */ batch?: boolean;
+}
 export interface Food extends Nutrients {
   id: string; kind: 'food' | 'recipe'; name: string; brand: string | null; barcode: string | null;
   source: 'own' | 'off' | 'usda' | 'import'; source_ref?: string | null; servings: Serving[]; favourite: boolean;

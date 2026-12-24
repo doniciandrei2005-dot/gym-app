@@ -1245,3 +1245,8 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .test-mean { stroke: var(--text); stroke-width: 2; }
 .test-line strong { font-weight: 600; }
 .test-setup { margin-top: 0.75rem; }
+
+/* Recipe library (0.69.0) */
+.lib-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0.6rem -1rem 0; padding: 0 1rem; } .lib-chips::-webkit-scrollbar { display: none; }
+.lib-chips .chip { flex: none; }
+.lib-n { display: flex; justify-content: space-between; align-items: center; margin-top: 0.9rem; font-weight: 650; }

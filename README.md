@@ -27,6 +27,7 @@ No AI inside: every rule is deterministic code. Daily use costs nothing.
 - Barcodes: Open Food Facts, looked up from the phone. Data is ODbL: credit it and keep its data under the ODbL if the app goes public.
 - Recipes: raw ingredients plus the cooked pot weight; each cook keeps its own per-100 g values.
 - Week kitchen: `src/rules/weekplan.ts` plans a week around one big cook (fridge 3 days, then freezer; cooked rice 1 day), fills breakfasts and snacks from your log, and works around meals out. Numbers in `nutrition.week` in the defaults. One row per week in `week_plans`. Starter dishes: `src/data/starters.ts`.
+- Recipe library: `src/data/recipes.ts`, one line per recipe (raw grams, USDA ids). `recipes.test.ts` holds each to the healthy limits; add a line, run the tests. `prep.batch: false` keeps a recipe out of the big cook.
 
 ## Progress photos
 - Stored in the private Supabase Storage bucket `photos` (made by migration 0008), one folder per user.
