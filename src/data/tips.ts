@@ -26,7 +26,7 @@ import { watchEnergy, watchCalibration, burnOnDay, watchMinutesWeek, daylightWee
 import { srpeWeek } from '../rules/strain';
 import { pumpByMuscle, feelVsScore } from '../rules/feedback';
 import { fibreSaltDay } from '../rules/fibresalt';
-import { targetFor } from '../rules/nutrition';
+import { targetFor, mealTimes, eatenMinutes } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
 import { scores } from '../rules/links';
 import { balanceAt, balanceReview, tapesOf } from './strengthbalance';
@@ -144,9 +144,10 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   if (f && b) {
     const byDate = new Map(f.days.map((x) => [x.date, x]));
     const days: FoodDay[] = [];
+    const usualTimes = mealTimes(f.entries, s.nutrition.meals, today);
     for (let d = addDays(today, -60); d < today; d = addDays(d, 1)) {
       const tt = dayTotals(d, today, f.entries, byDate.get(d) ?? null, s.nutrition);
-      const late = f.entries.filter((e) => e.date === d && e.eaten_at && new Date(e.eaten_at).getHours() >= 21).reduce((a, e) => a + (e.kcal ?? 0), 0);
+      const late = f.entries.filter((e) => e.date === d && (eatenMinutes(e, usualTimes) ?? 0) >= 21 * 60).reduce((a, e) => a + (e.kcal ?? 0), 0);
       days.push({ date: d, kcal: tt.kcal, carbs: tt.carbs, lateKcal: late, complete: tt.status === 'logged' && tt.basis === 'entries' });
     }
     const target = targetFor(today, f.targets);

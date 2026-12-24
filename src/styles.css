@@ -265,6 +265,10 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 }
 .rest-bar > div { display: flex; align-items: baseline; gap: 0.6rem; }
 .rest-bar .link { padding: 0.55rem 0.6rem; }
+.rest-bar > div { min-width: 0; flex: 1; }
+.rest-next { min-width: 0; font-size: 0.875rem; font-weight: 600; line-height: 1.25; }
+.rest-next .rest-note { font-weight: 400; }
+.rest-acts { flex: none; white-space: nowrap; }
 .rest-space { height: 4rem; }
 /* Rest timer not running: a small button in the same place, to start it yourself. */
 .bar-right { display: flex; align-items: center; gap: 0.6rem; }
@@ -397,7 +401,8 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 :root { --up: #2f5bea; --down: #e0712c; }
 @media (prefers-color-scheme: dark) { :root { --up: #5b7cf5; --down: #e0712c; } }
 .small-seg .seg { min-height: 2.2rem; font-size: 0.8125rem; }
-.stats-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.stats-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.75rem; }
+.stats-pick select { min-height: 44px; width: 100%; font-weight: 600; }
 .copy-week .pill { flex: none; }
 .copy-box { width: 100%; margin-top: 0.6rem; font: 0.8125rem/1.4 ui-monospace, Menlo, monospace; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--text); padding: 0.6rem; }
 .chart { margin: 0.25rem 0 0; }
@@ -709,7 +714,6 @@ img.blur { filter: blur(18px); }
   max-width: 616px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center;
   background: var(--text); color: var(--bg); border-radius: 14px; padding: 0.35rem 0.5rem 0.35rem 1rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
-.undo-bar.above { bottom: calc(env(safe-area-inset-bottom) + 7.9rem); }
 .undo-bar .link { color: var(--bg); font-weight: 700; padding: 0.55rem 0.7rem; }
 .ex-menu { display: flex; flex-direction: column; margin: 0.4rem 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
 .ex-menu button { text-align: left; padding: 0.7rem 0.8rem; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font-size: 0.9375rem; }
@@ -1249,3 +1253,6 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .lib-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0.6rem -1rem 0; padding: 0 1rem; } .lib-chips::-webkit-scrollbar { display: none; }
 .lib-chips .chip { flex: none; }
 .lib-n { display: flex; justify-content: space-between; align-items: center; margin-top: 0.9rem; font-weight: 650; }
+/* Food values that look wrong (0.72.0) */
+.odd-line { margin: 0.4rem 0; } .odd-line p { margin: 0 0 0.35rem; }
+.odd-food { padding: 0.75rem 0; border-top: 1px solid var(--line); }

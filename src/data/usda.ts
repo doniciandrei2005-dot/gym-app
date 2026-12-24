@@ -2,9 +2,14 @@
 // Public domain (USDA FoodData Central). Loaded on first search, then kept in memory; the service worker
 // caches the file, so it works offline.
 import { useEffect, useState } from 'preact/hooks';
+import { COMMON } from './commonfoods';
 import type { Food } from '../rules/nutrition';
 
 type Row = [number, string, number, number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, [string, number][]];
+
+const common = new Map(COMMON.map(([id, name, ro], i) => [String(id), { name, ro, i }]));
+/** An everyday food's short name and Romanian words, by its USDA id (also for copies you made before 0.72). */
+export const withCommon = (f: Food): Food => { const c = f.source === 'usda' && f.source_ref ? common.get(f.source_ref) : undefined; return c ? { ...f, common: c.i, alt: `${c.name} ${c.ro} ${f.name}` } : f; };
 
 let cache: Food[] | null = null;
 let pending: Promise<Food[]> | null = null;
@@ -18,7 +23,7 @@ export function loadUsda(): Promise<Food[]> {
         id: `usda:${id}`, kind: 'food', name, brand: null, barcode: null, source: 'usda', source_ref: String(id), favourite: false,
         servings: servings.map(([n, g]) => ({ name: n, grams: g })),
         kcal, protein: protein ?? 0, net_carbs: net_carbs ?? 0, fat: fat ?? 0, fibre, sugar, salt, sat_fat, alcohol_g,
-      }) as Food);
+      }) as Food).map((f) => { const c = withCommon(f); return c === f ? f : { ...c, name: common.get(f.source_ref!)!.name }; });
       return cache;
     })
     .catch((e) => { pending = null; throw e; });
