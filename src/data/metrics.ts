@@ -7,7 +7,7 @@ import { useBodyLog, siteValues, type BodyLog } from './bodylog';
 import { useFood, type FoodData } from './food';
 import { byExercise } from './stats';
 import { loadWorkouts, useStrains, type Strain, type Workout } from './strain';
-import { hrOf, maxHrOf, restHr, workoutOf } from './cardioplan';
+import { CARDIO_WEEKS, hrOf, maxHrOf, restHr, weightOn, workoutOf } from './cardioplan';
 import { series, weekStart } from '../rules/stats';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { verdictFor } from '../rules/recovery';
@@ -17,7 +17,9 @@ import { sleepDebt } from '../rules/model';
 import { sri } from '../rules/regularity';
 import { ffmi, waistToHeight } from '../rules/links';
 import { leanMass } from '../rules/checkin';
-import { sessionPoints, wattsPerBeat } from '../rules/cardiofit';
+import { rideVo2max, sessionPoints, wattsPerBeat } from '../rules/cardiofit';
+import { countsAs } from '../rules/cardioplan';
+import { dropOf, last4 } from '../rules/cardiostats';
 import { rolling, weeksBack, setKg, bestDates, type Metric, type P } from '../rules/metrics';
 import { addDays, localDate } from '../lib/dates';
 
@@ -156,13 +158,17 @@ export function buildMetrics({ s, t, b, log, f, workouts, strains, today }: {
     const wk = weeksBack(today, WEEKS, first(rides));
     const max = maxHrOf(s, log.cardio), rest = restHr();
     if (max) {
-      const points = rides.filter((c) => c.date >= addDays(weekStart(today), -7 * WEEKS)).map((c) => ({ date: c.date, y: sessionPoints(c, hrOf(workoutOf(c, workouts)), max, rest, s.profile.sex) }));
-      C('cardioscore', 'Fitness', 'Weekly cardio score', 'pts', 1, perWeek(wk, (w) => points.filter((p) => inWeek(p.date, w)).reduce((n, p) => n + p.y, 0)), 'Points from minutes and heart rate; hard minutes count far more.', f0, true);
+      const points = rides.filter((c) => c.date >= addDays(weekStart(today), -7 * WEEKS) && !(c.modality === 'walk' && countsAs(c, max, rest) === null)).map((c) => ({ date: c.date, y: sessionPoints(c, hrOf(workoutOf(c, workouts)), max, rest, s.profile.sex) }));
+      C('cardioscore', 'Fitness', 'Weekly cardio score', 'pts', 1, perWeek(wk, (w) => points.filter((p) => inWeek(p.date, w)).reduce((n, p) => n + p.y, 0)), 'Points from minutes and heart rate; hard minutes count far more. Everyday walks are left out.', f0, true);
     }
     C('cardio', 'Movement', 'Cardio minutes a week', 'min', 1, perWeek(wk, (w) => rides.filter((c) => inWeek(c.date, w)).reduce((n, c) => n + (c.minutes ?? 0), 0)), 'Logged cardio.', f0, true);
     C('vo2', 'Fitness', 'VO2max', 'ml/kg/min', 1, log.vo2.map((x) => ({ date: x.date, y: x.value })).sort((a, c) => a.date.localeCompare(c.date)), 'From your Watch. It moves slowly: look at months.', f1);
     C('watts', 'Fitness', '4x4 hard watts', 'W', 1, log.cardio.filter((c) => c.kind === '4x4' && c.hard_watts).map((c) => ({ date: c.date, y: c.hard_watts! })), 'Power in the hard intervals of each 4x4.');
-    C('wpb', 'Fitness', 'Watts per heartbeat', 'W/bpm', 1, wattsPerBeat(log.cardio).map((x) => ({ date: x.date, y: x.wpb })), 'Hard watts ÷ average peak heart rate of each 4x4. Up over months means fitter.', f2);
+    const eff = wattsPerBeat(log.cardio, rest);
+    C('wpb', 'Fitness', 'Watts per beat above resting', 'W/bpm', 1, eff.map((x) => ({ date: x.date, y: x.wpb })), 'Hard watts for each heartbeat above resting, per 4x4. Up over months means fitter.', f2);
+    C('climb', 'Fitness', 'Heart rate climb in a 4x4', 'bpm', -1, eff.map((x) => ({ date: x.date, y: x.climb })), 'Last peak minus the first. A smaller climb at the same watts means you hold the effort better.');
+    C('ridevo2', 'Fitness', 'VO2max from 4x4s', 'ml/kg/min', 1, log.cardio.flatMap((c) => { const y = rideVo2max(c, weightOn(b, c.date), max, rest, s.profile.sex); return y === null ? [] : [{ date: c.date, y }]; }), 'From watts, weight and peak heart rate. The level is rough, so compare it with itself.', f1);
+    C('drop', 'Fitness', 'Recovery drop between intervals', 'bpm', 1, last4(log.cardio.flatMap((c) => { const y = dropOf(c); return y === null ? [] : [{ date: c.date, y }]; })), 'Fall in the first easy minute after an interval, average of 4 rides. Higher is better.');
   }
   C('hrr', 'Fitness', 'Heart rate recovery', 'bpm', 1, rolling(day('cardio_recovery'), 28, 2), 'Fall in the first minute after a workout, average of 28 days. A rising number means fitter.');
   C('walkhr', 'Fitness', 'Walking heart rate', 'bpm', -1, rolling(day('walking_hr')), 'Average of 7 days. It drops as you get fitter.');
@@ -181,7 +187,7 @@ export function useMetrics(s: Settings, t: TrainingData, b: BodyData | null): Me
   const strains = useStrains(t, s.profile.birthYear, s.profile.sex);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const today = localDate();
-  useEffect(() => { loadWorkouts(addDays(weekStart(today), -29)).then(setWorkouts).catch(() => {}); }, []);
+  useEffect(() => { loadWorkouts(addDays(weekStart(today), -7 * (CARDIO_WEEKS - 1) - 1)).then(setWorkouts).catch(() => {}); }, []);
   return useMemo(() => buildMetrics({ s, t, b, log, f, workouts, strains, today }), [s, t, b, log, f, workouts, strains, today]);
 }
 

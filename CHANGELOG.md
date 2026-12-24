@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.64.0 (2026-12-24)
+Cardio: right formulas, more numbers, an easier screen (no migration).
+- Fixed: "watts per heartbeat" rose just from riding harder. It now counts the beats above your resting heart rate, and a change needs 5% to count.
+- VO2max from every 4x4, on one chart with the Watch and the bike check. The level is rough; read the trend.
+- The target heart rate follows your own max: 90-95% of a measured max, 85-95% while it is an estimate from your age. Switch it off in Cardio > Settings to use your own numbers.
+- Optional max heart rate test in Cardio > Settings, with the steps of NTNU's exercise research group. The app asks before it uses the result.
+- Next watts look at the average heart rate of your last two clean rides instead of one.
+- Weekly score: compared with your usual week up to the same weekday, everyday walks apart, and a 12-week chart of points with your usual range (minutes are one tap away).
+- Four big numbers on top of Cardio; tap one for its chart. Start stays in view. History can show rides, runs or walks only. Charts with too little data say what is missing.
+- New: heart-rate graph of each ride with the intervals shaded and the ride before it behind, minutes above 85% and 90% of max, recovery drop (saved per ride, average of 4), climb across the intervals, records, month and year totals, and whether hard rides cost you strength in the gym (from 8 hard rides).
+- Progress > Numbers has VO2max from 4x4s, recovery drop and climb too.
+
 ## 0.63.0 (2026-12-24)
 Ride alerts with the phone locked. Needs migration 0036_ride_alerts.sql, then redeploy rest-push.
 - During a ride started in the app, each change (hard, easy, cool down, done) comes as a notification with the minutes and watts. The 30/15 only sends the start and end of each set.

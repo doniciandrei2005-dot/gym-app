@@ -7,20 +7,22 @@ import { pushState, setRideAlerts } from '../../lib/restpush';
 import { rideAlerts, timerAt, totalSec, intervalWindows, type Step } from '../../rules/cardioplan';
 
 const KEY = 'gym:ride';
+/** max = the max heart rate test. */
+export type RideKind = '4x4' | 'short' | 'max';
 export interface RideState {
-  kind: '4x4' | 'short'; watts: number | null; check: number | null; steps: Step[];
+  kind: RideKind; watts: number | null; check: number | null; steps: Step[];
   startedAt: number; /** ms added by skipping, taken off by pausing. */ offset: number; pausedAt: number | null;
   arm: number[]; /** Step index -> when it began. */ began: Record<number, number>;
 }
 export interface RideResult {
-  kind: '4x4' | 'short'; watts: number | null; from: number; to: number;
+  kind: RideKind; watts: number | null; from: number; to: number;
   intervals: { n: number; from: number; to: number; arm_help: boolean }[];
   check: { watts: number; from: number; to: number } | null;
 }
 export function savedRide(): RideState | null { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } }
 const store = (r: RideState | null) => (r ? localStorage.setItem(KEY, JSON.stringify(r)) : localStorage.removeItem(KEY));
 
-export function startRide(kind: '4x4' | 'short', watts: number | null, check: number | null, steps: Step[]): RideState {
+export function startRide(kind: RideKind, watts: number | null, check: number | null, steps: Step[]): RideState {
   unlockAudio();
   const now = Date.now();
   const r: RideState = { kind, watts, check, steps, startedAt: now, offset: 0, pausedAt: null, arm: [], began: { 0: now } };
@@ -70,7 +72,7 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
     const cEnd = ci >= 0 && reached > ci ? ride.began[ci + 1] ?? to : null;
     return {
       kind: ride.kind, watts: ride.watts, from: ride.startedAt, to,
-      intervals: intervalWindows(ride.steps, ride.began, to, reached).map((w) => ({ ...w, arm_help: ride.arm.includes(w.n) })),
+      intervals: ride.kind === 'max' ? [] : intervalWindows(ride.steps, ride.began, to, reached).map((w) => ({ ...w, arm_help: ride.arm.includes(w.n) })),
       // A skipped check is not a check.
       check: cEnd !== null && ride.check && cEnd - ride.began[ci] >= ride.steps[ci].sec * 900 ? { watts: ride.check, from: ride.began[ci], to: cEnd } : null,
     };
@@ -81,11 +83,11 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
 
   // Arm help belongs to the interval you are in, or the one just finished.
   const n = step.n ?? [...ride.steps.slice(0, at.i)].reverse().find((s) => s.n)?.n ?? null;
-  const arm = n !== null && ride.arm.includes(n);
+  const arms = n !== null && ride.kind !== 'max', arm = n !== null && ride.arm.includes(n);
   const left = Math.max(0, Math.ceil(totalSec(ride.steps) - elapsed));
   return (
     <div class={`ride ${step.kind}`} role="dialog" aria-modal="true" aria-label="Interval timer">
-      <div class="ride-top"><span>{ride.kind === 'short' ? '30/15 ride' : '4x4 ride'}</span><span>{at.done ? 'Finished' : `${clock(left)} to go`}</span></div>
+      <div class="ride-top"><span>{ride.kind === 'short' ? '30/15 ride' : ride.kind === 'max' ? 'Max heart rate test' : '4x4 ride'}</span><span>{at.done ? 'Finished' : `${clock(left)} to go`}</span></div>
       <div class="ride-main">
         <div class="ride-label">{at.done ? 'Done, well ridden' : step.label}</div>
         {!at.done && <div class="ride-clock" aria-live="off">{clock(at.left)}</div>}
@@ -101,10 +103,10 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
         </div>
       ) : at.done ? <div class="ride-btns"><button class="primary" onClick={finish}>Save ride</button></div> : (
         <div class="ride-btns">
-          {n !== null && <button class={arm ? 'toggle on' : 'toggle'} aria-pressed={arm} onClick={() => set({ arm: arm ? ride.arm.filter((x) => x !== n) : [...ride.arm, n] })}>{arm ? '✓ ' : ''}Arm help on {ride.kind === 'short' ? 'set' : 'interval'} {n}</button>}
+          {arms && <button class={arm ? 'toggle on' : 'toggle'} aria-pressed={arm} onClick={() => set({ arm: arm ? ride.arm.filter((x) => x !== n) : [...ride.arm, n!] })}>{arm ? '✓ ' : ''}Arm help on {ride.kind === 'short' ? 'set' : 'interval'} {n}</button>}
           <div class="row-gap">
             <button class="secondary" onClick={pause}>{ride.pausedAt ? 'Resume' : 'Pause'}</button>
-            <button class="secondary" onClick={skip}>Skip step</button>
+            <button class="secondary" onClick={skip}>{ride.kind === 'max' && step.n === 4 ? 'I\'m done' : 'Skip step'}</button>
             <button class="secondary" onClick={() => setEnding(true)}>End</button>
           </div>
         </div>

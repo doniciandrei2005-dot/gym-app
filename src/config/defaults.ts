@@ -98,7 +98,9 @@ export interface Settings {
       startWatts: number | null;
       /** Added after a clean 4x4 (every interval, no arm help); doubled when heart rate stayed under the band. */
       wattsStep: number;
-      /** Peak heart rate band for the last minutes of a hard interval. */
+      /** The peak heart rate band follows your own max (rules/cardio.ts, bandOf); off = the numbers in hrBand. */
+      hrBandAuto: boolean;
+      /** Your own peak heart rate band for the last minutes of a hard interval, used when hrBandAuto is off. */
       hrBand: { min: number; max: number } | null;
       /** No hard ride on this day type or the day before it. */
       notOnOrBeforeDay: string;
@@ -355,7 +357,7 @@ export const DEFAULTS: Settings = {
     goal: 'hold', goalSince: null,
     fourByFour: {
       warmupMin: 10, intervals: 4, hardMin: 4, easyMin: 3, cooldownMin: 5,
-      startWatts: null, wattsStep: 5, hrBand: null, notOnOrBeforeDay: 'legs',
+      startWatts: null, wattsStep: 5, hrBandAuto: true, hrBand: null, notOnOrBeforeDay: 'legs',
     },
     sprint: {
       enabled: false, afterDays: ['push', 'pull'], seconds: 30, restSeconds: 120,

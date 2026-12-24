@@ -1,5 +1,5 @@
-// Cardio tab: this week's rides around your lifting, the interval timer, the weekly score, fitness trends,
-// steps, history and settings.
+// Cardio tab: four big numbers, this week's rides around your lifting, the interval timer, history and settings.
+// The charts and numbers themselves are in cardio/fitness.tsx.
 import { takeQuick } from '../lib/quick';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
@@ -8,17 +8,20 @@ import { useBodyLog, type BodyLog, type Cardio as CardioRow } from '../data/body
 import { useTraining, type TrainingData } from '../data/training';
 import { useBody, type BodyData } from '../data/body';
 import { loadWorkouts, loadRestHr, type Workout } from '../data/strain';
-import { cardioPlanFor, workoutOf, hrOf, maxHrOf, restHr, storeRestHr, ageOf } from '../data/cardioplan';
+import { CARDIO_WEEKS, cardioPlanFor, fourByFourOf, weightOn, workoutOf, hrOf, maxHrOf, restHr, storeRestHr, ageOf } from '../data/cardioplan';
 import { save, patch, softDelete } from '../data/outbox';
-import { nextWatts, nextShortWatts, hrCheck, clash, sprintReps, vo2Trend, last4x4, isClean, isHardKind, stepsSummary } from '../rules/cardio';
-import { zoneMinutes, zoneEdges, readIntervals, findIntervals, wattsPerBeat, efficiencyTrend, checkVo2max, checkWatts, checkDue, sessionPoints, weekScore, effortOf, hrMaxForAge } from '../rules/cardiofit';
-import { timerSteps, totalSec, countsAs, SHORT, GOALS, BUILD_WEEKS, type Goal } from '../rules/cardioplan';
+import { nextWatts, nextShortWatts, hrCheck, clash, sprintReps, last4x4, isClean, isHardKind, isMaxTest, bandOf, stepsSummary } from '../rules/cardio';
+import { zoneMinutes, readIntervals, findIntervals, checkWatts, checkDue, effortOf, hrMaxForAge } from '../rules/cardiofit';
+import { minutesAbove } from '../rules/cardiostats';
+import { maxTestSteps, timerSteps, totalSec, countsAs, SHORT, GOALS, BUILD_WEEKS, type Goal } from '../rules/cardioplan';
 import { restOf } from '../rules/strain';
 import { weekStart } from '../rules/stats';
 import { addDays, localDate, fmtDay, uuid } from '../lib/dates';
 import { Info, Sheet, Switch, Loading } from './ui';
-import { LineChart, BarChart } from './stats/charts';
+import { BarChart } from './stats/charts';
 import { Ride, savedRide, startRide, type RideState } from './cardio/Ride';
+import { AfterHardCard, cardioNumbers, Fitness, FitSheet, Records, Score, Tiles, useScore, Zones, type View } from './cardio/fitness';
+import { RideGraph, type RideHr } from './cardio/graph';
 import { LogSheet, KIND, num, str, type FormSpec } from './cardio/LogSheet';
 
 type Cfg = Settings['cardio'];
@@ -36,18 +39,11 @@ export function Cardio() {
   return <CardioView s={s} log={log} err={err} update={update} t={t} b={b} onCfg={(cardio, hrMax) => setCfg({ cardio, hrMax })} />;
 }
 
-/** Your weight on a day: the weigh-in closest to it within 30 days. */
-function weightOn(b: BodyData | null, date: string): number | null {
-  const gap = (d: string) => Math.abs(Date.parse(d) - Date.parse(date)) / 864e5;
-  const xs = (b?.weighIns ?? []).filter((w) => gap(w.date) <= 30).sort((p, q) => gap(p.date) - gap(q.date));
-  return xs[0]?.weight_kg ?? null;
-}
-
 function CardioView({ s, log, err, update, t, b, onCfg }: {
   s: Settings; log: BodyLog; err: string; update: (d: BodyLog) => void; t: TrainingData | null; b: BodyData | null; onCfg: (c: Cfg, hrMax: number | null) => void;
 }) {
   const today = localDate();
-  const fb = s.cardio.fourByFour, sp = s.cardio.sprint, sex = s.profile.sex;
+  const fb = fourByFourOf(s, log.cardio), sp = s.cardio.sprint, sex = s.profile.sex;
   const sessions = t?.sessions ?? [];
   const [form, setForm] = useState<FormSpec | null>(() => takeQuick('cardio') ? { kind: 'easy' } : null);
   const [ride, setRide] = useState<RideState | null>(savedRide);
@@ -59,10 +55,15 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
   const [vo2Open, setVo2Open] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [all, setAll] = useState(false);
+  const [show, setShow] = useState<Group>('all');
+  const [tile, setTile] = useState<View | null>(null);
+  const [testOpen, setTestOpen] = useState(false);
+  const [testErr, setTestErr] = useState('');
+  const [seenTest, setSeenTest] = useState(() => localStorage.getItem(TEST_KEY));
 
   const monday = weekStart(today);
   useEffect(() => {
-    loadWorkouts(addDays(monday, -29)).then(setWorkouts).catch(() => {});
+    loadWorkouts(addDays(monday, -7 * (CARDIO_WEEKS - 1) - 1)).then(setWorkouts).catch(() => {});
     loadRestHr(addDays(today, -30)).then((xs) => { if (xs.length) { const v = restOf(xs); storeRestHr(v); setRest(v); } }).catch(() => {});
   }, []);
   const max = maxHrOf(s, log.cardio);
@@ -80,15 +81,15 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
     return win ? readIntervals(hr, win) : null;
   };
 
-  // Once the Watch workout has arrived, fill the empty peaks of a logged ride and the heart rate of a bike check.
+  // Once the Watch workout has arrived, fill the empty peaks and the drop after each interval of a logged ride and the heart rate of a bike check.
   useEffect(() => {
     if (!workouts.length) return;
     let changed = false;
     const cardio = log.cardio.map((c) => {
-      if (isHardKind(c.kind) && c.intervals.length && c.intervals.some((i) => i.peak_hr === null)) {
+      if (isHardKind(c.kind) && c.intervals.length && c.intervals.some((i) => i.peak_hr === null || i.drop === undefined)) {
         const w = watchIntervals(c);
         if (!w || w.length !== c.intervals.length) return c;
-        const intervals = c.intervals.map((i, k) => (i.peak_hr === null ? { ...i, peak_hr: w[k].peak } : i));
+        const intervals = c.intervals.map((i, k) => ({ ...i, peak_hr: i.peak_hr ?? w[k].peak, drop: i.drop ?? w[k].drop }));
         patch('cardio_sessions', c.id, { intervals }); changed = true;
         return { ...c, intervals };
       }
@@ -114,7 +115,8 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
   const kg = weightOn(b, today);
   const cw = checkWatts(log.cardio, kg, max, rest, sex);
   const steps = timerSteps(mode, fb, cur.watts, due && withCheck ? cw : null);
-  const v = vo2Trend(log.vo2);
+  const n = useMemo(() => cardioNumbers({ log, b, workouts, max, rest, sex, fb }), [log, b, workouts, max, rest, sex, s]);
+  const score = useScore(log, workouts, max, rest, sex, monday, today);
   const st = stepsSummary(log.steps ?? [], today, s.cardio.steps.dailyGoal);
 
   const notes: string[] = [];
@@ -128,17 +130,45 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
 
   const open = (c: CardioRow) => {
     const hr = hrOf(workoutOf(c, workouts));
-    return { zones: max ? zoneMinutes(hr, max, rest) : null, iv: isHardKind(c.kind) ? watchIntervals(c) : null };
+    const iv = isHardKind(c.kind) ? watchIntervals(c) : null;
+    // The ride before it of the same kind that also has Watch readings.
+    const before = !isHardKind(c.kind) ? null : [...log.cardio].reverse().find((o) => o.id !== c.id && o.kind === c.kind && o.date < c.date && hrOf(workoutOf(o, workouts)).length >= 5) ?? null;
+    const prev: RideHr | null = before && { hr: hrOf(workoutOf(before, workouts)), windows: watchIntervals(before) ?? [] };
+    return { hr, zones: max ? zoneMinutes(hr, max, rest) : null, iv, prev: prev?.windows.length && iv ? prev : null, prevDate: before?.date ?? '',
+      m85: max ? minutesAbove(hr, 0.85 * max) : null, m90: max ? minutesAbove(hr, 0.9 * max) : null };
   };
+  // A max heart rate test whose number has arrived and that you have not answered yet.
+  const test = [...log.cardio].reverse().find((c) => isMaxTest(c) && c.date >= addDays(today, -60) && c.hr_peak);
+  const askTest = test && test.id !== seenTest && test.hr_peak !== s.profile.hrMax ? test : null;
+  const bestSeen = Math.max(0, ...log.cardio.filter((c) => c.id !== test?.id).map((c) => c.hr_peak ?? 0));
+  const answerTest = async (use: boolean) => {
+    if (use) { try { await saveSettings({ profile: { hrMax: askTest!.hr_peak } }); } catch { return setTestErr('That needs a connection. Try again in a moment.'); } onCfg(s.cardio, askTest!.hr_peak); }
+    localStorage.setItem(TEST_KEY, askTest!.id); setSeenTest(askTest!.id);
+  };
+  const groups = GROUPS.filter(([k]) => k === 'all' || log.cardio.some((c) => groupOf(c) === k));
+  const hist = [...log.cardio].reverse().filter((c) => show === 'all' || groupOf(c) === show);
   const detail = sel ? open(sel) : null;
 
   if (ride) {
     return <Ride ride={ride} onChange={setRide} onDiscard={() => setRide(null)}
-      onFinish={(r) => { setRide(null); setForm({ kind: r.kind, ride: r }); }} />;
+      onFinish={(r) => { setRide(null); setForm({ kind: r.kind === 'max' ? 'other' : r.kind, ride: r }); }} />;
   }
   return (
     <>
       {err && <p class="note">{err}</p>}
+      <Tiles n={n} score={score?.sc ?? null} onOpen={(k) => (k === 'score' ? document.getElementById('cardio-score')?.scrollIntoView({ behavior: 'smooth' }) : setTile(k))} />
+      {askTest && (
+        <section class="card">
+          <h2 class="card-title">Your test reached {askTest.hr_peak} bpm</h2>
+          {askTest.hr_peak! < bestSeen ? <p class="note">You have reached {bestSeen} before, so this was not your max. The app keeps {max}.</p>
+            : <p class="note">Use it as your max heart rate? The app now uses {max}{s.profile.hrMax ? '' : ', an estimate from your age'}. Zones, points, VO2max from rides and your target band all follow it.</p>}
+          {testErr && <p class="note">{testErr}</p>}
+          <div class="row-gap">
+            {askTest.hr_peak! >= bestSeen && <button class="primary" onClick={() => answerTest(true)}>Use {askTest.hr_peak}</button>}
+            <button class="secondary" onClick={() => answerTest(false)}>{askTest.hr_peak! < bestSeen ? 'OK' : 'Keep ' + max}</button>
+          </div>
+        </section>
+      )}
       <section class={'card' + (plan?.today === 'hard' ? ' hero v-train' : '')}>
         <div class="card-head">
           <h2 class="card-title">{plan?.today === 'hard' ? 'Hard ride today' : plan?.today === 'easy' ? 'Easy ride today' : 'This week'}</h2>
@@ -171,10 +201,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
           </p>
         ) : <p class="note">Set your start watts in Settings to get a plan.</p>}
         {due && <Switch label="Add the monthly bike check" hint={`6 steady min at ${cw} W in the warm-up, for a VO2max estimate`} checked={withCheck} onChange={setWithCheck} />}
-        <div class="row-gap ride-go">
-          <button class="primary" disabled={cur.watts === null} onClick={() => setRide(startRide(mode, cur.watts, due && withCheck ? cw : null, steps))}>Start ride</button>
-          <button class="secondary" onClick={() => setForm({ kind: plan?.today === 'easy' ? 'easy' : mode })}>Log by hand</button>
-        </div>
+        <button class="secondary ride-go" onClick={() => setForm({ kind: plan?.today === 'easy' ? 'easy' : mode })}>Log by hand</button>
       </section>
 
       {found.length > 0 && (
@@ -194,15 +221,18 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
 
       {notes.length > 0 && <section class="card"><h2 class="card-title">Good to know</h2><ul class="facts-list">{notes.map((r) => <li>{r}</li>)}</ul></section>}
 
-      <Score log={log} workouts={workouts} max={max} rest={rest} sex={sex} monday={monday} plan={plan} />
-      <Fitness log={log} fb={fb} v={v} b={b} max={max} rest={rest} sex={sex} onAdd={() => setVo2Open(true)} />
+      <Score id="cardio-score" log={log} data={score} max={max} rest={rest} monday={monday} plan={plan} />
+      <Fitness n={n} onAdd={() => setVo2Open(true)} />
+      <Records log={log} fb={fb} b={b} today={today} />
+      <AfterHardCard s={s} t={t} log={log} max={max} rest={rest} />
       <Steps log={log} today={today} st={st} hasGoal={s.cardio.steps.dailyGoal !== null} />
 
       <section class="card">
         <h2 class="card-title">History</h2>
-        {[...log.cardio].reverse().slice(0, all ? 200 : 8).map((c) => {
+        {groups.length > 2 && <div class="segmented small-seg">{groups.map(([k, l]) => <button class={show === k ? 'seg on' : 'seg'} aria-pressed={show === k} onClick={() => { setShow(k); setAll(false); }}>{l}</button>)}</div>}
+        {hist.slice(0, all ? 200 : 8).map((c) => {
           const cl = clash(c, sessions, fb);
-          const eff = !isHardKind(c.kind) && c.kind !== 'sprint' && c.kind !== 'check' && c.hr_avg && max ? effortOf(c.hr_avg, max, rest) : null;
+          const eff = !isHardKind(c.kind) && c.kind !== 'sprint' && c.kind !== 'check' && !isMaxTest(c) && c.hr_avg && max ? effortOf(c.hr_avg, max, rest) : null;
           return (
             <button class="list-row" onClick={() => setSel(c)}>
               <span><strong>{title(c)}</strong> <span class="muted">{fmtDay(c.date)}</span>
@@ -217,20 +247,38 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
           );
         })}
         {!log.cardio.length && <p class="muted">Nothing logged yet.</p>}
-        {log.cardio.length > 8 && <button class="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
+        {hist.length > 8 && <button class="link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
         {sp.enabled && <p class="hint">Sprint finisher after {sp.afterDays.join(' or ')}: {sprintReps(sp)} × {sp.seconds} s. It shows on the session summary.</p>}
       </section>
 
+      {cur.watts !== null && <div class="start-bar"><button class="primary big" onClick={() => setRide(startRide(mode, cur.watts, due && withCheck ? cw : null, steps))}>Start {mode === 'short' ? '30/15' : '4x4'}<small>{cur.watts} W, about {Math.round(totalSec(steps) / 60)} min</small></button></div>}
+
+      {tile && <FitSheet view={tile} n={n} onAdd={() => { setTile(null); setVo2Open(true); }} onClose={() => setTile(null)} />}
+      {testOpen && (
+        <Sheet title="Max heart rate test" onClose={() => setTestOpen(false)} closeLabel="Not now">
+          <p>Your zones, points and target heart rate rest on a max of {max ?? '–'}{s.profile.hrMax ? ', which you set yourself' : ', an estimate from your age that can be 10 beats off'}. This ride measures it.</p>
+          <ol class="facts-list">
+            <li>Warm up until you sweat, about {Math.max(10, fb.warmupMin)} min.</li>
+            <li>Two hard 4-minute intervals{nw.watts ? ` at about ${nw.watts} W` : ''}, 3 easy minutes after each.</li>
+            <li>A third one: after 2 minutes keep adding watts until you can't go on, then tap "I'm done".</li>
+          </ol>
+          <p class="note">This is an all-out effort. Do it rested, not on or the day before {fb.notOnOrBeforeDay}. Skip it when you are ill or in pain, and ask a doctor first if you have a heart condition, take heart medicine, or get chest pain or dizzy when you train. Stop if you feel either.</p>
+          <p class="hint">Wear your Watch with an indoor cycling workout running. The result shows here after it syncs. The steps come from NTNU's exercise research group.</p>
+          <button class="primary" onClick={() => { setTestOpen(false); setRide(startRide('max', nw.watts, null, maxTestSteps(fb, nw.watts))); }}>Start the test</button>
+        </Sheet>
+      )}
       {form && <LogSheet s={s} log={log} update={update} spec={form} watts={{ '4x4': nw.watts, short: ns.watts }} onClose={() => setForm(null)} />}
       {sel && detail && (
         <Sheet title={`${title(sel)}, ${fmtDay(sel.date, false)}`} onClose={() => setSel(null)}>
           <p>{line(sel)}</p>
+          {detail.hr.length >= 5 && <RideGraph now={{ hr: detail.hr, windows: detail.iv ?? [] }} prev={detail.prev} prevLabel={detail.prevDate ? fmtDay(detail.prevDate, false) : ''} line={max && (isHardKind(sel.kind) || isMaxTest(sel)) ? { bpm: Math.round(0.9 * max), label: '90% of max' } : null} />}
           {detail.zones && <Zones z={detail.zones} max={max!} rest={rest} />}
+          {detail.m85 !== null && (isHardKind(sel.kind) || detail.m85 > 0) && <p class="note">Near your max: {Math.round(detail.m85)} min above 85%, {Math.round(detail.m90 ?? 0)} min above 90%.</p>}
           {sel.intervals.length > 0 && isHardKind(sel.kind) && (
             <table class="tape-table">
               <thead><tr><th>#</th><th>W</th><th>peak HR</th><th>drop, 1 min</th><th>arm help</th></tr></thead>
               <tbody>{sel.intervals.map((i, k) => <tr><td>{i.n}</td><td>{i.watts ?? sel.hard_watts ?? '–'}</td><td>{i.peak_hr ?? '–'}</td>
-                <td>{detail.iv && detail.iv.length === sel.intervals.length && detail.iv[k].drop !== null ? detail.iv[k].drop : '–'}</td><td>{i.arm_help ? 'yes' : ''}</td></tr>)}</tbody>
+                <td>{detail.iv && detail.iv.length === sel.intervals.length && detail.iv[k].drop !== null ? detail.iv[k].drop : i.drop ?? '–'}</td><td>{i.arm_help ? 'yes' : ''}</td></tr>)}</tbody>
             </table>
           )}
           {clash(sel, sessions, fb) && <p class="note">{clash(sel, sessions, fb)}: a hard ride here takes from your legs session.</p>}
@@ -243,13 +291,17 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
         </Sheet>
       )}
       {vo2Open && <Vo2Sheet log={log} update={update} onClose={() => setVo2Open(false)} />}
-      {cfgOpen && <CfgSheet s={s} max={max} hasHistory={!!last} onSave={onCfg} onClose={() => setCfgOpen(false)} />}
+      {cfgOpen && <CfgSheet s={s} max={max} hasHistory={!!last} onSave={onCfg} onTest={() => { setCfgOpen(false); setTestOpen(true); }} onClose={() => setCfgOpen(false)} />}
     </>
   );
 }
 
+const TEST_KEY = 'gym:maxtest-answered';
+type Group = 'all' | 'rides' | 'runs' | 'walks' | 'other';
+const GROUPS: [Group, string][] = [['all', 'All'], ['rides', 'Rides'], ['runs', 'Runs'], ['walks', 'Walks'], ['other', 'Other']];
+const groupOf = (c: CardioRow): Group => (c.modality === 'walk' ? 'walks' : c.modality === 'run' ? 'runs' : c.modality === 'bike' || isHardKind(c.kind) || c.kind === 'sprint' || c.kind === 'check' ? 'rides' : 'other');
 const MOD: Record<string, string> = { walk: 'Walk', run: 'Run', bike: 'Ride', row: 'Row', swim: 'Swim', elliptical: 'Elliptical', stairs: 'Stairs' };
-const title = (c: CardioRow) => (c.kind === 'easy' && c.modality ? MOD[c.modality] ?? 'Cardio' : KIND[c.kind] ?? c.kind);
+const title = (c: CardioRow) => (isMaxTest(c) ? 'Max heart rate test' : c.kind === 'easy' && c.modality ? MOD[c.modality] ?? 'Cardio' : KIND[c.kind] ?? c.kind);
 
 function line(c: CardioRow): string {
   const parts: string[] = [];
@@ -261,116 +313,6 @@ function line(c: CardioRow): string {
   if (c.kind === 'check' && !c.hr_avg) parts.push('heart rate comes with the next Watch sync');
   if (c.source === 'health' || c.health_ref?.startsWith('hae:')) parts.push('from your Watch');
   return parts.join(', ');
-}
-
-type Z = { easy: number; moderate: number; hard: number };
-function Zones({ z, max, rest }: { z: Z; max: number; rest: number }) {
-  const e = zoneEdges(max, rest), sum = z.easy + z.moderate + z.hard || 1;
-  return (
-    <div class="zones">
-      <div class="zbar" role="img" aria-label={`Easy ${Math.round(z.easy)}, moderate ${Math.round(z.moderate)}, hard ${Math.round(z.hard)} minutes`}>
-        {(['easy', 'moderate', 'hard'] as const).map((k) => z[k] > 0 && <i class={k} style={{ width: `${(z[k] / sum) * 100}%` }} />)}
-      </div>
-      <div class="zkey"><span><i class="easy" />Easy {Math.round(z.easy)} min</span><span><i class="moderate" />Moderate {Math.round(z.moderate)}</span><span><i class="hard" />Hard {Math.round(z.hard)}</span></div>
-      <p class="hint">Moderate starts at {e.moderate} bpm, hard at {e.hard} (resting {Math.round(rest)}, max {max}).</p>
-    </div>
-  );
-}
-
-/** This week's points against your usual, the easy/moderate/hard minutes, and what is still missing. */
-function Score({ log, workouts, max, rest, sex, monday, plan }: { log: BodyLog; workouts: Workout[]; max: number | null; rest: number; sex: 'male' | 'female'; monday: string; plan: ReturnType<typeof cardioPlanFor> }) {
-  const rows = useMemo(() => (!max ? [] : log.cardio.filter((c) => c.date >= addDays(monday, -28)).map((c) => {
-    const hr = c.kind === 'check' ? [] : hrOf(workoutOf(c, workouts));
-    const e = c.hr_avg ? effortOf(c.hr_avg, max, rest) : isHardKind(c.kind) || c.kind === 'sprint' ? 'hard' : 'easy';
-    const z = c.kind === 'check' ? null : zoneMinutes(hr, max, rest) ?? { easy: 0, moderate: 0, hard: 0, [e]: c.minutes ?? 0 };
-    return { date: c.date, points: sessionPoints(c, hr, max, rest, sex), z };
-  })), [log.cardio, workouts, max, rest, sex, monday]);
-  const weeks = [...Array(8).keys()].map((i) => addDays(monday, -7 * (7 - i)));
-  const inWeek = (d: string, w: string) => d >= w && d <= addDays(w, 6);
-  const bars = weeks.map((w) => ({ date: w, y: log.cardio.filter((c) => c.kind !== 'check' && inWeek(c.date, w)).reduce((n, c) => n + (c.minutes ?? 0), 0),
-    cls: (log.cardio.some((c) => isHardKind(c.kind) && inWeek(c.date, w)) ? 'good' : 'neutral') as 'good' | 'neutral', note: `week of ${fmtDay(w, false)}` }));
-  const sc = weekScore(rows, monday);
-  const z = rows.filter((r) => r.date >= monday && r.z).reduce((a, r) => ({ easy: a.easy + r.z!.easy, moderate: a.moderate + r.z!.moderate, hard: a.hard + r.z!.hard }), { easy: 0, moderate: 0, hard: 0 });
-  const missing = !plan ? '' : plan.done.hard < plan.goal.hard ? 'Still missing: a hard ride.' : plan.done.total < plan.goal.total ? 'Still missing: one more session, easy is fine.' : 'You have what your goal asks for.';
-  return (
-    <section class="card">
-      <h2 class="card-title">Weekly score <Info>Points come from minutes and heart rate, and hard minutes count far more. Green weeks had a hard ride.</Info></h2>
-      {max ? (
-        <>
-          <div class="facts">
-            <div class="fact"><span>This week</span><strong>{sc.now}</strong><small>points so far</small></div>
-            <div class="fact"><span>Your usual week</span><strong>{sc.usual ?? '–'}</strong><small>{sc.usual === null ? 'after 2 weeks of cardio' : 'average of the last 4'}</small></div>
-          </div>
-          {z.easy + z.moderate + z.hard > 0 && <Zones z={z} max={max} rest={rest} />}
-          <p class="note">{missing}</p>
-        </>
-      ) : <p class="note">Add your birth year in Settings › Your numbers › About you to get points and zones.</p>}
-      <BarChart label="Cardio minutes per week" unit="min" bars={bars} />
-    </section>
-  );
-}
-
-type View = 'watts' | 'beat' | 'check' | 'vo2';
-function Fitness({ log, fb, v, b, max, rest, sex, onAdd }: { log: BodyLog; fb: Cfg['fourByFour']; v: ReturnType<typeof vo2Trend>; b: BodyData | null; max: number | null; rest: number; sex: 'male' | 'female'; onAdd: () => void }) {
-  const [view, setView] = useState<View>('watts');
-  const eff = useMemo(() => wattsPerBeat(log.cardio), [log.cardio]);
-  const tr = efficiencyTrend(eff);
-  const e = eff[eff.length - 1];
-  const checks = log.cardio.filter((c) => c.kind === 'check' && c.hard_watts).map((c) => {
-    const kg = weightOn(b, c.date);
-    return { c, vo2: c.hr_avg && kg && max ? checkVo2max(c.hard_watts!, c.hr_avg, kg, max, rest, sex) : null };
-  });
-  const lastCheck = checks[checks.length - 1];
-  return (
-    <section class="card fit">
-      <h2 class="card-title">Getting fitter? <Info>{{ watts: 'Power in the hard intervals of each 4x4. Hollow dots were not clean (arm help or an interval short).', beat: "Hard watts ÷ average peak heart rate. Heart rate varies about 3% from day to day, so smaller changes don't count.", check: 'It can be about 4 points off, more if your real max heart rate differs. The direction over months is what counts.', vo2: 'From the Watch. It moves slowly: look at months, not weeks.' }[view]}</Info></h2>
-      <div class="segmented small-seg">
-        {([['watts', 'Watts'], ['beat', 'Per beat'], ['check', 'Bike check'], ['vo2', 'VO2max']] as [View, string][]).map(([k, l]) => <button class={view === k ? 'seg on' : 'seg'} onClick={() => setView(k)}>{l}</button>)}
-      </div>
-      {view === 'watts' && (
-        <>
-          <LineChart label="4x4 hard watts" unit="W" fmt={(x) => String(Math.round(x))}
-            dots={log.cardio.filter((c) => c.kind === '4x4' && c.hard_watts !== null).map((c) => ({ date: c.date, y: c.hard_watts!, hollow: !isClean(c, fb), note: isClean(c, fb) ? 'clean' : 'not clean' }))} />
-        </>
-      )}
-      {view === 'beat' && (
-        <>
-          {e ? (
-            <div class="facts">
-              <div class="fact"><span>Watts per heartbeat</span><strong>{e.wpb.toFixed(2)}</strong><small>{fmtDay(e.date, false)}</small></div>
-              <div class="fact"><span>Climb, first to last</span><strong>{e.climb > 0 ? '+' : ''}{e.climb}</strong><small>bpm, lower is better</small></div>
-            </div>
-          ) : <p class="muted">Needs a 4x4 with a peak heart rate on every interval.</p>}
-          <LineChart label="Watts per heartbeat" unit="W per bpm" fmt={(x) => x.toFixed(2)} trend={eff.length >= 4} summary={false} dots={eff.map((x) => ({ date: x.date, y: x.wpb }))} />
-          <p class="note">{'need' in tr ? `A trend shows after ${tr.need} more 4x4${tr.need === 1 ? '' : 's'}.` : tr.dir === 'flat' ? `No clear change (${tr.pct > 0 ? '+' : ''}${tr.pct}%).` : `${tr.dir === 'up' ? 'Fitter' : 'Lower'}: ${tr.pct > 0 ? '+' : ''}${tr.pct}% against your earlier rides.`}</p>
-        </>
-      )}
-      {view === 'check' && (
-        <>
-          {lastCheck ? (
-            <div class="facts">
-              <div class="fact"><span>VO2max estimate</span><strong>{lastCheck.vo2 ?? '–'}</strong><small>{fmtDay(lastCheck.c.date, false)}</small></div>
-              <div class="fact"><span>Heart rate at {lastCheck.c.hard_watts} W</span><strong>{lastCheck.c.hr_avg ?? '–'}</strong><small>lower next time = fitter</small></div>
-            </div>
-          ) : <p class="note">No check yet. Switch it on above before a ride: it adds 6 steady minutes to the warm-up.</p>}
-          {lastCheck && lastCheck.c.hr_avg && lastCheck.vo2 === null && <p class="note">No estimate: heart rate was too low or too high for this formula, or a weigh-in is missing.</p>}
-          <LineChart label="Bike check VO2max" unit="mL/kg/min" dots={checks.filter((x) => x.vo2 !== null).map((x) => ({ date: x.c.date, y: x.vo2! }))} />
-        </>
-      )}
-      {view === 'vo2' && (
-        <>
-          {v.latest ? (
-            <div class="facts">
-              <div class="fact"><span>Latest, {fmtDay(v.latest.date, false)}</span><strong>{v.latest.value}</strong><small>mL/kg/min</small></div>
-              <div class="fact"><span>Change</span><strong>{v.change === null ? '–' : (v.change > 0 ? '+' : '') + v.change}</strong><small>{v.since ? `since ${fmtDay(v.since, false)}` : ''}</small></div>
-            </div>
-          ) : <p class="muted">No readings yet.</p>}
-          <LineChart label="VO2max" unit="mL/kg/min" dots={log.vo2.map((x) => ({ date: x.date, y: x.value, hollow: !x.exact, note: x.exact ? undefined : 'read off a chart' }))} />
-          <button class="link" onClick={onAdd}>Add reading</button>
-        </>
-      )}
-    </section>
-  );
 }
 
 function Steps({ log, today, st, hasGoal }: { log: BodyLog; today: string; st: ReturnType<typeof stepsSummary>; hasGoal: boolean }) {
@@ -426,11 +368,12 @@ function Vo2Sheet({ log, update, onClose }: { log: BodyLog; update: (d: BodyLog)
   );
 }
 
-function CfgSheet({ s, max, hasHistory, onSave, onClose }: { s: Settings; max: number | null; hasHistory: boolean; onSave: (c: Cfg, hrMax: number | null) => void; onClose: () => void }) {
+function CfgSheet({ s, max, hasHistory, onSave, onTest, onClose }: { s: Settings; max: number | null; hasHistory: boolean; onSave: (c: Cfg, hrMax: number | null) => void; onTest: () => void; onClose: () => void }) {
   const cfg = s.cardio, fb = cfg.fourByFour, sp = cfg.sprint, age = ageOf(s);
   const [goal, setGoal] = useState<Goal>(cfg.goal);
   const [start, setStart] = useState(str(fb.startWatts));
   const [step, setStep] = useState(str(fb.wattsStep));
+  const [auto, setAuto] = useState(fb.hrBandAuto);
   const [lo, setLo] = useState(str(fb.hrBand?.min));
   const [hi, setHi] = useState(str(fb.hrBand?.max));
   const [hm, setHm] = useState(str(s.profile.hrMax));
@@ -443,13 +386,14 @@ function CfgSheet({ s, max, hasHistory, onSave, onClose }: { s: Settings; max: n
     const hrMax = num(hm) ? Math.round(num(hm)!) : null;
     if (hrMax !== null && (hrMax < 120 || hrMax > 230)) return setErr('Max heart rate should be between 120 and 230.');
     const goalSince = goal === cfg.goal ? cfg.goalSince : localDate();
-    const next: Cfg = { goal, goalSince, fourByFour: { ...fb, startWatts: num(start), wattsStep: num(step) ?? fb.wattsStep, hrBand: band }, sprint: { ...sp, enabled: on }, steps: { dailyGoal: g } };
+    const next: Cfg = { goal, goalSince, fourByFour: { ...fb, startWatts: num(start), wattsStep: num(step) ?? fb.wattsStep, hrBandAuto: auto, hrBand: band }, sprint: { ...sp, enabled: on }, steps: { dailyGoal: g } };
     try {
-      await saveSettings({ profile: { hrMax }, cardio: { goal, goalSince, fourByFour: { startWatts: next.fourByFour.startWatts, wattsStep: next.fourByFour.wattsStep, hrBand: band }, sprint: { enabled: on }, steps: { dailyGoal: g } } });
+      await saveSettings({ profile: { hrMax }, cardio: { goal, goalSince, fourByFour: { startWatts: next.fourByFour.startWatts, wattsStep: next.fourByFour.wattsStep, hrBandAuto: auto, hrBand: band }, sprint: { enabled: on }, steps: { dailyGoal: g } } });
       onSave(next, hrMax);
       onClose();
     } catch (e) { setErr(navigator.onLine ? (e as Error).message : 'Needs a connection.'); }
   }
+  const measured = !!num(hm), follow = max ? bandOf(num(hm) ?? (s.profile.hrMax ? hrMaxForAge(age ?? 30) : max), measured) : null;
   const val = (set: (v: string) => void) => (e: Event) => set((e.target as HTMLInputElement).value);
   return (
     <Sheet title="Cardio settings" onClose={onClose} closeLabel="Cancel">
@@ -463,12 +407,15 @@ function CfgSheet({ s, max, hasHistory, onSave, onClose }: { s: Settings; max: n
           <label>Step, W<input type="text" inputMode="decimal" value={step} onInput={val(setStep)} /></label>
         </div>
         {hasHistory && <p class="note">Start watts only count before your first 4x4; after that the app goes from your last one.</p>}
-        <div class="row-gap">
-          <label>Peak HR from<input type="text" inputMode="numeric" value={lo} onInput={val(setLo)} /></label>
-          <label>to<input type="text" inputMode="numeric" value={hi} onInput={val(setHi)} /></label>
-        </div>
-        {max && <p class="note">The 4x4 studies used 90-95% of max heart rate: {Math.round(max * 0.9)}-{Math.round(max * 0.95)} for a max of {max}.</p>}
+        {max && <Switch label="Target heart rate follows my max" hint={`now ${follow!.min}-${follow!.max} at the end of an interval${measured ? '' : ', a little wider while your max is an estimate'}`} checked={auto} onChange={setAuto} />}
+        {(!auto || !max) && (
+          <div class="row-gap">
+            <label>Peak HR from<input type="text" inputMode="numeric" value={lo} onInput={val(setLo)} /></label>
+            <label>to<input type="text" inputMode="numeric" value={hi} onInput={val(setHi)} /></label>
+          </div>
+        )}
         <label>Max heart rate, if you have measured it<input type="text" inputMode="numeric" placeholder={age ? `${max ?? hrMaxForAge(age)} from your age and readings` : 'set your birth year'} value={hm} onInput={val(setHm)} /></label>
+        <button class="link" onClick={onTest}>Measure it with a test ride</button>
         <Switch label="Sprint finisher" hint={`after ${sp.afterDays.join(' and ')}, ${sprintReps(sp)} × ${sp.seconds} s`} checked={on} onChange={setOn} />
         <label>Daily steps goal<input type="text" inputMode="numeric" placeholder="none: compare with my 4-week average" value={stepsGoal} onInput={val(setStepsGoal)} /></label>
         {err && <p class="note">{err}</p>}

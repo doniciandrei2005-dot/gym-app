@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
-import { ownHrMax, effortOf, zoneMinutes, findIntervals, readIntervals, wattsPerBeat, efficiencyTrend, checkVo2max, checkWatts, checkDue, sessionPoints, weekScore, type Hr } from './cardiofit';
+import { ownHrMax, effortOf, zoneMinutes, findIntervals, readIntervals, wattsPerBeat, efficiencyTrend, checkVo2max, rideVo2max, checkWatts, checkDue, sessionPoints, weekScore, type Hr } from './cardiofit';
 import { weekPlan, countsAs, timerSteps, totalSec, timerAt, intervalWindows, SHORT } from './cardioplan';
 import type { OutlookDay } from './habits5';
 
@@ -54,11 +54,23 @@ describe('getting fitter', () => {
   const ride = (date: string, w: number, p: number[]) => ({ date, kind: '4x4', hard_watts: w, intervals: p.map((x, i) => ({ n: i + 1, watts: w, peak_hr: x, arm_help: false })) });
   const a = ride('2026-12-05', 180, [150, 155, 160, 165]), b = ride('2026-12-22', 190, [152, 158, 162, 164]);
   it('watts per beat', () => {
-    expect(wattsPerBeat([b, a]).map((x) => [x.wpb, x.climb])).toEqual([[1.143, 15], [1.195, 12]]);
-    expect(efficiencyTrend(wattsPerBeat([a, b]))).toEqual({ need: 2 });
+    expect(wattsPerBeat([b, a], 57.5).map((x) => [x.wpb, x.climb])).toEqual([[1.8, 15], [1.872, 12]]);
+    expect(efficiencyTrend(wattsPerBeat([a, b], 57.5))).toEqual({ need: 2 });
     const e = (wpb: number) => ({ date: '', wpb, climb: 0 });
     expect(efficiencyTrend([1.1, 1.1, 1.11, 1.12].map(e))).toMatchObject({ dir: 'flat' });
     expect(efficiencyTrend([1.1, 1.1, 1.16, 1.18].map(e))).toMatchObject({ dir: 'up' });
+  });
+  it('harder riding alone is not fitter', () => {
+    // Same fitness: beats above resting (60) grow with the watts. Per whole heartbeat this read as +4%.
+    const at = (date: string, w: number) => ride(date, w, Array(4).fill(Math.round(60 + (111 * w) / 195)));
+    const xs = [at('2026-10-01', 195), at('2026-10-08', 195), at('2026-11-01', 220), at('2026-11-08', 220)];
+    expect(efficiencyTrend(wattsPerBeat(xs, 60))).toMatchObject({ dir: 'flat' });
+  });
+  it('VO2max from a 4x4', () => {
+    // 190 W at 80 kg: 32.6 ml/kg/min at 82% of the range.
+    expect(rideVo2max(ride('', 190, [160, 165, 170, 173]), 80, 198, 60, 'male')).toBeCloseTo(39, 0);
+    expect(rideVo2max(ride('', 190, [160, 165]), 80, 198, 60, 'male')).toBeNull();
+    expect(rideVo2max(ride('', 190, [160, 165, 170, 173]), null, 198, 60, 'male')).toBeNull();
   });
   it('bike check', () => {
     // 165 W at 80 kg: 29.3 ml/kg/min; at 70% of the range that is about 40.4.
@@ -75,8 +87,11 @@ describe('getting fitter', () => {
     const hard = sessionPoints({ date: '', kind: '4x4', minutes: 45, hr_avg: 123 }, fake4x4(10), 198, 52, 'male');
     expect(hard).toBeGreaterThan(2 * walk);
     expect(sessionPoints({ date: '', kind: 'check', minutes: null, hr_avg: 150 }, [], 198, 52, 'male')).toBe(0);
-    expect(weekScore([{ date: '2026-12-22', points: 40 }, { date: '2026-12-15', points: 30 }, { date: '2026-12-08', points: 50 }], '2026-12-21')).toEqual({ now: 40, usual: 40 });
-    expect(weekScore([{ date: '2026-12-22', points: 40 }], '2026-12-21').usual).toBeNull();
+    const rows = [{ date: '2026-12-22', points: 40 }, { date: '2026-12-15', points: 30 }, { date: '2026-12-12', points: 50 }];
+    // On a Tuesday only the usual Monday and Tuesday count; Saturday's 50 waits for the whole week.
+    expect(weekScore(rows, '2026-12-21', '2026-12-22')).toEqual({ now: 40, sameDays: 15, usual: 40, range: { lo: 30, hi: 50 } });
+    expect(weekScore(rows, '2026-12-21', '2026-12-27').sameDays).toBe(40);
+    expect(weekScore([rows[0]], '2026-12-21', '2026-12-22').usual).toBeNull();
   });
 });
 

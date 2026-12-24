@@ -12,7 +12,8 @@ export interface Checkin extends CheckinRow {
 export interface Measurement { id: string; checkin_id: string; date: string; site: string; side: string | null; reading: number; value_cm: number }
 export interface PhotoRow { id: string; checkin_id: string | null; date: string; pose: string; path: string; note: string | null }
 export interface Interval { n: number; watts: number | null; peak_hr: number | null; arm_help: boolean;
-  /** Clock times (ms) from the interval timer. */ from?: number; to?: number }
+  /** Clock times (ms) from the interval timer. */ from?: number; to?: number;
+  /** Fall in the first easy minute, bpm, from the Watch; null when it could not be read. */ drop?: number | null }
 export interface Cardio {
   id: string; date: string; /** short = the 30/15 ride; check = the monthly 6-minute bike check (0035). */
   kind: '4x4' | 'short' | 'sprint' | 'easy' | 'other' | 'check'; minutes: number | null;
@@ -21,6 +22,7 @@ export interface Cardio {
   /** bike, run, walk, row... (Watch workouts and newer entries). */ modality?: string | null;
   ended_at?: string | null;
   /** The Watch workout behind it: 'hae:' + health_workouts.ext_id. */ health_ref?: string | null;
+  /** Active calories from the Watch. */ kcal_active?: number | null;
 }
 export interface Vo2 { id: string; date: string; value: number; exact: boolean; source: string }
 export interface WeekAction { id: string; week_start: string; position: number; text: string; origin: 'typed' | 'rule'; done: boolean | null }
@@ -54,7 +56,7 @@ export async function loadBodyLog(): Promise<BodyLog> {
     sb.from('checkins').select('id,date,tape,photos_taken,skipped,fasted,height_cm,navy_bf,weight_kg,note').is('deleted_at', null).order('date').limit(1000),
     sb.from('measurements').select('id,checkin_id,date,site,side,reading,value_cm').is('deleted_at', null).order('date').limit(5000),
     sb.from('photos').select('id,checkin_id,date,pose,path,note').is('deleted_at', null).order('date').limit(5000),
-    sb.from('cardio_sessions').select('id,date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,ended_at,session_id,source,health_ref,note').is('deleted_at', null).order('date').limit(2000),
+    sb.from('cardio_sessions').select('id,date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,ended_at,session_id,source,health_ref,note,kcal_active').is('deleted_at', null).order('date').limit(2000),
     sb.from('vo2max').select('id,date,value,exact,source').is('deleted_at', null).order('date').limit(2000),
     sb.from('week_actions').select('id,week_start,position,text,origin,done').is('deleted_at', null).order('week_start').limit(2000),
   ]);

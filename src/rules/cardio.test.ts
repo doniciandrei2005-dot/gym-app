@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import { addDays } from '../lib/dates';
-import { nextWatts, nextShortWatts, clash, sprintReps, sprintDue, vo2Trend, hrCheck, stepsSummary } from './cardio';
+import { nextWatts, withBand, isMaxTest, MAX_NOTE, nextShortWatts, clash, sprintReps, sprintDue, vo2Trend, hrCheck, stepsSummary } from './cardio';
+import { countsAs } from './cardioplan';
 
 const fb = { ...DEFAULTS.cardio.fourByFour, startWatts: 190, hrBand: { min: 165, max: 180 } };
 const iv = (n: number, arm = false, hr: number | null = 170) => ({ n, watts: 190, peak_hr: hr, arm_help: arm });
@@ -82,6 +83,24 @@ describe('smarter watts', () => {
     expect(nextWatts([ride(195, 160)], fb).watts).toBe(205);
     expect(nextWatts([ride(195, 171)], fb).watts).toBe(200);
     expect(nextWatts([ride(195, 184)], fb).watts).toBe(195);
+  });
+  it('averages the last two clean rides', () => {
+    // 184 alone is over 180; with 170 a week before it averages 177.
+    expect(nextWatts([ride(190, 170, false, '2026-12-17'), ride(195, 184)], fb).watts).toBe(200);
+    expect(nextWatts([ride(190, 170, true, '2026-12-17'), ride(195, 184)], fb).watts).toBe(195); // arm help: left out
+    expect(nextWatts([ride(190, 170, false, '2026-10-17'), ride(195, 184)], fb).watts).toBe(195); // too long ago
+  });
+  it('band follows your max unless you typed your own', () => {
+    expect(withBand(fb, 198, false).hrBand).toEqual({ min: 168, max: 188 });
+    expect(withBand(fb, 200, true).hrBand).toEqual({ min: 180, max: 190 });
+    expect(withBand({ ...fb, hrBandAuto: false }, 198, true).hrBand).toEqual({ min: 165, max: 180 });
+    expect(withBand(fb, null, false).hrBand).toEqual({ min: 165, max: 180 });
+  });
+  it('a max test is hard but not a 4x4', () => {
+    const t = { date: '2026-12-14', kind: 'other', note: MAX_NOTE, minutes: 35, hr_avg: 130 };
+    expect(isMaxTest(t)).toBe(true);
+    expect(countsAs(t, 198, 60)).toBe('hard');
+    expect(clash(t, [{ date: '2026-12-15', day_type: 'legs' }], fb)).toBe('Day before legs');
   });
   it('steps back once after 3 weeks', () => {
     expect(nextWatts([ride(195, 171)], fb, '2027-01-13').watts).toBe(200);

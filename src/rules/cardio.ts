@@ -2,7 +2,7 @@
 import type { Settings } from '../config/defaults';
 import { addDays } from '../lib/dates';
 
-export interface IntervalLite { n: number; watts: number | null; peak_hr: number | null; arm_help: boolean }
+export interface IntervalLite { n: number; watts: number | null; peak_hr: number | null; arm_help: boolean; drop?: number | null }
 /** Hard interval rides: 4x4 and the optional 30/15 (kind 'short'). */
 export const isHardKind = (kind: string) => kind === '4x4' || kind === 'short';
 export interface CardioLite { date: string; kind: string; hard_watts: number | null; intervals: IntervalLite[] }
@@ -12,6 +12,23 @@ type Sprint = Settings['cardio']['sprint'];
 /** Clean = every planned interval done and no arm help on any of them. */
 export function isClean(c: CardioLite, fb: FourByFour): boolean {
   return c.intervals.length >= fb.intervals && c.intervals.every((i) => !i.arm_help);
+}
+
+/** A max heart rate test is saved as kind 'other' with this note: an all-out effort, but not a 4x4. */
+export const MAX_NOTE = 'Max heart rate test';
+export const isMaxTest = (c: { kind: string; note?: string | null }) => c.kind === 'other' && !!c.note?.startsWith(MAX_NOTE);
+
+/**
+ * The peak band of a 4x4 from your own max. The Norwegian 4x4 asks for 90-95% of max in the last two minutes of each
+ * interval (NTNU CERG). With a max that is only estimated, the band starts at 85%: my own margin, because a formula
+ * can be 10 beats off and a band that is too high would push the watts up too fast.
+ */
+export function bandOf(max: number, measured: boolean): { min: number; max: number } {
+  return { min: Math.round(max * (measured ? 0.9 : 0.85)), max: Math.round(max * 0.95) };
+}
+/** The 4x4 settings with the band that applies: from your max, or the numbers you typed. */
+export function withBand(fb: FourByFour, max: number | null, measured: boolean): FourByFour {
+  return fb.hrBandAuto && max ? { ...fb, hrBand: bandOf(max, measured) } : fb;
 }
 
 const byDate = <T extends { date: string }>(xs: T[]) => [...xs].sort((a, b) => a.date.localeCompare(b.date));
@@ -26,7 +43,8 @@ const to5 = (w: number) => Math.round(w / 5) * 5;
 
 /**
  * Hard-interval watts for the next 4x4 (24 Dec). After a clean one: a double step when the last peak stayed under your
- * heart-rate band, one step inside it, the same watts over it. Not clean: the same watts. After 3 weeks without one:
+ * heart-rate band, one step inside it, the same watts over it. Heart rate is the average last peak of the last two clean
+ * rides, because it varies by about 3% from day to day at the same work (Buchheit 2014). Not clean: the same watts. After 3 weeks without one:
  * about 5% less. These steps are the app's own rule, not from a study.
  */
 export function nextWatts(cardio: CardioLite[], fb: FourByFour, today?: string): { watts: number | null; reason: string } {
@@ -36,9 +54,10 @@ export function nextWatts(cardio: CardioLite[], fb: FourByFour, today?: string):
   const off = today ? Math.round((Date.parse(today) - Date.parse(last.date)) / 864e5) : 0;
   if (off >= LAYOFF_DAYS) return { watts: Math.min(w - 5, to5(w * 0.95)), reason: `${off} days since your last 4x4 at ${w} W: a small step back` };
   if (isClean(last, fb)) {
-    const hr = hrCheck(last, fb);
-    if (hr === 'high') return { watts: w, reason: `Last 4x4 at ${w} W was clean, but heart rate went over ${fb.hrBand!.max}: same watts` };
-    if (hr === 'low') return { watts: w + 2 * fb.wattsStep, reason: `Last 4x4 at ${w} W was clean and heart rate stayed under ${fb.hrBand!.min}: +${2 * fb.wattsStep} W` };
+    const { check: hr, rides } = cleanHr(cardio, fb);
+    const of2 = rides > 1 ? ' on average over your last 2 clean rides' : '';
+    if (hr === 'high') return { watts: w, reason: `Last 4x4 at ${w} W was clean, but heart rate went over ${fb.hrBand!.max}${of2}: same watts` };
+    if (hr === 'low') return { watts: w + 2 * fb.wattsStep, reason: `Last 4x4 at ${w} W was clean and heart rate stayed under ${fb.hrBand!.min}${of2}: +${2 * fb.wattsStep} W` };
     return { watts: w + fb.wattsStep, reason: `Last 4x4 at ${w} W was clean: +${fb.wattsStep} W` };
   }
   const help = last.intervals.filter((i) => i.arm_help).map((i) => i.n);
@@ -60,16 +79,28 @@ export function nextShortWatts(cardio: CardioLite[], fb: FourByFour, sets = 3): 
   return clean ? { watts: w + fb.wattsStep, reason: `Last 30/15 at ${w} W was clean: +${fb.wattsStep} W` } : { watts: w, reason: `Last 30/15 at ${w} W was not clean: same watts` };
 }
 
-/** Peak HR of the last interval against the target band. */
+const lastPeak = (c: CardioLite) => [...c.intervals].reverse().find((i) => i.peak_hr !== null)?.peak_hr ?? null;
+
+/** The last peak of the last two clean 4x4s (at most 6 weeks apart), averaged and held against the band. */
+export function cleanHr(cardio: CardioLite[], fb: FourByFour): { hr: number | null; rides: number; check: 'low' | 'in' | 'high' | null } {
+  const xs = byDate(cardio).filter((c) => c.kind === '4x4' && c.hard_watts !== null && isClean(c, fb) && lastPeak(c) !== null);
+  const last = xs[xs.length - 1];
+  if (!last) return { hr: null, rides: 0, check: null };
+  const two = xs.slice(-2).filter((c) => c.date >= addDays(last.date, -42));
+  const hr = Math.round(two.reduce((n, c) => n + lastPeak(c)!, 0) / two.length);
+  return { hr, rides: two.length, check: !fb.hrBand ? null : hr < fb.hrBand.min ? 'low' : hr > fb.hrBand.max ? 'high' : 'in' };
+}
+
+/** Peak HR of the last interval of one ride against the target band. */
 export function hrCheck(c: CardioLite, fb: FourByFour): 'low' | 'in' | 'high' | null {
-  const last = [...c.intervals].reverse().find((i) => i.peak_hr !== null);
-  if (!last || !fb.hrBand) return null;
-  return last.peak_hr! < fb.hrBand.min ? 'low' : last.peak_hr! > fb.hrBand.max ? 'high' : 'in';
+  const p = lastPeak(c);
+  if (p === null || !fb.hrBand) return null;
+  return p < fb.hrBand.min ? 'low' : p > fb.hrBand.max ? 'high' : 'in';
 }
 
 /** A hard ride on legs day or the day before legs. */
-export function clash(c: { date: string; kind: string }, sessions: { date: string; day_type: string }[], fb: FourByFour): string | null {
-  if (!isHardKind(c.kind)) return null;
+export function clash(c: { date: string; kind: string; note?: string | null }, sessions: { date: string; day_type: string }[], fb: FourByFour): string | null {
+  if (!isHardKind(c.kind) && !isMaxTest(c)) return null;
   const legs = sessions.filter((x) => x.day_type === fb.notOnOrBeforeDay);
   if (legs.some((x) => x.date === c.date)) return `Same day as ${fb.notOnOrBeforeDay}`;
   if (legs.some((x) => x.date === addDays(c.date, 1))) return `Day before ${fb.notOnOrBeforeDay}`;
