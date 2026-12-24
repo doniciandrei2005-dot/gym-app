@@ -4,11 +4,12 @@ import { cached as cachedTraining, bodyweightToday } from '../data/training';
 import { proteinAfterTraining } from '../rules/links3';
 import { dayTarget } from '../data/cycling';
 import { usualMeals, proteinSpread, shoppingList } from '../rules/food5';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings } from '../lib/settings';
-import { useFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
+import { useFood, cachedFood, saveFood, saveEntry, deleteEntry, saveDay, ensureOwnCopy, copyInto, type FoodData } from '../data/food';
 import { useUsda } from '../data/usda';
-import { lookupBarcode } from '../data/off';
+import { drinkOf } from '../rules/intake';
+import { lookupBarcode, lookupDrink } from '../data/off';
 import { ScanSheet } from './Scan';
 import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { LibrarySheet } from './RecipeLibrary';
@@ -128,6 +129,14 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
     if ('found' in r && r.found) setOpen({ kind: 'amount', meal, food: r.food });
     else setOpen({ kind: 'new', meal, name: '', barcode: code, note: 'error' in r ? `${r.error} Type it in from the label; it stays saved for next time.` : 'Not in Open Food Facts. Type it in from the label once; next time the scan finds it.' });
   }
+  // Products scanned before the app knew about drinks: looked up once, a few at a time (idea 150).
+  useEffect(() => {
+    const recent = new Set(d.entries.filter((e) => e.date >= addDays(today, -30)).map((e) => e.food_id));
+    const todo = d.foods.filter((x) => x.source === 'off' && x.barcode && recent.has(x.id) && !x.extra?.checked && (x.kcal ?? 999) <= 90).slice(0, 5);
+    if (!todo.length) return;
+    void Promise.all(todo.map(async (x) => { const e = await lookupDrink(x.barcode!); return e && { ...x, extra: { ...e, ...(x.extra ?? {}), checked: true } }; }))
+      .then((xs) => { let out = cachedFood() ?? d; for (const x of xs) if (x) out = saveFood(out, x); if (xs.some(Boolean)) update(out); });
+  }, []);
   const setDay = async (changes: Parameters<typeof saveDay>[2]) => update(await saveDay(d, date, changes));
 
   return (
@@ -543,6 +552,7 @@ function AmountSheet({ food, meal, entry, preset, s, left, target, before, lastT
   const n = parse(qty);
   const grams = n !== null ? gramsFor(food, n, unit) : null;
   const tot = grams !== null ? scale(food as Nutrients, grams) : null;
+  const kind = drinkOf(food);
   return (
     <Sheet title={food.name} onClose={onClose} closeLabel="Cancel">
       {food.brand && <p class="muted small">{food.brand}</p>}
@@ -566,6 +576,7 @@ function AmountSheet({ food, meal, entry, preset, s, left, target, before, lastT
         {n !== null && n > 0 && <button class="chip-btn" aria-label="Double" onClick={() => setQty(String(Math.round(n * 2 * 10) / 10))}>×2</button>}
       </div>
       <MealPicker s={s} value={m} onChange={setM} />
+      {(kind.drink || kind.caffeine > 0) && grams ? <p class="muted small">Counts on Today as {[kind.drink ? `${fmt(grams)} ml of water` : null, kind.caffeine ? `${Math.round((grams * kind.caffeine) / 100)} mg of caffeine` : null].filter(Boolean).join(' and ')}.</p> : null}
       {target && before && (
         <div class="amount-effect">
           <Bars t={before} target={target} week={null} add={tot ?? undefined} />
@@ -750,6 +761,9 @@ function NewFoodSheet({ food, name, barcode, note, s, onClose, onSave }: { food?
     ? { name: food.name, brand: food.brand ?? '', barcode: food.barcode ?? '', servName: food.servings[0]?.name ?? '', servGrams: str(food.servings[0]?.grams), ...Object.fromEntries(FIELDS.map((f) => [f.k, str(food[f.k])])) }
     : { name, brand: '', barcode: barcode ?? '', servName: '', servGrams: '' });
   const [fav, setFav] = useState(!!food?.favourite);
+  const [k0] = useState(() => (food ? drinkOf(food) : null));
+  const [caf, setCaf] = useState(k0?.caffeine ? String(k0.caffeine) : '');
+  const [drink, setDrink] = useState(!!k0?.drink);
   const set = (k: string, x: string) => setV({ ...v, [k]: x });
   const n = Object.fromEntries(FIELDS.map((f) => [f.k, parse(v[f.k] ?? '')])) as Nutrients;
   const ok = v.name.trim() && FIELDS.every((f) => !f.required || n[f.k] !== null);
@@ -769,6 +783,8 @@ function NewFoodSheet({ food, name, barcode, note, s, onClose, onSave }: { food?
             <label>{f.label}<input type="text" inputMode="decimal" value={v[f.k] ?? ''} onInput={(e) => set(f.k, (e.target as HTMLInputElement).value)} /></label>
           ))}
         </div>
+        <Switch label="It's a drink" hint="Its amount counts as water on Today" checked={drink} onChange={setDrink} />
+        <label>Caffeine, mg per 100 g (optional)<input type="text" inputMode="decimal" value={caf} onInput={(e) => setCaf((e.target as HTMLInputElement).value)} /></label>
         {mismatch && <p class="warn-text small">The macros add up to about {calc} kcal, not {n.kcal}. Check the numbers.</p>}
         <p class="muted small">A serving (optional), e.g. "1 scoop" = 30 g</p>
         <div class="grid2">
@@ -779,6 +795,7 @@ function NewFoodSheet({ food, name, barcode, note, s, onClose, onSave }: { food?
         <Switch label="Favourite" hint="Shown in your list even when you haven't had it lately" checked={fav} onChange={setFav} />
         <button class="primary" disabled={!ok} onClick={() => onSave({
           ...(food ?? { source: 'own' as const }), ...n, id: food?.id ?? uuid(), kind: 'food', name: v.name.trim(), brand: v.brand.trim() || null, barcode: v.barcode.trim() || null,
+          extra: { ...(food?.extra ?? {}), drink, caffeine: parse(caf) ?? 0 },
           favourite: fav, servings: v.servName.trim() && sg ? [{ name: v.servName.trim(), grams: sg }, ...(food?.servings.slice(1) ?? [])] : (food?.servings.slice(1) ?? []),
         })}>Save food</button>
       </div>

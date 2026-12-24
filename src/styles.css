@@ -958,10 +958,8 @@ img.blur { filter: blur(18px); }
 .story li { padding: 0.35rem 0 0.35rem 1.1rem; position: relative; font-size: 0.9375rem; border-top: 1px solid var(--line); }
 .story li::before { content: '•'; position: absolute; left: 0.2rem; color: var(--accent); }
 /* Pump and joints after an exercise (0.52.0) */
-.fb-row { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.15rem 0 0.25rem 2.4rem; }
-.fb-group { display: inline-flex; align-items: center; gap: 0.3rem; }
-.fb-label { font-size: 0.75rem; color: var(--muted); margin-right: 0.1rem; }
-.fb-row .chip { min-height: 2rem; padding: 0.2rem 0.65rem; }
+.felt-row { padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.felt-row .chips { margin-top: 0.3rem; }
 /* Fibre and salt (0.52.0) */
 .fibre-salt { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0.5rem 0 0; font-variant-numeric: tabular-nums; }
 /* Today's cards (0.52.0) */
@@ -1119,7 +1117,7 @@ img.blur { filter: blur(18px); }
 .trial .row-gap { margin-top: 0.75rem; }
 
 /* Bigger buttons (0.62.0): everything you tap is at least 44 px high, also where it looks smaller. */
-.link, .small-btn, .chip-btn, button.chip, .icon-sm, .seg, .small-seg .seg, .subnav .seg, .fb-row .chip, .toggle { min-height: 44px; }
+.link, .small-btn, .chip-btn, button.chip, .icon-sm, .seg, .small-seg .seg, .subnav .seg, .toggle { min-height: 44px; }
 .link { padding-inline: 0.5rem; } .link.inline { min-height: 0; padding: 0.7rem 0; margin: -0.7rem 0; }
 .icon-sm, .icon-btn, .mini-stepper button, .zoom-btn { min-width: 44px; min-height: 44px; }
 button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
@@ -1143,9 +1141,10 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .stat-tiles + .card { margin-top: 0.6rem; }
 
 /* Coach round 2: Today's coach card (injury pain check, goal bars, ask links) and session debriefs. */
-.pain-row { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+.pain-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; margin-top: 0.3rem; }
 .coach-acts { display: flex; gap: 1rem; align-items: baseline; margin-top: 0.3rem; }
-.pain-btn { min-width: 1.75rem; padding: 0.3rem 0; border-radius: 8px; border: 1px solid var(--line, rgba(127,127,127,0.3)); background: transparent; color: inherit; font-size: 0.85rem; }
+.pain-btn.on { background: var(--accent); color: var(--accent-text); }
+.pain-btn { min-height: 44px; padding: 0.3rem 0; border-radius: 8px; border: 1px solid var(--line, rgba(127,127,127,0.3)); background: transparent; color: inherit; font-size: 0.85rem; }
 .goal-bar { position: relative; height: 8px; border-radius: 999px; background: var(--line, rgba(127,127,127,0.2)); margin-top: 0.35rem; overflow: visible; }
 .goal-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
 .goal-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: currentColor; opacity: 0.5; }

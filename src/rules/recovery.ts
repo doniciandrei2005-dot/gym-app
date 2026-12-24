@@ -385,3 +385,7 @@ export function deloadAdjust(today: string, until: string | null | undefined): S
 export const STOP_SHORT_PREFIX = 'Recovery: 2 short';
 export const GATE_SHORT_REASON = '2 short (first set)';
 export const isStopShort = (reason: string | null | undefined) => !!reason && (reason.startsWith(STOP_SHORT_PREFIX) || reason.startsWith('2 short'));
+
+/** A night that looks off: sleeping heart rate or HRV 1.5 SD or more on the wrong side of your normal. Only then is
+ *  "did you drink?" asked outright (idea 151); on other mornings "Nothing special" answers it. */
+export const nightOff = (v: DayVerdict): boolean => !v.noNight && ((v.parts.restingHr ?? 0) <= -1.5 || (v.parts.hrv ?? 0) <= -1.5);

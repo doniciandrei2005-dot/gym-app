@@ -35,7 +35,7 @@ import { planForToday, STRENGTH_LABEL, type StrengthKey } from '../rules/model';
 import { localDate, addDays } from '../lib/dates';
 import { parseSpoken } from '../rules/voice';
 import { sessionStory } from '../rules/story';
-import { PUMP_WORD, feedbackOf, type Pump, type Joints } from '../rules/feedback';
+import { PUMP_WORD, feedbackOf, sessionFelt, type ExFeedback, type SessionFeedback } from '../rules/feedback';
 import { cachedBody } from '../data/body';
 import { balanceAt, tapesOf } from '../data/strengthbalance';
 import { trimToTime, rampBack, scaleSets, missedDays, tripDates, restAdvisedDates } from '../rules/plan5';
@@ -49,10 +49,12 @@ import { cachedFood } from '../data/food';
 import { cachedBodyLog } from '../data/bodylog';
 import { levelFrom, planBeatsBest, type Level, type XpItem } from '../rules/game';
 import { XpBar } from './Game';
+import { PainSheet } from './PainSheet';
+import { recentPain } from '../rules/pain';
 import { loadInjuries, loadSessionPlan, markSessionPlanUsed } from '../data/coach';
 import { coachLinked } from '../data/coachsnap';
 import { SessionDebrief } from './Coach';
-import { avoidInjured, applySessionPlan, type Injury, type SessionPlan } from '../data/coachday';
+import { avoidInjured, injuredBy, applySessionPlan, type Injury, type SessionPlan } from '../data/coachday';
 import { DAY_NAME as DAY_LABEL } from '../lib/days';
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
@@ -208,8 +210,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   useEffect(() => {
     let live = true;
     void coachLinked().then(async (yes) => {
-      if (!yes) return;
-      const [i, p] = await Promise.all([loadInjuries(), loadSessionPlan(localDate())]);
+      const [i, p] = await Promise.all([loadInjuries(), yes ? loadSessionPlan(localDate()) : null]);
       if (live) { setInjuries(i); setCoachPlan(p); setCoachOn(p?.status === 'approved'); }
     }).catch(() => {});
     return () => { live = false; };
@@ -248,6 +249,12 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   }
   const soreHere = [...new Set(d.slots.filter((x) => (x.day_type === day && !x.backup_for) || x.abs_rotation).map((x) => x.exercise_id))]
     .flatMap((id) => { const n = soreNow(d, s, id); return n ? [{ id, ...n }] : []; });
+  // A lift marked painful last time, with no plan for it yet (idea 148).
+  const [painOk, setPainOk] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('gym:pain-ok') || '[]'); } catch { return []; } });
+  const [painFor, setPainFor] = useState<string | null>(null);
+  const stillSore = recentPain(d.sets, new Map(d.sessions.map((x) => [x.id, x.date])), today)
+    .filter((x) => !painOk.includes(`${x.exerciseId}:${x.date}`) && preview.items.some((it) => it.exerciseId === x.exerciseId) && !soreNow(d, s, x.exerciseId));
+  const fine = (x: { exerciseId: string; date: string }) => { const l = [...painOk, `${x.exerciseId}:${x.date}`].slice(-40); setPainOk(l); localStorage.setItem('gym:pain-ok', JSON.stringify(l)); };
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
   const fullSets = preview0.items.reduce((n, it) => n + it.plan.length, 0);
   const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
@@ -285,6 +292,13 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           <p>Left out for your injury: {hurt.skipped.map(name).join(', ')}.</p>
         </section>
       )}
+      {stillSore.map((x) => (
+        <section class="card adjust">
+          <p><strong>{name(x.exerciseId)}</strong> hurt on {fmtDay(x.date, false)}. Still sore?</p>
+          <div class="row-gap"><button class="secondary" onClick={() => setPainFor(x.exerciseId)}>Yes, work around it</button><button class="secondary" onClick={() => fine(x)}>No, it's fine</button></div>
+        </section>
+      ))}
+      {painFor && <PainSheet d={d} exerciseId={painFor} injuries={injuries} onClose={() => setPainFor(null)} onSaved={(i) => { setInjuries([...injuries.filter((x) => x.id !== i.id), i]); setPainFor(null); }} />}
       {planHere && (
         <section class="card adjust">
           <p>Your coach's plan for today: {planHere.summary}{planHere.note ? `. ${planHere.note}` : ''}</p>
@@ -483,7 +497,9 @@ function SessionSets({ d, sessionId, onChange }: { d: TrainingData; sessionId: s
 
 function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData; s: Settings; onFinish: (s: ActiveSession) => void }) {
   const pending = usePending();
-  const [sheet, setSheet] = useState<null | 'stop' | 'discard' | 'add' | 'new' | { swap: string }>(null);
+  const [sheet, setSheet] = useState<null | 'stop' | 'discard' | 'add' | 'new' | { swap: string } | { pain: string }>(null);
+  const [injuries, setInjuries] = useState<Injury[]>([]);
+  useEffect(() => { void loadInjuries().then(setInjuries).catch(() => {}); }, []);
   const [addSets, setAddSets] = useState(3);
   const [addKeep, setAddKeep] = useState(false);
   const [addQuery, setAddQuery] = useState('');
@@ -595,6 +611,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       logged: i.logged.map((x) => (x === last ? { ...x, pain: true } : x)) } : i)) };
     if (last) saveSetRow(next, item, { ...last, pain: true });
     update(next);
+    setSheet({ pain: item.exerciseId });
   }
 
   function swap(item: SessionItem, exerciseId: string) {
@@ -752,8 +769,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })}
           onHistory={() => setHistoryOf(it.exerciseId)} onMove={(dir) => move(it, dir)} first={idx === 0} lastItem={idx === a.items.length - 1}
           pairedAbove={!!a.items[idx - 1]?.superset} onSuperset={() => toggleSuperset(it)}
-          onNote={(note) => { const ex = exOf(it.exerciseId); ex.note = note; save('exercises', { ...ex }); storeCache(d); update({ ...a }); }}
-          onFeedback={(fb) => { const next = { ...a, items: a.items.map((x) => (x.key === it.key ? { ...x, ...fb } : x)) }; update(next); saveSessionRow(next); }} />
+          onNote={(note) => { const ex = exOf(it.exerciseId); ex.note = note; save('exercises', { ...ex }); storeCache(d); update({ ...a }); }} />
       ))}
       <button class="secondary add-ex-btn" onClick={() => setSheet('add')}>+ Add exercise</button>
       <button id="finish-session" class="primary big" onClick={() => finish()}>{anyLogged ? (currentKey ? 'Finish session' : 'All done: finish session') : 'Cancel session'}</button>
@@ -823,7 +839,15 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
           </Sheet>
         );
       })()}
-      {sheet && typeof sheet === 'object' && (() => {
+      {sheet && typeof sheet === 'object' && 'pain' in sheet && (
+        <PainSheet d={d} exerciseId={sheet.pain} injuries={injuries} onClose={() => setSheet(null)} onSaved={(i) => {
+          setInjuries([...injuries.filter((x) => x.id !== i.id), i]);
+          // The rest of today leaves them out too; lifts with sets already logged stay.
+          update({ ...a, items: a.items.filter((it) => it.logged.length > 0 || !injuredBy(exOf(it.exerciseId), [i])).map((it, k) => ({ ...it, position: k })) });
+          setSheet(null);
+        }} />
+      )}
+      {sheet && typeof sheet === 'object' && 'swap' in sheet && (() => {
         const it = a.items.find((i) => i.key === sheet.swap)!;
         const cur = exOf(it.exerciseId);
         const sw = swapOptions(cur, d.exercises.filter((e) => !a.items.some((i) => i.exerciseId === e.id)), libraryFor(d.exercises));
@@ -856,12 +880,11 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote, onFeedback }: {
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote }: {
   item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean; last?: string | null;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
   onHistory: () => void; onMove: (dir: -1 | 1) => void; first: boolean; lastItem: boolean; pairedAbove: boolean; onSuperset: () => void;
   onNote: (note: string | null) => void;
-  onFeedback: (f: { pump?: Pump; joints?: Joints }) => void;
 }) {
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
@@ -894,15 +917,6 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
         </span>
         <span class="chev muted">›</span>
       </button>
-      {!item.stoppedForPain && (item.pump === undefined || item.joints === undefined) && (
-        <div class="fb-row" role="group" aria-label={`How ${ex.name} felt`}>
-          {item.pump === undefined && <span class="fb-group"><span class="fb-label">Pump</span>
-            {([0, 1, 2] as Pump[]).map((p) => <button class="chip" onClick={() => onFeedback({ pump: p })}>{PUMP_WORD[p]}</button>)}</span>}
-          {item.joints === undefined && <span class="fb-group"><span class="fb-label">Joints</span>
-            <button class="chip" onClick={() => onFeedback({ joints: 'ok' })}>Fine</button>
-            <button class="chip" onClick={() => onFeedback({ joints: 'achy' })}>Achy</button></span>}
-        </div>
-      )}
     </section>
   );
   return (
@@ -1103,6 +1117,9 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
       score, lowScore: st?.recovery.restScoreBelow ?? 40,
     });
   }, [s, d, st]);
+  // Both questions below save the session's row: each save carries the other's answer, so neither overwrites it.
+  const answers = useRef<Record<string, unknown>>({});
+  const saveRow = (x: Record<string, unknown>) => { answers.current = { ...answers.current, ...x }; saveSessionRow(s, answers.current); };
   const [shared, setShared] = useState<string | null>(null);
   // Open at the top, so the exercise bars fill as you scroll down to them.
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -1131,7 +1148,8 @@ function Summary({ s, d, onClose }: { s: ActiveSession; d: TrainingData; onClose
         <p class="hint">Tap an exercise for its sets and XP.</p>
       </section>
       {st && <MusclesWorked done={rows.map(({ ex, i }) => ({ ex, sets: i.logged.length }))} labels={st.muscles} />}
-      <RpeCard s={s} />
+      <FeltCard s={s} saveRow={saveRow} rows={rows.map(({ ex, i }) => ({ id: ex.id, name: ex.name, pain: !!i.stoppedForPain }))} />
+      <RpeCard s={s} saveRow={saveRow} />
       <SprintFinisher a={s} />
       <button class="secondary share-btn" onClick={async () => {
         const r = await shareCard(shareData({ title: DAY_LABEL[s.dayType] ?? s.dayType, date: fmtDay(s.date, false), startedAt: s.startedAt, finishedAt: s.finishedAt,
@@ -1168,13 +1186,61 @@ function MusclesWorked({ done, labels }: { done: { ex: Exercise; sets: number }[
   );
 }
 
+/**
+ * One question for the whole session (idea 149): only the lifts that felt odd need a tap; the rest count as an OK pump
+ * and fine joints. Every tap saves the whole answer.
+ */
+function FeltCard({ s, saveRow, rows }: { saveRow: (x: Record<string, unknown>) => void; s: ActiveSession; rows: { id: string; name: string; pain: boolean }[] }) {
+  const [odd, setOdd] = useState<SessionFeedback>({});
+  const [state, setState] = useState<'ask' | 'odd' | 'normal'>('ask');
+  if (!rows.length) return null;
+  const store = (o: SessionFeedback) => {
+    const feedback = sessionFelt(rows, o);
+    saveRow({ feedback });
+    const c = cached();
+    const row = c?.sessions.find((x) => x.id === s.id);
+    if (c && row) { row.feedback = feedback; storeCache(c); }
+  };
+  const tap = (id: string, f: ExFeedback) => {
+    const now = odd[id] ?? {};
+    const k = 'pump' in f ? 'pump' : 'joints';
+    const next = { ...now, ...f };
+    if (now[k] === f[k]) delete next[k];
+    const o = { ...odd, [id]: next };
+    setOdd(o); store(o);
+  };
+  const chip = (id: string, label: string, f: ExFeedback) => {
+    const on = 'pump' in f ? odd[id]?.pump === f.pump : odd[id]?.joints === f.joints;
+    return <button class={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => tap(id, f)}>{label}</button>;
+  };
+  return (
+    <section class="card">
+      <h2 class="card-title">Anything unusual?</h2>
+      {state === 'normal' ? <p class="hint">All normal. Saved. <button class="link inline" onClick={() => setState('odd')}>Change</button></p> : state === 'ask' ? (
+        <div class="row-gap">
+          <button class="secondary" onClick={() => { setState('normal'); store({}); }}>All normal</button>
+          <button class="secondary" onClick={() => { setState('odd'); store(odd); }}>Something was off</button>
+        </div>
+      ) : (
+        <>
+          <p class="hint">Tap only what stood out. The rest counts as normal.</p>
+          {rows.map((r) => (
+            <div class="felt-row"><span>{r.name}</span>
+              <span class="chips" role="group" aria-label={`How ${r.name} felt`}>{chip(r.id, 'Weak pump', { pump: 0 })}{chip(r.id, 'Great pump', { pump: 2 })}{!r.pain && chip(r.id, 'Achy joints', { joints: 'achy' })}</span></div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 const RPE_WORDS = ['Rest', 'Very easy', 'Easy', 'Moderate', 'Somewhat hard', 'Hard', 'Hard', 'Very hard', 'Very hard', 'Very hard', 'Max'];
 /** How hard the whole session felt, 0-10 (Foster's CR-10 scale). × minutes = session load (Foster 2001). */
-function RpeCard({ s }: { s: ActiveSession }) {
+function RpeCard({ s, saveRow }: { s: ActiveSession; saveRow: (x: Record<string, unknown>) => void }) {
   const [rpe, setRpe] = useState<number | null>(null);
   const pick = (n: number) => {
     setRpe(n);
-    saveSessionRow(s, { rpe: n });
+    saveRow({ rpe: n });
     const c = cached();
     const row = c?.sessions.find((x) => x.id === s.id);
     if (c && row) { row.rpe = n; storeCache(c); }

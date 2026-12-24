@@ -2,6 +2,7 @@
 // a session edited in the Claude chat (idea 12), goals with a date (idea 20), notes from the coach (ideas 19, 23)
 // and "Ask the coach" links (idea 24). Pure functions; the loading and saving is in coach.ts.
 import type { Exercise, SetPlan } from '../rules/types';
+import type { SoreLift } from '../rules/sore';
 import { movementOf } from './library';
 import { addDays } from '../lib/dates';
 
@@ -37,6 +38,13 @@ export function avoidInjured<T extends { exerciseId: string }>(items: T[], exerc
     return !out;
   });
   return { items: kept.map((it, i) => ({ ...it, position: i })), skipped };
+}
+
+/** The program's lifts an injury kept out come back lighter (60%, 80%, usual: rules/sore) once it has healed. */
+export function comeBack(i: Injury, others: Injury[], program: Exercise[], sore: SoreLift[], today: string): SoreLift[] {
+  const back = program.filter((e) => injuredBy(e, [i]) !== null && injuredBy(e, others.filter((o) => o.id !== i.id)) === null);
+  const ids = new Set(back.map((e) => e.id));
+  return [...sore.filter((x) => !(ids.has(x.exerciseId) && (!x.backFrom || x.since === i.started_on))), ...back.map((e) => ({ exerciseId: e.id, since: i.started_on, swapTo: null, backFrom: today }))];
 }
 
 /** The next ladder step not done yet. */
