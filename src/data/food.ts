@@ -103,7 +103,9 @@ export function useFood(): [FoodData | null, string, (d: FoodData) => void] {
 
 // ---------------------------------------------------------------- writes
 
-export function saveFood(d: FoodData, f: Food): FoodData {
+export function saveFood(d: FoodData, x: Food): FoodData {
+  // The search-only fields are not columns.
+  const { common: _c, alt: _a, ...f } = x;
   save('foods', { ...f });
   return { ...d, foods: [...d.foods.filter((x) => x.id !== f.id), f].sort((a, b) => a.name.localeCompare(b.name)) };
 }

@@ -2,7 +2,7 @@
 // per-100 g values of what you eat and how much is left.
 import { useMemo, useState } from 'preact/hooks';
 import { saveRecipe, saveBatch, ensureOwnCopy, deleteRecipe, type FoodData } from '../data/food';
-import { useUsda } from '../data/usda';
+import { useUsda, withCommon } from '../data/usda';
 import { PORTION, portionServing } from '../data/starters';
 import {
   recipePer100, rawWeight, batchLeft, searchFoods, type Food, type RecipeItem, type Batch, type Nutrients,
@@ -73,7 +73,7 @@ export function RecipeEditor({ d, recipe, onClose, onSaved }: {
   const [freezes, setFreezes] = useState(recipe?.prep?.freezes ?? true);
   const [sure, setSure] = useState(false);
   const [q, setQ] = useState('');
-  const own = d.foods.filter((f) => f.kind === 'food');
+  const own = d.foods.filter((f) => f.kind === 'food').map(withCommon);
   const results = useMemo(() => {
     if (q.trim().length < 2) return [];
     const mine = searchFoods(own, q, 8);

@@ -16,6 +16,7 @@ import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
 import { CookSheet } from './Recipes';
 import { Info, Sheet } from './ui';
 import type { Settings } from '../config/defaults';
+import { eatenAt, mealTimes } from '../rules/nutrition';
 
 const fmt = (x: number) => Math.round(x).toLocaleString('en-GB');
 const grams = (g: number) => (g >= 1000 ? `${(g / 1000).toFixed(g % 100 ? 2 : 1)} kg` : `${Math.round(g)} g`);
@@ -47,8 +48,8 @@ function slotDetail(s: Slot, ctx: Ctx): string | null {
 const Where = ({ s }: { s: Slot }) => s.kind === 'dish' ? <span class={`wk-pill ${s.box!.store}`}>{s.box!.store === 'fridge' ? 'Fridge' : 'Freezer'}</span> : s.kind === 'out' ? <span class="wk-pill out">Out</span> : null;
 
 /** "Ate it": the planned meal goes into the log, and the plan remembers which entries it made. */
-export function eatSlot(d: FoodData, w: WeekPlan, s: Slot): FoodData {
-  const es: Entry[] = entriesFor(s, w, ctxOf(d), new Date().toISOString(), uuid);
+export function eatSlot(d: FoodData, w: WeekPlan, s: Slot, cfg: Settings): FoodData {
+  const es: Entry[] = entriesFor(s, w, ctxOf(d), eatenAt(s.date, s.meal, new Date(), mealTimes(d.entries, cfg.nutrition.meals, localDate())), uuid);
   if (!es.length) return d;
   const d2 = copyInto(d, es);
   return saveWeek(d2, { ...w, plan: { ...w.plan, slots: w.plan.slots.map((x) => (x.id === s.id ? { ...x, entry_ids: es.map((e) => e.id) } : x)) } });
@@ -364,7 +365,7 @@ function SlotSheet({ d, s, w, slot, label, onClose, update }: { d: FoodData; s: 
       ))}
       {done ? <p class="ok-text">In your log ✓ Delete it there to undo.</p> : (
         <>
-          {slot.date <= r.today && (slot.kind === 'dish' || slot.kind === 'food') && <button class="primary" onClick={() => { update(eatSlot(d, w, slot)); onClose(); }}>Ate it</button>}
+          {slot.date <= r.today && (slot.kind === 'dish' || slot.kind === 'food') && <button class="primary" onClick={() => { update(eatSlot(d, w, slot, s)); onClose(); }}>Ate it</button>}
           {!past && slot.kind === 'food' && (
             <div class="row-gap">
               <button class="secondary" onClick={() => {

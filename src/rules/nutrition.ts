@@ -1,6 +1,6 @@
 // Food rules: pure functions, no database. Numbers come from settings and the target table.
 import type { Settings } from '../config/defaults';
-import { addDays } from '../lib/dates';
+import { addDays, localDate } from '../lib/dates';
 
 export const NUTRIENTS = ['kcal', 'protein', 'net_carbs', 'fat', 'fibre', 'sugar', 'salt', 'sat_fat', 'alcohol_g'] as const;
 export type Nutrient = (typeof NUTRIENTS)[number];
@@ -22,8 +22,10 @@ export interface Food extends Nutrients {
   prep?: Prep | null;
   /** What it is as a drink (idea 150): mg of caffeine per 100 g, and whether its grams count as fluid. Unset: rules/intake guesses. */
   extra?: FoodExtra | null;
+  /** Search only, never saved: place in the everyday list (data/commonfoods) and other words it is found by. */
+  common?: number; alt?: string;
 }
-export interface FoodExtra { caffeine?: number | null; drink?: boolean; /** Looked up once in Open Food Facts. */ checked?: boolean }
+export interface FoodExtra { caffeine?: number | null; drink?: boolean; /** You said its odd-looking values are right (idea 153). */ ok?: boolean; /** Looked up once in Open Food Facts. */ checked?: boolean }
 export interface Entry extends Totals {
   id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null; batch_id?: string | null;
   name: string; grams: number | null; serving_name: string | null; serving_qty: number | null;
@@ -186,31 +188,40 @@ export function recentFoods(foods: Food[], entries: Entry[], meal: string, limit
 const PLAIN = new Set(['raw', 'cooked', 'boiled', 'whole', 'fresh']);
 const PROCESSED = new Set(['dried', 'dry', 'dehydrated', 'powder', 'mix', 'flour', 'canned', 'frozen']);
 
+/** Lower case without accents: "Brânză" finds "branza". */
+export const plainText = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Words that say nothing about which food it is ("piept de pui la gratar"). */
+const FILLER = new Set(['de', 'la', 'cu', 'din', 'si', 'in', 'of', 'with', 'and', 'the']);
+const PUNCT = /[\s,()/;-]+/;
+
 /**
- * Search: every word of the query must appear in name or brand. Ranking: favourites, then names that
- * start with the first word, then whole-word matches, then shorter names ("Rice, white, cooked" before
- * "Rice crackers, ...").
+ * Search: every word of the query must start a word of the name, brand or other names (Romanian for everyday foods);
+ * when nothing does, a word inside another word counts too. Ranking: favourites, then everyday foods, then names that
+ * start with the first word, whole-word matches, and shorter names.
  */
 export function searchFoods(foods: Food[], q: string, limit = 30): Food[] {
-  const words = q.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const all = plainText(q).split(PUNCT).filter(Boolean);
+  const words = all.filter((w) => !FILLER.has(w)).length ? all.filter((w) => !FILLER.has(w)) : all;
   if (!words.length) return [];
-  const score = (f: Food) => {
-    const name = f.name.toLowerCase();
-    const tokens = name.split(/[\s,()]+/);
-    let s = f.favourite ? 1000 : 0;
-    if (name.startsWith(words[0])) s += 100;
-    s += 20 * words.filter((w) => tokens.includes(w) || tokens.includes(w + 's')).length;
+  /** "eggs" finds "Egg", "potatoes" finds "Potato". */
+  const forms = words.map((w) => [w, ...(w.length > 3 && w.endsWith('es') ? [w.slice(0, -2)] : []), ...(w.length > 3 && w.endsWith('s') ? [w.slice(0, -1)] : [])]);
+  const rows = foods.map((f) => ({ f, text: plainText(`${f.name} ${f.brand ?? ''} ${f.alt ?? ''}`), name: plainText(f.name) })).map((r) => ({ ...r, tokens: r.text.split(PUNCT) }));
+  let hits = rows.filter((r) => forms.every((ws) => ws.some((w) => r.tokens.some((t) => t.startsWith(w)))));
+  if (!hits.length) hits = rows.filter((r) => words.every((w) => r.text.includes(w)));
+  const score = ({ f, name, tokens }: (typeof rows)[number]) => {
+    const own = name.split(PUNCT);
+    const first = forms[0].some((w) => (f.common !== undefined ? tokens.some((t) => t.startsWith(w)) : name.startsWith(w)));
+    let s = (f.favourite ? 1000 : 0) + (f.common !== undefined ? 80 : 0) + (first ? 100 : 0);
+    s += 20 * forms.filter((ws) => ws.some((w) => tokens.includes(w) || tokens.includes(w + 's'))).length;
+    // The food itself before foods that only contain it: "Rice, white" before "Pudding, rice".
+    if (f.common !== undefined && forms[0].some((w) => own[0].startsWith(w))) s += 5;
+    if (f.common !== undefined) return s - f.common / 100;
     // Plain foods first: "raw"/"cooked" up, dried or powdered forms down (unless asked for).
-    if (tokens.some((t) => PLAIN.has(t))) s += 15;
-    if (tokens.some((t) => PROCESSED.has(t) && !words.includes(t))) s -= 25;
+    if (own.some((t) => PLAIN.has(t))) s += 15;
+    if (own.some((t) => PROCESSED.has(t) && !words.includes(t))) s -= 25;
     return s - name.length / 10;
   };
-  return foods
-    .filter((f) => { const t = `${f.name} ${f.brand ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })
-    .map((f) => [score(f), f] as const)
-    .sort((a, b) => b[0] - a[0])
-    .slice(0, limit)
-    .map(([, f]) => f);
+  return hits.map((r) => [score(r), r.f] as const).sort((a, b) => b[0] - a[0]).slice(0, limit).map(([, f]) => f);
 }
 
 // ---------------------------------------------------------------- recipes
@@ -349,4 +360,31 @@ export function repeatPortion(food: Food, last: Pick<Entry, 'grams' | 'serving_n
 /** One-tap amounts under the amount box: grams for weighed food, counts for servings. */
 export function amountChips(unit: string): number[] {
   return unit === 'g' ? [50, 100, 150, 200, 250] : [0.5, 1, 2, 3];
+}
+
+// ---------------------------------------------------------------- when it was eaten (idea 154)
+
+/** Middle of the times you logged each meal on the day itself, in minutes after midnight; else an hour into the meal's window. */
+export function mealTimes(entries: Entry[], meals: { key: string; fromHour: number }[], today: string): Map<string, number> {
+  const from = addDays(today, -60);
+  return new Map(meals.map((m) => {
+    const mins = entries.filter((e) => e.meal === m.key && e.date >= from && e.eaten_at && localDate(new Date(e.eaten_at)) === e.date)
+      .map((e) => { const d = new Date(e.eaten_at!); return d.getHours() * 60 + d.getMinutes(); }).sort((a, b) => a - b);
+    return [m.key, mins.length >= 3 ? mins[Math.floor(mins.length / 2)] : Math.min(m.fromHour + 1, 23) * 60];
+  }));
+}
+export const atMinutes = (date: string, min: number) => new Date(`${date}T${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}:00`).toISOString();
+
+/** The time to save with a food: now for a meal you are having now; the meal's usual time for another day, or for a
+ *  meal of today whose usual time is 3 hours or more ago (breakfast typed in at night). `i` keeps the order. */
+export function eatenAt(date: string, meal: string, now: Date, usual: Map<string, number>, i = 0): string {
+  const u = usual.get(meal) ?? 12 * 60;
+  const late = date === localDate(now) && now.getHours() * 60 + now.getMinutes() - u < 180;
+  return new Date(Date.parse(late ? now.toISOString() : atMinutes(date, u)) + i).toISOString();
+}
+
+/** Minutes after midnight an entry was eaten; one stamped on another day than its own gets its meal's usual time. */
+export function eatenMinutes(e: Pick<Entry, 'date' | 'meal' | 'eaten_at'>, usual: Map<string, number>): number | null {
+  if (e.eaten_at) { const d = new Date(e.eaten_at); if (localDate(d) === e.date) return d.getHours() * 60 + d.getMinutes(); }
+  return usual.get(e.meal) ?? null;
 }

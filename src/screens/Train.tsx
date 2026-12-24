@@ -698,6 +698,11 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   }, [a.restEndsAt]);
   const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
   const currentKey = currentItemKey(a.items);
+  // The set coming up, for the rest bar: with its exercise's name when that changes.
+  const nextLine = (() => {
+    const it = a.items.find((i) => i.key === currentKey), p = it?.plan[it.logged.length];
+    return it && p ? `${it.logged.length ? '' : `${exOf(it.exerciseId).name}, `}${fmt(p.weight)} kg × ${p.reps}${p.min ? '+' : ''}` : null;
+  })();
   // Open at the top of the session; when an exercise is finished, bring the next one into view.
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const firstRun = useRef(true);
@@ -740,14 +745,14 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         </span>
         {live && s.game.enabled && <LiveXp x={live} />}
       </div>
-      {undo && (
-        <div class={'undo-bar' + (a.restEndsAt ? ' above' : '')} role="status">
+      {undo && !a.restEndsAt && (
+        <div class="undo-bar" role="status">
           <span>Logged {undo.label}</span>
           <button class="link" onClick={undoLast}>Undo</button>
         </div>
       )}
       {a.restEndsAt && (
-        <RestBar endsAt={a.restEndsAt} total={a.restTotal ?? s.training.restSeconds} note={a.restNote ?? null} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
+        <RestBar endsAt={a.restEndsAt} total={a.restTotal ?? s.training.restSeconds} note={a.restNote ?? null} next={nextLine} undo={undo ? { label: undo.label, onUndo: undoLast } : null} onDone={() => update({ ...a, restEndsAt: null })} onAdd={() => update({ ...a, restEndsAt: a.restEndsAt! + 30_000 })} />
       )}
       {a.recoveryMode === 'reduced' && a.readiness !== 'reduced' && <div class="banner warn">Recovery: {s.training.reducedSessionSets} sets per exercise today.</div>}
       {a.readiness === 'reduced' && <div class="banner warn">Reduced session: {s.training.reducedSessionSets} sets per exercise.</div>}
@@ -1063,7 +1068,7 @@ function LoggedRow({ set, ex, onSave }: { set: LoggedSet; ex: Exercise; onSave: 
   );
 }
 
-function RestBar({ endsAt, total, note, onDone, onAdd }: { endsAt: number; total: number; note: string | null; onDone: () => void; onAdd: () => void }) {
+function RestBar({ endsAt, total, note, next, undo, onDone, onAdd }: { /** The set coming up, so the bar never hides it (idea 155). */ next: string | null; undo: { label: string; onUndo: () => void } | null; endsAt: number; total: number; note: string | null; onDone: () => void; onAdd: () => void }) {
   const [now, setNow] = useState(Date.now());
   const [beeped, setBeeped] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
@@ -1076,10 +1081,11 @@ function RestBar({ endsAt, total, note, onDone, onAdd }: { endsAt: number; total
       <div>
         <span class="rest-label">{left === 0 ? 'Rest done' : 'Rest'}</span>
         <span class="rest-time">{left === 0 ? 'Go' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span>
-        {note && left > 0 && <span class="rest-note">{note}</span>}
+        <span class="rest-next">{undo ? `Logged ${undo.label}` : next ? `Next: ${next}` : null}{note && left > 0 && !undo && <span class="rest-note">{note}</span>}</span>
       </div>
-      <span>
-        {left > 0 && <button class="link" onClick={onAdd}>+30 s</button>}
+      <span class="rest-acts">
+        {undo && <button class="link" onClick={undo.onUndo}>Undo</button>}
+        {left > 0 && !undo && <button class="link" onClick={onAdd}>+30 s</button>}
         <button class="link" onClick={onDone}>{left === 0 ? 'Close' : 'Skip'}</button>
       </span>
     </div>

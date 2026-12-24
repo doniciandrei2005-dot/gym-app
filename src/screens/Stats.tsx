@@ -24,7 +24,7 @@ import { MuscleFigure } from './stats/figure';
 import { muscleLevel } from '../rules/game';
 import { NutritionStats } from './stats/nutrition';
 import { WeekScorecard } from './stats/scorecard';
-import { Movers, RangePick, Scoreboard, TopicMetrics, savePins } from './stats/metrics';
+import { Movers, RANGES, Scoreboard, TopicMetrics, savePins } from './stats/metrics';
 import { useMetrics, DEFAULT_PINS } from '../data/metrics';
 import { go, takeTopic } from '../lib/route';
 
@@ -50,10 +50,14 @@ function StatsView({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData | nu
   const ms = useMetrics(s, t, b);
   return (
     <>
-      <div class="segmented small-seg stats-tabs" role="tablist">
-        {TABS.map(([k, l]) => <button role="tab" aria-selected={k === tab} class={k === tab ? 'seg on' : 'seg'} onClick={() => setTab(k)}>{l}</button>)}
+      <div class="stats-pick">
+        <select aria-label="Topic" value={tab} onChange={(e) => setTab((e.target as HTMLSelectElement).value as Tab)}>
+          {TABS.map(([k, l]) => <option value={k}>{l}</option>)}
+        </select>
+        <select aria-label="Compare with" value={String(days)} onChange={(e) => setDays(Number((e.target as HTMLSelectElement).value))}>
+          {RANGES.map(([l, n]) => <option value={String(n)}>Last {l}</option>)}
+        </select>
       </div>
-      <RangePick days={days} onChange={setDays} />
       {tab === 'overview' ? (
         <>
           <Scoreboard ms={ms} pins={pins} setPins={setPins} days={days} />

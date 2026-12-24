@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.72.0 (2026-12-24)
+Faster, cleaner logging (ideas 152-156, no migration).
+- Food search: 188 everyday foods come first, with short names, and are found by their Romanian names too, with or without accents. Words match from their start, so "unt" no longer finds "mountain". The rest of the USDA list is still there below.
+- Wrong food values: when you save or scan a food, the app says what can't be right (kilojoules, a whole portion saved as 100 g, macros that don't add up, copied fibre, sodium in mg) and offers a one-tap correction where it knows one. The Food screen lists the foods you already have with odd values; "It's right" silences one. Food already logged keeps its numbers.
+- Meal times: food logged for an earlier day, or for a meal of today that is long past, gets that meal's usual time. The time can be changed on the entry. Moving an entry to another day does the same. The late-meal pattern no longer counts times that belong to another day.
+- Rest bar: shows the next set, and Undo sits in the bar for a few seconds after a set.
+- Progress: topic and period are two menus in one row. All charts are still there.
+
 ## 0.71.0 (2026-12-24)
 Pain leads to a plan, and fewer questions (ideas 148-151). The app needs no migration; 0042 brings the no-night rule of 0.70.1 to the morning notification.
 - Pain: after "Stop this exercise" the app asks where and how bad, lists the lifts that usually load that spot, and leaves out the ones you keep ticked until it's pain-free, also in the rest of today's session. Once healed they come back at 60%, 80%, then as usual. Before a session it asks about a lift that hurt last time.
