@@ -12,6 +12,8 @@ import { lookupBarcode } from '../data/off';
 import { ScanSheet } from './Scan';
 import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { saveBatch } from '../data/food';
+import { WeekCard, WeekSheet, PlannedRow, PlanShop, plannedFor, eatSlot, type WeekView } from './WeekKitchen';
+import { currentPlan } from '../rules/weekplan';
 import {
   scale, gramsFor, targetFor, defaultMeal, dayTotals, weekAverage, recentFoods, searchFoods, kcalFromMacros,
   batchLeft, copyEntries, copySources, whatFits, lastPortion, repeatPortion, amountChips, macrosLeft, type Fit, type MacrosLeft, type Food as FoodRow, type Entry, type Target, type DayTotals, type Nutrients, type Batch,
@@ -40,6 +42,7 @@ type Open =
   | { kind: 'copy'; meal: string | null }
   | { kind: 'fits' }
   | { kind: 'shop' }
+  | { kind: 'week'; view: WeekView }
   | { kind: 'editFood'; food: FoodRow }
   | { kind: 'recipes'; meal: string }
   | { kind: 'recipeEdit'; meal: string; recipe: FoodRow | null }
@@ -57,6 +60,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   const [date, setDate] = useState(today);
   const [open, setOpen] = useState<Open>(() => takeQuick('food') ? { kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }
     : takeQuick('scan') ? { kind: 'scan', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) } : null);
+  const planned = useMemo(() => plannedFor(d, date), [d, date]);
   const day = d.days.find((x) => x.date === date) ?? null;
   const t = useMemo(() => dayTotals(date, today, d.entries, day, s.nutrition), [d, date, s]);
   const target = dayTarget(date, d.targets, s, cachedTraining());
@@ -187,7 +191,11 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         )}
       </section>
 
+      {date === today && t.basis !== 'estimate' && <WeekCard d={d} s={s} update={update} onOpen={(view) => setOpen({ kind: 'week', view })} />}
+
       {s.nutrition.meals.map((m) => {
+        const p = t.basis !== 'estimate' ? planned.get(m.key) : undefined;
+        const plan = p && <PlannedRow d={d} p={p} onEat={() => update(eatSlot(d, p.w, p.s))} />;
         const es = entries.filter((e) => e.meal === m.key);
         const kcal = es.reduce((a, e) => a + e.kcal, 0), prot = es.reduce((a, e) => a + e.protein, 0);
         const mine = usual.filter((u) => u.meal === m.key);
@@ -196,7 +204,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         if (!es.length) return (
           <section class="card meal meal-empty">
             <div class="row-between"><h2 class="card-title">{m.label}</h2><button class="add-plus" aria-label={`Add food to ${m.label.toLowerCase()}`} onClick={add}>+</button></div>
-            {mine.length > 0 && (
+            {plan}
+            {!plan && mine.length > 0 && (
               <div class="chips usual-meals">
                 {mine.map((u) => (
                   <button class="chip" onClick={() => addUsual(m.key, u.foods.map((x) => x.foodId))} aria-label={`Add your usual: ${u.foods.map((x) => x.name).join(', ')}`}>
@@ -219,6 +228,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
                 <span class="food-num"><strong>{fmt(e.kcal)}</strong><small class="muted block">{Math.round(e.protein)} g P</small></span>
               </button>
             ))}
+            {plan}
             <div class="row-between">
               <button class="link" onClick={add}>+ Add food</button>
               {date !== today && <button class="link" onClick={() => copyToToday(es)}>Copy to today</button>}
@@ -278,6 +288,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           onNew={() => setOpen({ kind: 'recipeEdit', meal: open.meal, recipe: null })}
           onEdit={(r) => setOpen({ kind: 'recipeEdit', meal: open.meal, recipe: r })}
           onCook={(r) => setOpen({ kind: 'cook', meal: open.meal, recipe: r })}
+          onStarters={() => setOpen({ kind: 'week', view: 'starters' })}
           onFinish={(b) => update(saveBatch(d, { ...b, finished_at: new Date().toISOString() }))} />
       )}
       {open?.kind === 'recipeEdit' && (
@@ -313,7 +324,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
       {open?.kind === 'quick' && (
         <QuickSheet meal={open.meal} s={s} onClose={close} onSave={(e) => { update(saveEntry(d, { ...e, date })); close(); }} />
       )}
-      {open?.kind === 'shop' && <ShopSheet d={d} onClose={close} />}
+      {open?.kind === 'shop' && <ShopSheet d={d} update={update} onClose={close} />}
+      {open?.kind === 'week' && <WeekSheet d={d} s={s} view={open.view} update={update} onClose={close} />}
       {open?.kind === 'estimate' && (
         <EstimateSheet s={s} t={t} day={day} onClose={close} onSave={async (c) => { await setDay(c); close(); }} />
       )}
@@ -324,14 +336,23 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
 /** First two words of a food name, for chips. */
 const short = (n: string) => n.split(/[ ,(]+/).filter(Boolean).slice(0, 2).join(' ');
 
-/** Shopping list (idea 67): a week of what you actually eat, from the last 2 weeks. */
-function ShopSheet({ d, onClose }: { d: FoodData; onClose: () => void }) {
+/** Shopping list: from your week plan when there is one, else (idea 67) what you actually ate over the last 2 weeks. */
+function ShopSheet({ d, onClose, update }: { d: FoodData; onClose: () => void; update: (d: FoodData) => void }) {
+  const w = currentPlan(d.weeks, localDate());
+  const [usual, setUsual] = useState(!w);
   const [days, setDays] = useState(7);
   const list = useMemo(() => shoppingList(d.entries, localDate(), 14, days), [d, days]);
   const [got, setGot] = useState<string[]>([]);
   const text = list.map((x) => `${x.name}: ${x.grams >= 1000 ? `${(x.grams / 1000).toFixed(1)} kg` : `${x.grams} g`}`).join('\n');
   return (
     <Sheet title="Shopping list" onClose={onClose}>
+      {w && (
+        <div class="segmented small-seg" role="group" aria-label="Which list">
+          <button class={!usual ? 'seg on' : 'seg'} aria-pressed={!usual} onClick={() => setUsual(false)}>Week plan</button>
+          <button class={usual ? 'seg on' : 'seg'} aria-pressed={usual} onClick={() => setUsual(true)}>What you usually eat</button>
+        </div>
+      )}
+      {w && !usual ? <PlanShop d={d} w={w} update={update} /> : <>
       <div class="segmented small-seg" role="group" aria-label="For how many days">
         {[3, 7, 14].map((n) => <button class={n === days ? 'seg on' : 'seg'} aria-pressed={n === days} onClick={() => setDays(n)}>{n} days</button>)}
       </div>
@@ -350,6 +371,7 @@ function ShopSheet({ d, onClose }: { d: FoodData; onClose: () => void }) {
       ) : <p class="muted">Log food on 3 or more days of the last 2 weeks and your list shows up here.</p>}
       {list.length > 0 && <button class="secondary" onClick={() => navigator.clipboard?.writeText(text).catch(() => {})}>Copy as text</button>}
       <p class="hint">Amounts are what you ate on average per logged day over the last 2 weeks, times {days}, as eaten (cooked weight where you log cooked). Foods eaten only once are left out.</p>
+      </>}
     </Sheet>
   );
 }

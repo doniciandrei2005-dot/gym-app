@@ -1141,3 +1141,37 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .totals td:first-child { text-align: left; }
 .multi { padding-top: 2.4rem; }
 .stat-tiles + .card { margin-top: 0.6rem; }
+
+/* Week kitchen (idea 136) */
+.wk-card { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; width: 100%; text-align: left; color: var(--text); font-size: 1rem; }
+.wk-cardbox .wk-card { background: none; border: 0; padding: 0; }
+.wk-card .chev { color: var(--muted); font-size: 1.2rem; }
+.wk-off { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 0.6rem; padding: 0.55rem 0.7rem; border-radius: var(--r-sm); background: var(--yellow-soft); }
+.wk-off .small-btn { background: var(--card); }
+.wk-planned { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.55rem 0.7rem; margin-top: 0.5rem; border: 1px dashed var(--line); border-radius: var(--r-sm); font-size: 0.9375rem; }
+.wk-planned .primary.pill { flex: none; padding: 0.45rem 1rem; min-height: 2.5rem; font-size: 0.9375rem; }
+.wk-h { font-size: 1rem; margin: 1.1rem 0 0.3rem; }
+.wk-grid { display: grid; gap: 0.4rem; align-items: center; margin: 0.6rem 0; }
+.wk-gh { font-size: 0.75rem; color: var(--muted); text-align: center; }
+.wk-cell { min-height: 2.75rem; border: 0; border-radius: 10px; background: var(--sunk); color: var(--muted); font-size: 0.8125rem; }
+.wk-cell.out { background: var(--yellow-soft); color: var(--yellow); font-weight: 650; }
+.wk-out { margin-top: 0.8rem; }
+.wk-day { display: grid; grid-template-columns: 2.4rem 1fr; gap: 0.6rem; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+.wk-day.past { opacity: 0.6; }
+.wk-day > div { min-width: 0; }
+.wk-meal { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.4rem; padding: 0.2rem 0; background: none; border: 0; color: var(--text); font-size: 0.9375rem; text-align: left; }
+.wk-meal.done .wk-n { color: var(--muted); }
+.wk-l { flex: none; width: 1rem; color: var(--muted); font-size: 0.8125rem; }
+.wk-n { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.wk-tot { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wk-pill { flex: none; font-size: 0.75rem; padding: 0.1rem 0.55rem; border-radius: 999px; white-space: nowrap; }
+.wk-pill.fridge { background: var(--green-soft); color: var(--green); }
+.wk-pill.freezer { background: var(--accent-soft); color: var(--accent); }
+.wk-pill.out { background: var(--yellow-soft); color: var(--yellow); }
+.wk-spare { margin: 0.8rem 0; padding: 0.7rem; border-radius: var(--r-sm); background: var(--sunk); }
+.wk-spare .small-btn { background: var(--card); }
+.wk-dish { padding: 0.9rem 0; border-bottom: 1px solid var(--line); }
+.wk-ing { list-style: none; margin: 0.2rem 0 0.5rem; padding: 0; font-size: 0.9375rem; }
+.wk-ing li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0; }
+.wk-boxes { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
+.shop-list li.wk-pick span:nth-child(2) { text-decoration: none; color: var(--text); }
