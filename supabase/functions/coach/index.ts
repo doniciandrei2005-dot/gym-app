@@ -16,6 +16,13 @@ import { SCREEN_TOOLS, INJURY_TOOLS, GOAL_TOOLS, MESSAGE_TOOLS, form } from './t
 import { APP_HTML, MUSCLES_HTML, UI_APP, UI_MUSCLES, UI_MIME } from './ui.ts';
 import { SKILL_MD, SKILL_NAME, SKILL_DESCRIPTION } from './skill.ts';
 
+/** The newest target, with a maintenance that can't be real (24 Dec: 335 kcal was saved) replaced by the last good one. */
+async function goodTarget(q: Promise<Record<string, unknown>[]>) {
+  const xs = await q;
+  const ok = (x: unknown) => typeof x === 'number' && x >= 1200 && x <= 6000;
+  return xs[0] ? { ...xs[0], maintenance: xs[0].maintenance === null ? null : xs.map((x) => x.maintenance).find(ok) ?? null } : null;
+}
+
 // ------------------------------------------------------------------ how the app's rules work (idea 2)
 const RULES_TEXT = `How the user's app works (coach within this system, don't replace it):
 - Training: a push/pull/legs or upper/lower rotation (settings.training.rotation), abs every other session (leg days included). Each exercise has a rep range; double progression: when every set reaches the top of the range, weight goes up by its step; reps progress +1 from the last ACHIEVED reps.
@@ -23,7 +30,7 @@ const RULES_TEXT = `How the user's app works (coach within this system, don't re
 - Stall: 3 counted sessions without a new best e1RM; deload watch when e1RM falls about 5% under the best. A deload is only for lifts with NO progress. Sessions adjusted for recovery don't count for stalls.
 - Push gate: the first set decides whether to stop 2 reps short on the rest of the sets ("2 short (first set)").
 - Recovery score 0-100 each morning from HRV and resting HR (sleep HR) vs the user's own 30-day baseline; verdict train / reduce / rest. Recovery changes the number of sets or stops 2 short; it NEVER changes weights. Sleep under 5 h means rest.
-- Weight: 7-day clean average (post-trip and off-median weigh-ins flagged); targets checked every 14 days; ±150 kcal steps go to carbs.
+- Weight: 7-day clean average (post-trip, second-reading and off-trend weigh-ins flagged); targets checked every 14 days; ±150 kcal steps go to carbs.
 - Food: protein floor per kg; party days have a monthly allowance.
 - The app's own numbers (score, verdict, e1RM, stalls, next session, tips) are in get_app_numbers; the exact settings in get_rules.`;
 
@@ -118,7 +125,7 @@ const TOOLS: Tool[] = [
         unreadMessages: (await soft(rows(db.from('coach_messages').select('id').eq('user_id', c.uid).eq('kind', 'message').is('read_at', null).is('deleted_at', null).gte('show_until', today)), [])).length,
         appNumbers: snapAge(c),
         nextSession: (c.snap?.nextSession as unknown) ?? s.pushBrief?.next ?? null,
-        target: (await rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,maintenance,reason').eq('user_id', c.uid).is('deleted_at', null).order('start_date', { ascending: false }).limit(1)))[0] ?? null,
+        target: await goodTarget(rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,maintenance,reason').eq('user_id', c.uid).is('deleted_at', null).order('start_date', { ascending: false }).limit(20))),
         mornings: (c.snap?.mornings as unknown[] | undefined)?.slice(-7) ?? await rows(db.from('recovery_days').select('date,sleep_h,hrv_ms,resting_hr,alcohol,illness,soreness,tags').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, 7)).order('date')),
         sessions: await rows(db.from('sessions').select('date,day_type,exclude_reason,readiness,rpe').eq('user_id', c.uid).is('deleted_at', null).order('date', { ascending: false }).limit(5)),
         weighIns: await rows(db.from('weigh_ins').select('date,weight_kg').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, 14)).order('date')),

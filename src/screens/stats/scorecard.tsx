@@ -11,8 +11,8 @@ import { byExercise } from '../../data/stats';
 import { addDays, localDate, fmtDay, uuid } from '../../lib/dates';
 import { weekStart } from '../../rules/stats';
 import { flagWeighIns } from '../../rules/weight';
-import { dayTotals, targetFor } from '../../rules/nutrition';
-import { scorecard, ruleActions, type Scorecard } from '../../rules/scorecard';
+import { dayTotals, targetFor, type Target } from '../../rules/nutrition';
+import { scorecard, ruleActions, actionDone, type Scorecard } from '../../rules/scorecard';
 import { Loading } from '../ui';
 import { DAY_NAME as DAY } from '../../lib/days';
 
@@ -42,7 +42,7 @@ export function WeekScorecard({ s, b, t }: { s: Settings; b: BodyData | null; t:
       {err && <p class="note">{err}</p>}
       <Card c={card} s={s} ready={log.ready} />
       <Actions log={log} update={update} s={s} week={from} title="How last week's actions went" answer />
-      <ThisWeek log={log} update={update} s={s} card={card} protein={protein} />
+      <ThisWeek log={log} update={update} s={s} card={card} protein={protein} targets={food?.targets ?? []} />
     </>
   );
 }
@@ -109,7 +109,7 @@ function Actions({ log, update, week, title, answer }: { log: BodyLog; update: (
   );
 }
 
-function ThisWeek({ log, update, s, card, protein }: { log: BodyLog; update: (d: BodyLog) => void; s: Settings; card: Scorecard; protein: number | null }) {
+function ThisWeek({ log, update, s, card, protein, targets }: { targets: Target[]; log: BodyLog; update: (d: BodyLog) => void; s: Settings; card: Scorecard; protein: number | null }) {
   const week = addDays(card.to, 1);
   const mine = log.actions.filter((a) => a.week_start === week);
   const typed = mine.filter((a) => a.origin === 'typed');
@@ -136,7 +136,10 @@ function ThisWeek({ log, update, s, card, protein }: { log: BodyLog; update: (d:
   return (
     <section class="card">
       <h2 class="card-title">This week's actions</h2>
-      {list.map((a) => <div class="action-line"><p>{a.text}{a.origin === 'rule' && <small class="muted"> · from the rules</small>}</p></div>)}
+      {list.map((a) => {
+        const done = a.done === true || (a.origin === 'rule' && actionDone(a.text, { monday: week, today: localDate(), cardio: log.cardio, checkins: log.checkins, targets, s }) === true);
+        return <div class="action-line"><p class={done ? 'muted' : ''}>{done ? '✓ ' : ''}{a.text}{a.origin === 'rule' && <small class="muted"> · {done ? 'done' : 'from the rules'}</small>}</p></div>;
+      })}
       {typed.length < s.scorecard.maxTypedActions && (
         <form class="action-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input type="text" placeholder="Add your own" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} maxLength={160} />

@@ -61,9 +61,9 @@ export interface Settings {
     stall: { sessionsWithoutProgress: number; deloadDropPct: number; withinPrevBestPct: number };
   };
   body: {
-    noiseMedianDeltaKg: number;
-    noiseMedianWindowDays: number;
-    noiseMedianMode: 'calendarWeek' | 'trailing';
+    /** A weigh-in further than this (kg) from your own trend is left out; the trend is read from this many days either side. */
+    noiseTrendDeltaKg: number;
+    noiseTrendWindowDays: number;
     postTripNoisyWeighIns: number;
     avgWindowDays: number;
     minCleanForConfidence: number;
@@ -326,9 +326,8 @@ export const DEFAULTS: Settings = {
     stall: { sessionsWithoutProgress: 3, deloadDropPct: 5, withinPrevBestPct: 2 },
   },
   body: {
-    noiseMedianDeltaKg: 0.5,
-    noiseMedianWindowDays: 7,
-    noiseMedianMode: 'calendarWeek',
+    noiseTrendDeltaKg: 1.5,
+    noiseTrendWindowDays: 10,
     postTripNoisyWeighIns: 2,
     avgWindowDays: 7,
     minCleanForConfidence: 4,

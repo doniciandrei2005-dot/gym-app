@@ -120,3 +120,18 @@ export function ruleActions(card: Scorecard, s: Settings, protein: number | null
   }
   return out;
 }
+
+/** Has this week's own action been done already (24 Dec)? The ride, the check-in and the target check can be read
+ *  from what you logged; other actions (protein, a lift) return null, because only the week's end can tell. */
+export function actionDone(text: string, x: { monday: string; today: string; cardio: { date: string; kind: string }[]; checkins: CheckinRow[]; targets: Target[]; s: Settings }): boolean | null {
+  const sunday = addDays(x.monday, 6);
+  if (text.startsWith('One 4x4')) return x.cardio.some((c) => c.date >= x.monday && c.date <= sunday && isHardKind(c.kind));
+  if (text.startsWith('Check-in on ')) {
+    const due = dueDates(x.s.body, sunday).find((d) => d >= x.monday && d <= sunday);
+    if (!due) return null;
+    const st = dueState(due, x.today, x.checkins, x.s.body).state;
+    return st === 'done' || st === 'skipped';
+  }
+  if (text.startsWith('Target check on ')) return x.targets.some((t) => t.start_date >= x.monday && t.start_date <= x.today && (t.reason ?? '').startsWith('Check '));
+  return null;
+}

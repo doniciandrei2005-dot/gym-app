@@ -74,6 +74,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const testAsk = tests.state?.state === 'running' && !!tests.state.ask;
   const next = t ? suggestedDay(t, s) : null;
   const headline = v.feelOverride === 'up' ? 'Train normally (your call)'
+    : v.noNight && v.verdict === 'train' ? 'Go by how you feel'
     : v.verdict === 'train' && v.score !== null && v.score < s.recovery.restScoreBelow ? 'Train, but go easy' : HEADLINE[v.verdict];
   const feelAsk = askFeel(v, row?.sleep_h ?? null, s.recovery);
   const doneToday = t ? t.sessions.filter((x) => x.date === today) : [];
@@ -162,7 +163,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} />;
       case 'drinks': return <DrinksCard d={d} s={s} weight={avg.avg} update={update}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
-      case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} tests={tests} testAsk={testAsk} />;
+      case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} tests={tests} testAsk={testAsk} noNight={!!v.noNight} />;
       case 'due': return <CheckinDue s={s} log={log} />;
       case 'movement': return <MovementCard d={d} />;
       case 'cardio': return <CardioCard s={s} log={log} t={t} b={d} />;
@@ -249,7 +250,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
           <div class="tiles">
             <Tile label="Sleep" value={row.sleep_h !== null ? hm(row.sleep_h) : '–'} hint={`goal ${s.recovery.sleepTargetH}h`} good={row.sleep_h === null ? null : row.sleep_h >= s.recovery.shortSleepH} />
             <Tile label="HRV" value={row.hrv_ms !== null ? `${Math.round(row.hrv_ms)}` : '–'} unit="ms" hint={v.band ? `week ${Math.round(v.band.avg7)} · normal ${Math.round(v.band.lo)}-${Math.round(v.band.hi)}` : v.normal.hrv ? `normal ${Math.round(v.normal.hrv)}` : ''} good={v.band ? v.band.status !== 'low' : row.hrv_ms === null || !v.normal.hrv || v.hrvIgnored ? null : row.hrv_ms >= v.normal.hrv * 0.9} />
-            <Tile label="Resting HR" value={row.resting_hr !== null ? `${Math.round(row.resting_hr)}` : '–'} unit="bpm" hint={v.normal.restingHr ? `normal ${Math.round(v.normal.restingHr)}` : ''} good={row.resting_hr === null || !v.normal.restingHr ? null : row.resting_hr <= v.normal.restingHr + 2} />
+            <Tile label="Resting HR" value={row.resting_hr !== null ? `${Math.round(row.resting_hr)}` : '–'} unit="bpm" hint={v.noNight ? 'daytime reading' : v.normal.restingHr ? `normal ${Math.round(v.normal.restingHr)}` : ''} good={v.noNight || row.resting_hr === null || !v.normal.restingHr ? null : row.resting_hr <= v.normal.restingHr + 2} />
           </div>
         )}
         {effort && (
@@ -318,7 +319,7 @@ function Tile({ label, value, unit, hint, good }: { label: string; value: string
 const ILL = [['none', 'Fine'], ['cold_above_neck', 'Cold'], ['fever_aches_chest', 'Fever']] as const;
 
 /** One-tap morning check-in: every tap saves straight away. */
-function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk }: { tests: Experiments; testAsk: boolean; d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[]; feelAsk: boolean }) {
+function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk, noNight }: { noNight: boolean; tests: Experiments; testAsk: boolean; d: BodyData; row: RecoveryRow | null; update: (d: BodyData) => void; ask: number[] | null; normal: number | null; tagList: string[]; feelAsk: boolean }) {
   // Once you've said how you feel, the card folds into one line (tap to change).
   const [open, setOpen] = useState(false);
   const answered = !!row?.illness && (!feelAsk || row.feel != null);
@@ -354,7 +355,7 @@ function CheckIn({ d, row, update, ask, normal, tagList, feelAsk, tests, testAsk
       </div>
       {(feelAsk || row?.feel != null) && (
         <>
-          <p class="note feel-q">The numbers look off this morning. How do you feel? Good or great keeps today's plan normal; low or off makes it lighter.</p>
+          <p class="note feel-q">{noNight ? 'There is no data from last night.' : 'The numbers look off this morning.'} How do you feel? Good or great keeps today's plan normal; low or off makes it lighter.</p>
           <div class="segmented feel" role="group" aria-label="How you feel, off to great">
             {[1, 2, 3, 4, 5].map((n) => <button class={row?.feel === n ? 'seg on' : 'seg'} aria-pressed={row?.feel === n} onClick={() => set({ feel: row?.feel === n ? null : n })}>{FEEL_WORD[n]}</button>)}
           </div>

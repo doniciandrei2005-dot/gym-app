@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import { addDays } from '../lib/dates';
-import { targetCheck, checkSchedule, nextCheckFrom, adherence, type DayRow } from './target';
+import { believable, withGoodMaintenance, targetCheck, checkSchedule, nextCheckFrom, adherence, type DayRow } from './target';
 import type { Target, DayTotals } from './nutrition';
 import type { FlaggedWeighIn } from './weight';
 
 const C = { ...DEFAULTS.nutrition.targetCheck, startDate: '2026-12-23' };
 const T: Target = { id: 't', start_date: '2026-10-28', kcal: 2724, kcal_low: 2574, kcal_high: 2874, protein: 180, protein_floor: 170, net_carbs: 320, fat: 80, fat_low: 70, fat_high: 85, reason: null };
 const tot = (kcal: number, protein = 180, x: Partial<DayTotals> = {}): DayTotals => ({ kcal, protein, carbs: 0, fat: 0, fibre: null, sugar: null, salt: null, sat_fat: null, alcohol_g: 0, basis: 'entries', status: 'logged', carbsAreTotal: false, ...x });
-const w = (date: string, kg: number, flags: FlaggedWeighIn['flags'] = []): FlaggedWeighIn => ({ id: date, date, measured_at: date + 'T07:00:00Z', weight_kg: kg, not_fasted: false, source: 'x', flags, median: null });
+const w = (date: string, kg: number, flags: FlaggedWeighIn['flags'] = []): FlaggedWeighIn => ({ id: date, date, measured_at: date + 'T07:00:00Z', weight_kg: kg, not_fasted: false, source: 'x', flags, expected: null });
 /** Weigh-ins every day for 14 days before `date`, changing by `perWeek` kg. */
 const series = (date: string, perWeek: number, start = 80) => Array.from({ length: 14 }, (_, i) => w(addDays(date, -14 + i), start + (perWeek / 7) * i + (i % 2 ? 0.05 : -0.05)));
 const days = (date: string, kcal: number): DayRow[] => Array.from({ length: 14 }, (_, i) => ({ date: addDays(date, -14 + i), t: tot(kcal) }));
@@ -63,5 +63,23 @@ describe('target check', () => {
       { date: 'd', t: tot(2700, 180, { status: 'estimated', basis: 'estimate' }) }, { date: 'e', t: tot(500, 20, { status: 'open' }) },
     ];
     expect(adherence(rows, () => T)).toEqual({ on: 1, n: 4, pct: 0.25 });
+  });
+});
+
+describe('maintenance that cannot be real (24 Dec)', () => {
+  it('a skipped check keeps the last good estimate', () => {
+    const D = '2026-12-23';
+    const few = series(D, 2.2).filter((_, i) => i > 10);
+    const r = targetCheck(D, few, days(D, 2700), { ...T, maintenance: 2800 }, [], C);
+    expect(r.action).toBe('skip');
+    expect(r.maintenance).toBeNull();
+  });
+  it('knows what is possible', () => {
+    expect(believable(335)).toBe(false);
+    expect(believable(2800, 86)).toBe(true);
+    expect(believable(1300, 86)).toBe(false);
+  });
+  it('replaces a saved impossible one with the last good one', () => {
+    expect(withGoodMaintenance([{ maintenance: 335 }, { maintenance: 2790 }, { maintenance: null }, { maintenance: 335 }]).map((t) => t.maintenance)).toEqual([null, 2790, null, 2790]);
   });
 });

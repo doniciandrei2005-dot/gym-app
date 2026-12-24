@@ -54,3 +54,15 @@ describe('weekly sets per muscle', () => {
     expect(figureScale(0.05)).toBeCloseTo(1.1); expect(figureScale(0.4)).toBe(1.25); expect(figureScale(-0.4)).toBe(0.75);
   });
 });
+
+describe('pull-ups: reps at the same added weight (24 Dec)', () => {
+  const pull = { id: 'p', name: 'Pull-Up', loading: 'bodyweight_plus_load', rep_min: 5, rep_max: 10 } as unknown as Exercise;
+  const P = (date: string, bw: number, sets: [number, number][]): StatSession => ({ id: date, date, counted: true, sets: sets.map(([weight, reps], i) => ({ weight, reps, bodyweight: bw, set_number: i + 1 })) });
+  it('one more rep at a slightly lower body weight is progress', () => {
+    expect(stallStatus(pull, [P('2026-12-11', 87, [[5, 9], [5, 8], [5, 6]]), P('2026-12-17', 86.4, [[5, 10], [5, 8], [5, 6]])], 10).count).toBe(0);
+  });
+  it('the same reps while lighter is not, and neither is a rep more at clearly lower body weight', () => {
+    expect(stallStatus(pull, [P('2026-12-11', 87, [[5, 9]]), P('2026-12-17', 86.4, [[5, 9]])], 10).count).toBe(1);
+    expect(stallStatus(pull, [P('2026-12-11', 87, [[5, 9]]), P('2026-12-17', 83, [[5, 10]])], 10).count).toBe(1);
+  });
+});

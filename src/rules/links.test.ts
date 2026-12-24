@@ -14,7 +14,7 @@ import type { FlaggedWeighIn } from './weight';
 const T = DEFAULTS.tips;
 const day = (date: string, x: Partial<RecoveryDay> = {}): RecoveryDay => ({ date, sleep_h: 8, hrv_ms: 70, resting_hr: 55, alcohol: false, away: false, illness: null, soreness: null, ...x });
 const ex = (id: string, muscle: string, sec: string[] = []): Exercise => ({ id, name: id, muscle, secondary_muscles: sec, day_type: 'push', rep_min: 5, rep_max: 10, weight_step: 2.5, loading: 'stack', active: true });
-const w = (date: string, kg: number): FlaggedWeighIn => ({ id: date, date, measured_at: date + 'T07:00:00Z', weight_kg: kg, not_fasted: false, source: 'scale', flags: [], median: null });
+const w = (date: string, kg: number): FlaggedWeighIn => ({ id: date, date, measured_at: date + 'T07:00:00Z', weight_kg: kg, not_fasted: false, source: 'scale', flags: [], expected: null });
 
 describe('food ← body', () => {
   it('protein: 1.6 g/kg, or 2.3 g/kg lean mass on a deficit when that is higher', () => {

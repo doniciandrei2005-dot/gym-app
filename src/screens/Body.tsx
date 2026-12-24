@@ -13,7 +13,7 @@ import { Checkins } from './Checkins';
 import { Photos } from './Photos';
 import { Markers } from './Markers';
 
-const FLAG_LABEL: Record<Flag, string> = { before_start: 'Before start', post_trip: 'After trip', not_fasted: 'Not fasted', off_median: 'Far from week' };
+const FLAG_LABEL: Record<Flag, string> = { before_start: 'Before start', post_trip: 'After trip', not_fasted: 'Not fasted', repeat: 'Second reading', off_trend: 'Far from trend' };
 const kg = (x: number) => x.toFixed(1);
 const sign = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
 
@@ -81,7 +81,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
 
       {sel && (
         <Sheet title={`${kg(sel.weight_kg)} kg, ${fmtDay(sel.date, false)}`} onClose={() => setSel(null)}>
-          {sel.median !== null && <p class="muted">The median for that week is {kg(sel.median)} kg.</p>}
+          {sel.expected !== null && <p class="muted">Your other weigh-ins around that day point to about {kg(sel.expected)} kg.</p>}
           {!clean(sel) && <p class="muted">Left out of the average: {sel.flags.map((f) => FLAG_LABEL[f].toLowerCase()).join(', ')}.</p>}
           <button class="secondary" onClick={() => toggleFasted(sel)}>{sel.not_fasted ? 'Mark as fasted' : 'Mark as not fasted'}</button>
           <button class="secondary danger" onClick={() => remove(sel)}>Delete weigh-in</button>

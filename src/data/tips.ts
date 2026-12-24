@@ -11,8 +11,10 @@ import { suggestedDay } from './plan';
 import { cardioPlanFor } from './cardioplan';
 import { addDays, localDate } from '../lib/dates';
 import { dayTotals } from '../rules/nutrition';
+import { believable } from '../rules/target';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { verdictFor } from '../rules/recovery';
+import { actionDone } from '../rules/scorecard';
 import { median } from '../rules/checkin';
 import { weekStart } from '../rules/stats';
 import { buildTips, type Tip } from '../rules/tips';
@@ -69,7 +71,8 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
     vo2: ready ? log!.vo2 : [],
     cardioToday: cp?.today === 'hard' ? cp.text : null,
     nextDay: t.slots.length ? suggestedDay(t, s).dayType : null,
-    weekActions: ready ? log!.actions.filter((a) => a.week_start === monday && a.origin === 'rule').sort((a, c) => a.position - c.position).map((a) => a.text) : [],
+    weekActions: ready ? log!.actions.filter((a) => a.week_start === monday && a.origin === 'rule' && a.done === null
+      && actionDone(a.text, { monday, today, cardio: log!.cardio, checkins: log!.checkins, targets: f?.targets ?? [], s }) !== true).sort((a, c) => a.position - c.position).map((a) => a.text) : [],
   });
 }
 
@@ -151,7 +154,10 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
     foodPat = foodPatterns(days, scores(b.recovery, ctx, s.recovery, addDays(today, -60), today), target?.maintenance ?? null);
     const full = days.filter((d) => d.complete && d.date >= addDays(today, -14));
     fullDates = full.map((d) => d.date);
-    if (tr && full.length >= 7) range = maintenanceRange(full.reduce((a, d) => a + d.kcal, 0) / full.length, tr, s.nutrition.targetCheck.kcalPerKg);
+    if (tr && full.length >= 7) {
+      const r = maintenanceRange(full.reduce((a, d) => a + d.kcal, 0) / full.length, tr, s.nutrition.targetCheck.kcalPerKg);
+      if (believable(r.mid, bw)) range = r;
+    }
   }
 
   // Learned kcal per kg from the last two tape check-ins with body fat.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.70.1 (2026-12-24)
+Five wrong answers fixed (ideas 143-147, no migration).
+- Estimated maintenance: a target check without enough weigh-ins no longer saves one, and a number that can't be real is never used; the last good estimate stays. Energy balance, tips and "what if" follow.
+- Weigh-ins: a real change no longer counts as noise. A reading is left out when it is 1.5 kg or more from what your other weigh-ins in the 10 days either side point to (was 0.5 kg from the week's median). One reading a morning: the first fasted one.
+- A morning without night data (Watch not worn or not synced) gets no score and no "Rest today" from the daytime resting heart rate; Today asks how you feel instead.
+- Pull-ups and other body weight lifts: more reps at the same added weight is progress, also when you weigh a little less that day.
+- Tips: one tip per lift, and this week's actions go once they are done (the hard ride, the check-in, the target check). The scorecard shows them ticked.
+
 ## 0.70.0 (2026-12-24)
 Recipe library: 248 healthy recipes to add to your own (no migration). Opens from Food > Add food > Recipes, and from the week plan.
 - 44 breakfasts, 110 mains (with the 10 starter dishes), 21 soups, 28 salads, 31 snacks and 14 sides. Search by dish or ingredient; filters for 20 minutes or less, high protein, high fibre, meatless, fish and freezer.

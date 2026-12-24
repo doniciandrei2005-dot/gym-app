@@ -48,6 +48,26 @@ export interface CheckResult {
 }
 
 const r0 = (x: number) => Math.round(x);
+
+/**
+ * Could this be a real maintenance? Resting needs alone are about 20 to 25 kcal per kg, and even very active people
+ * rarely pass 60. Without a weight: 1,200 to 6,000. A few weigh-ins in a week of fast change can give nonsense
+ * (24 Dec: 335 kcal was saved from 3 of them).
+ */
+export function believable(kcal: number | null | undefined, kg: number | null = null): kcal is number {
+  if (kcal === null || kcal === undefined || !Number.isFinite(kcal)) return false;
+  return kg ? kcal >= 20 * kg && kcal <= 60 * kg : kcal >= 1200 && kcal <= 6000;
+}
+
+/** Targets oldest first, with an unbelievable maintenance replaced by the last good one (null when there is none). */
+export function withGoodMaintenance<T extends { maintenance?: number | null }>(targets: T[]): T[] {
+  let last: number | null = null;
+  return targets.map((t) => {
+    if (t.maintenance === null || t.maintenance === undefined) return t;
+    if (believable(t.maintenance)) { last = t.maintenance; return t; }
+    return { ...t, maintenance: last };
+  });
+}
 const f2 = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
 
 /**
@@ -67,10 +87,14 @@ export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayR
   const tr = trend(weighIns, end, c.windowDays);
   const logged = days.filter((d) => d.date >= from && d.date <= end && d.t.status === 'logged' && d.t.basis !== 'estimate');
   const intake = logged.length ? { kcal: r0(logged.reduce((s, d) => s + d.t.kcal, 0) / logged.length), days: logged.length } : null;
-  const maintenance = intake && tr ? r0(intake.kcal - (tr.perWeek * c.kcalPerKg) / 7) : null;
+  const enough = perWeek[0] >= c.minCleanPerWeek && perWeek[1] >= c.minCleanPerWeek && !!tr;
+  // Only from enough weigh-ins, and only when it could be real; otherwise the last good estimate stays.
+  const kg = cl.length ? cl.reduce((s, w) => s + w.weight_kg, 0) / cl.length : null;
+  const guess = intake && tr && enough ? r0(intake.kcal - (tr.perWeek * c.kcalPerKg) / 7) : null;
+  const maintenance = believable(guess, kg) ? guess : null;
   const base = { trend: tr, cleanPerWeek: perWeek, intake, maintenance };
 
-  if (perWeek[0] < c.minCleanPerWeek || perWeek[1] < c.minCleanPerWeek || !tr) {
+  if (!enough || !tr) {
     return { ...base, action: 'skip', proposed: null,
       reasons: [`Only ${perWeek[0]} and ${perWeek[1]} clean weigh-ins in the two weeks (need ${c.minCleanPerWeek} each): too few to judge, target kept.`] };
   }
@@ -95,7 +119,7 @@ export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayR
     ...keep,
     kcal: current.kcal + step, kcal_low: current.kcal_low + step, kcal_high: current.kcal_high + step,
     net_carbs: current.net_carbs !== null ? r0(current.net_carbs + step / 4) : current.net_carbs,
-    maintenance,
+    maintenance: maintenance ?? current.maintenance ?? null,
   };
   return { ...base, action, reasons, proposed };
 }

@@ -83,7 +83,7 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
 
   function answer(r: CheckResult, accept: boolean) {
     if (!current || !sched?.open) return;
-    const base = accept && r.proposed ? r.proposed : { ...current, maintenance: r.maintenance };
+    const base = accept && r.proposed ? r.proposed : { ...current, maintenance: r.maintenance ?? current.maintenance ?? null };
     const { id: _i, start_date: _s, reason: _r, ...vals } = base as Target;
     const row: Target = { ...vals, id: uuid(), start_date: today, reason: `Check ${fmtDay(sched.open, false)}: ${accept ? r.reasons.join(' ') : `kept by choice. ${r.reasons.join(' ')}`}` };
     update(saveTarget(d, row));
