@@ -81,7 +81,8 @@ export function barSummary(bars: { y: number | null }[], unit: string, f: (v: nu
 
 /** Dots (raw readings) plus an optional line (e.g. an average or e1RM trend). */
 type LineProps = { dots: Pt[]; line?: Pt[]; unit: string; height?: number; fmt?: (v: number) => string; label: string; summary?: string | false; tickFmt?: (v: number) => string;
-  /** Trend line and its rate per week (on by default); `flat` is the change over the span that still reads as flat. */ trend?: boolean; flat?: number };
+  /** Trend line and its rate per week (on by default); `flat` is the change over the span that still reads as flat. */ trend?: boolean; flat?: number;
+  /** What the line is, in the readout. */ lineLabel?: string };
 export function LineChart(p: LineProps) {
   if (p.dots.length + (p.line?.length ?? 0) < 2) return <p class="muted small">Not enough data for a chart yet.</p>;
   return <Zoomable label={p.label} render={(from, h) => {
@@ -112,7 +113,7 @@ function Zoomable({ label, render }: { label: string; render: (from: string | nu
     </div>
   );
 }
-function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label, summary, trend = true, flat, tickFmt }: LineProps) {
+function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1), label, summary, trend = true, flat, tickFmt, lineLabel = 'avg' }: LineProps) {
   const base = line && line.length > 1 ? line : dots.filter((p) => !p.hollow);
   const fit = trend ? linFit(base) : null;
   const tt = trendText(fit, unit, fmt, flat ?? spanOf(base) * 0.03);
@@ -150,7 +151,7 @@ function Line({ dots, line, unit, height = 170, fmt = (v: number) => v.toFixed(1
       <figcaption class="readout">
         <strong>{fmtDay(show, false)}</strong>
         {dotAt && <span>{fmt(dotAt.y)} {unit}{dotAt.note ? ` (${dotAt.note})` : ''}</span>}
-        {lineAt && <span class="line-key">{line === undefined ? '' : `${fmt(lineAt.y)} ${unit} avg`}</span>}
+        {lineAt && <span class="line-key">{line === undefined ? '' : `${fmt(lineAt.y)} ${unit} ${lineLabel}`}</span>}
       </figcaption>
     </figure>
   );

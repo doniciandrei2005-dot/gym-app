@@ -4,6 +4,8 @@ import { useSettings } from '../lib/settings';
 import { useTraining, bodyweightToday, type TrainingData } from '../data/training';
 import { useBody, type BodyData } from '../data/body';
 import { byExercise } from '../data/stats';
+import { buildModel } from '../data/model';
+import { useBodyLog } from '../data/bodylog';
 import { weekText } from '../data/week';
 import { series, change, stallStatus, sessionE1rm, weeklySets, weekStart, muscleWeights, type Point } from '../rules/stats';
 import { flagWeighIns, cleanAverage, trend, clean } from '../rules/weight';
@@ -11,7 +13,7 @@ import { verdictFor } from '../rules/recovery';
 import { addDays, localDate, fmtDay } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import type { Exercise } from '../rules/types';
-import { Loading } from './ui';
+import { Info, Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
 import { goalRate } from '../rules/links3';
 import { goalDate } from '../rules/balance';
@@ -22,32 +24,78 @@ import { MuscleFigure } from './stats/figure';
 import { muscleLevel } from '../rules/game';
 import { NutritionStats } from './stats/nutrition';
 import { WeekScorecard } from './stats/scorecard';
-import { Trends } from './stats/trends';
+import { Compare, Movers, RangePick, Scoreboard, TopicMetrics, savePins } from './stats/metrics';
+import { useMetrics, DEFAULT_PINS } from '../data/metrics';
+import { go, takeTopic } from '../lib/route';
 
-type Tab = 'trends' | 'week' | 'strength' | 'sets' | 'weight' | 'food' | 'recovery';
-const TABS: [Tab, string][] = [['trends', 'Trends'], ['week', 'Week'], ['strength', 'Strength'], ['sets', 'Sets'], ['weight', 'Weight'], ['food', 'Food'], ['recovery', 'Recovery']];
+type Tab = 'overview' | 'Training' | 'Body' | 'Food' | 'Recovery' | 'Cardio';
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['Training', 'Training'], ['Body', 'Body'], ['Food', 'Food'], ['Recovery', 'Recovery'], ['Cardio', 'Cardio']];
 const pctText = (p: number) => `${p > 0 ? '+' : ''}${(p * 100).toFixed(1)}%`;
 
 export function Stats() {
   const s = useSettings();
   const [t, err] = useTraining();
   const [b] = useBody();
-  const [tab, setTab] = useState<Tab>('trends');
   if (!s || !t) return <Loading err={err} />;
+  return <StatsView s={s} t={t} b={b} />;
+}
+
+/** Overview: your numbers big, the biggest moves, last week, two numbers side by side. Then one tab per topic: every
+ *  number first, its charts under it. */
+function StatsView({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData | null }) {
+  const [tab, setTab] = useState<Tab>(() => (takeTopic() as Tab | null) ?? 'overview');
+  const [days, setDays] = useState(28);
+  const [pins, setP] = useState(s.stats?.pins?.length ? s.stats.pins : DEFAULT_PINS);
+  const setPins = (p: string[]) => { setP(p); savePins(p); };
+  const ms = useMetrics(s, t, b);
   return (
     <>
-      <CopyWeek t={t} b={b} s={s} />
       <div class="segmented small-seg stats-tabs" role="tablist">
         {TABS.map(([k, l]) => <button role="tab" aria-selected={k === tab} class={k === tab ? 'seg on' : 'seg'} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab === 'trends' && <Trends s={s} t={t} b={b} />}
-      {tab === 'week' && <WeekScorecard s={s} b={b} t={t} />}
-      {tab === 'strength' && <Strength t={t} s={s} />}
-      {tab === 'sets' && <Sets t={t} s={s} />}
-      {tab === 'weight' && (b ? <Weight b={b} s={s} /> : <Loading />)}
-      {tab === 'food' && <NutritionStats s={s} b={b} t={t} />}
-      {tab === 'recovery' && (b ? <Recovery b={b} s={s} /> : <Loading />)}
+      <RangePick days={days} onChange={setDays} />
+      {tab === 'overview' ? (
+        <>
+          <Scoreboard ms={ms} pins={pins} setPins={setPins} days={days} />
+          <Movers ms={ms} />
+          <WeekScorecard s={s} b={b} t={t} />
+          <Compare ms={ms} />
+          <CopyWeek t={t} b={b} s={s} />
+        </>
+      ) : <TopicMetrics key={tab} ms={ms} topic={tab} days={days} pins={pins} setPins={setPins} />}
+      {tab === 'Training' && <><Strength t={t} s={s} /><Sets t={t} s={s} /><Predictions t={t} s={s} b={b} /></>}
+      {tab === 'Body' && (b ? <Weight b={b} s={s} /> : <Loading />)}
+      {tab === 'Food' && <NutritionStats s={s} b={b} t={t} />}
+      {tab === 'Recovery' && (b ? <Recovery b={b} s={s} /> : <Loading />)}
+      {tab === 'Cardio' && <button class="secondary" onClick={() => go('cardio')}>Rides, zones and bike checks</button>}
     </>
+  );
+}
+
+/** How good "Expected today" is (idea 100): the last sessions, each predicted from the ones before it. */
+function Predictions({ t, s, b }: { t: TrainingData; s: Settings; b: BodyData | null }) {
+  const [log] = useBodyLog();
+  const a = useMemo(() => buildModel(t, b, log?.ready ? log.cardio : [], s, localDate(), Date.now(), []).accuracy, [t, s, b, log]);
+  const pc = (v: number) => `${v > 0.05 ? '+' : v < -0.05 ? '−' : ''}${Math.abs(v).toFixed(1)}%`;
+  return (
+    <section class="card">
+      <h2 class="card-title">Strength predictions <Info>"Expected today" on Train guesses how strong you will be from recovery, sleep and rest days. Here each of your last sessions is predicted using only the sessions before it, then compared with what you lifted, both against your average over these sessions. If always guessing "same as usual" does as well, the app stops showing it on Train and in the morning message until it is useful again.</Info></h2>
+      {!a ? <p class="muted">Needs about 30 counted sessions to judge.</p> : (
+        <>
+          <div class="trial-nums">
+            <div><span class="stat-label">Off by, on average</span><strong class={'stat-num ' + (a.better ? 'ok-text' : 'warn-text')}>{a.error.toFixed(1)}%</strong></div>
+            <div><span class="stat-label">Guessing "as usual"</span><strong class="stat-num">{a.guess.toFixed(1)}%</strong></div>
+          </div>
+          <p class="small">{a.better ? 'Better than guessing over' : 'No better than guessing, so it is hidden on Train. Based on'} your last {a.rows.length} sessions.</p>
+          <LineChart label="Predicted and actual strength" unit="%" fmt={(v) => v.toFixed(1)} summary="Dots: what you did. Line: what was expected." trend={false} lineLabel="expected"
+            dots={a.rows.map((r) => ({ date: r.date, y: r.actual }))} line={a.rows.map((r) => ({ date: r.date, y: r.expected }))} />
+          <div class="pred-rows">
+            <div class="pred-row head"><span /><span>Expected</span><span>You did</span><span>Off by</span></div>
+            {[...a.rows].reverse().map((r) => <div class="pred-row"><span>{fmtDay(r.date, false)}</span><span>{pc(r.expected)}</span><strong>{pc(r.actual)}</strong><span class="muted">{Math.abs(r.actual - r.expected).toFixed(1)}</span></div>)}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -80,7 +128,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
   const start = s.body.startDate;
   const [range, setRange] = useState<'start' | 'all'>(start ? 'start' : 'all');
   const from = range === 'start' ? start : null;
-  const per = useMemo(() => byExercise(t), [t]);
+  const per = useMemo(() => byExercise(t, s.training.sore), [t]);
   const bw = bodyweightToday(t);
   const today = localDate();
   const weeks = useMemo(() => {
@@ -145,8 +193,7 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
       </section>
 
       <section class="card">
-        <h2 class="card-title">Strength by lift</h2>
-        <p class="muted small" style="margin-bottom:0.4rem">Estimated 1-rep max from sets of 10 reps or fewer. Tap a lift for its chart. Dots show sessions without progress, out of 3.</p>
+        <h2 class="card-title">Strength by lift <Info>Estimated 1-rep max from sets of 10 reps or fewer. Tap a lift for its chart. Dots show sessions without progress, out of 3.</Info></h2>
         {lifts.map((l) => (
           <>
             <button class={'list-row lift' + (sel === l.ex.id ? ' on' : '')} aria-expanded={sel === l.ex.id} onClick={() => setSel(sel === l.ex.id ? null : l.ex.id)}>
@@ -167,14 +214,13 @@ function Strength({ t, s }: { t: TrainingData; s: Settings }) {
       </section>
 
       <section class="card">
-        <h2 class="card-title">Stuck lifts</h2>
+        <h2 class="card-title">Stuck lifts <Info>Progress means a new best, a set above the rep range, more reps at the same weight, or holding up after a weight increase. Sessions after illness or short sleep don't count.</Info></h2>
         {stalls.length ? stalls.map((l) => (
           <div class="stall-row">
             <div class="row-between"><strong>{l.ex.name}</strong><StallDots n={l.stall.count} deload={l.stall.deload} /></div>
             <p class="muted small">{l.stall.deload ? 'Deload watch: the last 2 sessions were 5% or more under your best. ' : l.stall.stalled ? 'Stalled: 3 counted sessions without progress. ' : `${l.stall.count} session${l.stall.count === 1 ? '' : 's'} without progress. `}{l.stall.fix ?? 'Keep going; it stalls at 3.'}</p>
           </div>
         )) : <p class="muted">Every lift progressed in its last counted session.</p>}
-        <p class="hint">Progress means a new best, a set above the rep range, more reps at the same weight, or holding up after a weight increase. Sessions after illness or short sleep don't count.</p>
       </section>
       <Records t={t} s={s} />
     </>
@@ -198,6 +244,7 @@ function Sets({ t, s }: { t: TrainingData; s: Settings }) {
   const max = Math.max(1, ...rows.map((r) => Math.max(r.done, r.planned ?? 0)));
   return (
     <section class="card">
+      <h2 class="card-title">Sets per muscle <Info>Working sets per muscle. The outline is the plan for the sessions you did that week; abs follow their own rotation.</Info></h2>
       <div class="week-nav">
         <button class="icon-sm" aria-label="Previous week" onClick={() => setW(addDays(w, -7))}>‹</button>
         <div><strong>{w === thisWeek ? 'This week' : `Week of ${fmtDay(w, false)}`}</strong><span class="muted small"> {sessions} session{sessions === 1 ? '' : 's'}</span></div>
@@ -214,7 +261,6 @@ function Sets({ t, s }: { t: TrainingData; s: Settings }) {
         </div>
       ))}
       {!rows.length && <p class="muted">No sessions this week yet.</p>}
-      <p class="hint">Working sets per muscle. The outline is the plan for the sessions you did that week; abs follow their own rotation.</p>
     </section>
   );
 }
@@ -230,6 +276,7 @@ function Weight({ b, s }: { b: BodyData; s: Settings }) {
   const gaps = b.trips.filter((x) => x.end_date >= from);
   return (
     <section class="card">
+      <h2 class="card-title">Weigh-ins</h2>
       <div class="segmented small-seg" role="group" aria-label="Range">
         {[30, 90, 365].map((n) => <button class={n === days ? 'seg on' : 'seg'} onClick={() => setDays(n)}>{n === 365 ? '1 year' : `${n} days`}</button>)}
       </div>
@@ -274,10 +321,9 @@ function Recovery({ b, s }: { b: BodyData; s: Settings }) {
           dots={rows.filter(({ r }) => r.hrv_ms !== null).map(({ r, v }) => ({ date: r.date, y: r.hrv_ms!, hollow: !v.eligible, note: v.hrvIgnored ? 'ignored' : undefined }))} />
       </section>
       <section class="card">
-        <h2 class="card-title">Resting heart rate</h2>
+        <h2 class="card-title">Resting heart rate <Info>Hollow dots are mornings after alcohol or away from home, which don't count toward your normal.</Info></h2>
         <LineChart label="Resting heart rate per morning" unit="bpm" fmt={(v) => String(Math.round(v))}
           dots={rows.filter(({ r }) => r.resting_hr !== null).map(({ r, v }) => ({ date: r.date, y: r.resting_hr!, hollow: !v.eligible }))} />
-        <p class="hint">Hollow dots are mornings after alcohol or away from home, which don't count toward your normal.</p>
       </section>
       <Bedtimes b={b} s={s} />
       <TagEffects b={b} s={s} />
@@ -288,7 +334,7 @@ function Recovery({ b, s }: { b: BodyData; s: Settings }) {
 /** Records wall: per lift, the best set (highest e1RM) and the heaviest set, with dates. Whole history on the phone. */
 function Records({ t, s }: { t: TrainingData; s: Settings }) {
   const rows = useMemo(() => {
-    const per = byExercise(t), bw = bodyweightToday(t);
+    const per = byExercise(t, s.training.sore), bw = bodyweightToday(t);
     return t.exercises.filter((e) => e.active).map((ex) => {
       let best: { e: number; w: number; r: number; date: string } | null = null, heavy: { w: number; r: number; date: string } | null = null;
       for (const q of per.get(ex.id) ?? []) for (const x of q.sets) {
@@ -303,8 +349,7 @@ function Records({ t, s }: { t: TrainingData; s: Settings }) {
   const f = (x: number) => (Math.round(x * 100) / 100).toString();
   return (
     <section class="card">
-      <h2 class="card-title">Records</h2>
-      <p class="muted small" style="margin-bottom:0.4rem">Best set by estimated 1-rep max, and heaviest set, for each lift. Newest records first.</p>
+      <h2 class="card-title">Records <Info>Best set by estimated 1-rep max, and heaviest set, for each lift. Newest records first.</Info></h2>
       {rows.map(({ ex, best, heavy }) => (
         <div class="record-row">
           <strong>{ex.name}</strong>
@@ -351,7 +396,7 @@ function TagEffects({ b, s }: { b: BodyData; s: Settings }) {
   const used = b.recovery.some((r) => r.tags?.length);
   return (
     <section class="card">
-      <h2 class="card-title">What your tags do</h2>
+      <h2 class="card-title">What your tags do <Info>Mornings after a tagged day against your other mornings, last 90 days. Small numbers can be chance.</Info></h2>
       {effects.map((e) => (
         <div class="row-between tag-row">
           <span>{e.tag} <small class="muted">{e.n} mornings</small></span>
@@ -362,7 +407,6 @@ function TagEffects({ b, s }: { b: BodyData; s: Settings }) {
         </div>
       ))}
       {!effects.length && <p class="muted small" style="margin:0">{used ? 'Each tag needs 3 mornings before it shows here.' : 'Tap tags like "Late caffeine" in the morning card on Today; after 3 mornings each, this shows what they do to your recovery and sleep.'}</p>}
-      <p class="hint">Mornings after a tagged day against your other mornings, last 90 days. Small numbers can be chance.</p>
     </section>
   );
 }

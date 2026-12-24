@@ -8,10 +8,11 @@ import { historyFor } from '../data/training';
 import { byExercise } from '../data/stats';
 import { exerciseRecords, series } from '../rules/stats';
 import { fmtDay } from '../lib/dates';
-import { Sheet } from './ui';
+import { Info, Sheet } from './ui';
 import { cuesFor } from '../data/cues';
 import { muscleShares, pct } from '../rules/synergists';
 import { LineChart } from './stats/charts';
+import { SoreBox } from './sore';
 import { StallBox } from './stall';
 import { ExerciseFigure } from './stats/figure';
 import type { Settings } from '../config/defaults';
@@ -21,14 +22,14 @@ const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 
 export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingData; s: Settings; exerciseId: string; bw: number | null; onClose: () => void }) {
   const ex = d.exercises.find((e) => e.id === exerciseId);
-  const sessions = useMemo(() => byExercise(d).get(exerciseId) ?? [], [d, exerciseId]);
+  const sessions = useMemo(() => byExercise(d, s.training.sore).get(exerciseId) ?? [], [d, exerciseId]);
   const maxReps = s.training.maxRepsForProjection;
   const rec = useMemo(() => (ex ? exerciseRecords(ex, sessions, maxReps, bw) : null), [ex, sessions, bw]);
   const pts = useMemo(() => (ex ? series(ex, sessions, maxReps, bw) : []), [ex, sessions, bw]);
   // Your best rest (idea 46) and rep drop-off (idea 47).
   const rest = useMemo(() => bestRest(restPairs(d.sets, exerciseId)), [d, exerciseId]);
   const [restNow, setRestNow] = useState(ex?.rest_seconds ?? null);
-  const drops = useMemo(() => (byExercise(d).get(exerciseId) ?? []).slice(-6).map((x) => dropOff(x.sets)).filter((v): v is number => v !== null), [d, exerciseId]);
+  const drops = useMemo(() => (byExercise(d, s.training.sore).get(exerciseId) ?? []).slice(-6).map((x) => dropOff(x.sets)).filter((v): v is number => v !== null), [d, exerciseId]);
   const drop = drops.length >= 2 ? drops.reduce((a, b) => a + b, 0) / drops.length : null;
   if (!ex || !rec) return null;
   const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -43,12 +44,12 @@ export function ExerciseSheet({ d, s, exerciseId, bw, onClose }: { d: TrainingDa
       <div class="muscle-split">
         <p><span class="muted tiny">Primary</span> <strong>{ex.muscle ? label(ex.muscle) : 'Not set'}</strong></p>
         {helpers.length > 0 && (
-          <p><span class="muted tiny">Secondary</span> {helpers.map(([m, w], i) => <span>{i ? ', ' : ''}{label(m)} <span class="muted">{pct(w)}</span></span>)}</p>
+          <p><span class="muted tiny">Secondary</span> {helpers.map(([m, w], i) => <span>{i ? ', ' : ''}{label(m)} <span class="muted">{pct(w)}</span></span>)} <Info>Each set counts as that share of a set for the secondary muscle, in weekly sets and recovery. Shares come from muscle growth and EMG studies; 50% where no study measured it.</Info></p>
         )}
         {shares.length > 0 && <ExerciseFigure primary={ex.muscle ? [ex.muscle] : []} secondary={helpers} labels={s.muscles} />}
-        {helpers.length > 0 && <p class="hint" style="margin:0.15rem 0 0">Each set counts as that share of a set for the secondary muscle, in weekly sets and recovery. Shares come from muscle growth and EMG studies; 50% where no study measured it.</p>}
       </div>
       <p class="muted small" style="margin-top:0">{[`${ex.rep_min} to ${ex.rep_max} reps`, rec.first ? `since ${fmtDay(rec.first, false)}` : null].filter(Boolean).join(' · ')}</p>
+      <SoreBox d={d} s={s} ex={ex} />
       {ex.note && <p class="ex-note">📝 {ex.note}</p>}
       {cues && (
         <div class="cues">

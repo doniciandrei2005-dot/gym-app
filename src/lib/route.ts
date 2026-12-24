@@ -22,3 +22,9 @@ export function useRoute(): Route {
 export function go(r: Route) {
   location.hash = `/${r}`;
 }
+
+const TOPIC = 'gym:stats-topic';
+/** Opens Progress on one of its topics (Training, Body, Food, Recovery, Cardio). */
+export function goStats(topic: string) { sessionStorage.setItem(TOPIC, topic); go('stats'); }
+/** The topic to open on, once; null for the overview. */
+export function takeTopic(): string | null { const v = sessionStorage.getItem(TOPIC); sessionStorage.removeItem(TOPIC); return v; }

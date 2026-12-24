@@ -6,6 +6,7 @@ import { addDays, localDate } from '../lib/dates';
 import { NUTRIENTS, type Food, type Entry, type NutritionDay, type Target, type RecipeItem, type Batch, partyFromEntries } from '../rules/nutrition';
 import { uuid } from '../lib/dates';
 import { save, withPending } from './outbox';
+import { all } from './training';
 import { dayId } from './body';
 
 export interface FoodData {
@@ -45,20 +46,20 @@ export async function loadFood(): Promise<FoodData> {
   const since = addDays(localDate(), -DAYS);
   const { data: u } = await sb.auth.getUser();
   const [f, e, d, t, ri, rb, pd] = await Promise.all([
-    sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').limit(5000),
-    sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').limit(5000),
+    all((from, to) => sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').order('id').range(from, to)),
+    all((from, to) => sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').order('id').range(from, to)),
     sb.from('nutrition_days').select('id,date,status,kcal,protein,carbs,fat,carbs_are_total,vague,creatine,source').is('deleted_at', null).gte('date', since).order('date').limit(1000),
     sb.from('nutrition_targets').select('id,start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,fat_low,fat_high,maintenance,reason').is('deleted_at', null).order('start_date').order('created_at').limit(500),
     sb.from('recipe_items').select('id,recipe_id,food_id,grams,position').is('deleted_at', null).order('position').limit(5000),
     sb.from('recipe_batches').select('id,recipe_id,cooked_on,cooked_weight_g,per100,finished_at').is('deleted_at', null).gte('cooked_on', since).order('cooked_on').limit(1000),
     sb.from('party_days').select('id,date,alcohol_g,est_kcal,note').is('deleted_at', null).gte('date', since).order('date').limit(1000),
   ]);
-  for (const x of [f, e, d, t, ri, rb, pd]) if (x.error) throw new Error(x.error.message);
+  for (const x of [d, t, ri, rb, pd]) if (x.error) throw new Error(x.error.message);
   const out: FoodData = {
     loadedAt: Date.now(),
     userId: u.user?.id ?? '',
-    foods: ((f.data ?? []) as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), servings: (x.servings as Food['servings']) ?? [] }) as Food),
-    entries: ((e.data ?? []) as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), grams: num(x.grams), serving_qty: num(x.serving_qty) }) as Entry),
+    foods: (f as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), servings: (x.servings as Food['servings']) ?? [] }) as Food),
+    entries: (e as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), grams: num(x.grams), serving_qty: num(x.serving_qty) }) as Entry),
     days: (d.data ?? []).map((x) => ({ ...x, kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat) }) as NutritionDay),
     targets: (t.data ?? []) as Target[],
     recipeItems: (ri.data ?? []).map((x) => ({ ...x, grams: Number(x.grams) })) as RecipeItem[],

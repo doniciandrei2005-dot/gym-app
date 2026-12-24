@@ -16,7 +16,7 @@ import { timerSteps, totalSec, countsAs, SHORT, GOALS, BUILD_WEEKS, type Goal } 
 import { restOf } from '../rules/strain';
 import { weekStart } from '../rules/stats';
 import { addDays, localDate, fmtDay, uuid } from '../lib/dates';
-import { Sheet, Switch, Loading } from './ui';
+import { Info, Sheet, Switch, Loading } from './ui';
 import { LineChart, BarChart } from './stats/charts';
 import { Ride, savedRide, startRide, type RideState } from './cardio/Ride';
 import { LogSheet, KIND, num, str, type FormSpec } from './cardio/LogSheet';
@@ -287,14 +287,14 @@ function Score({ log, workouts, max, rest, sex, monday, plan }: { log: BodyLog; 
   })), [log.cardio, workouts, max, rest, sex, monday]);
   const weeks = [...Array(8).keys()].map((i) => addDays(monday, -7 * (7 - i)));
   const inWeek = (d: string, w: string) => d >= w && d <= addDays(w, 6);
-  const bars = weeks.map((w) => ({ date: w, y: log.cardio.filter((c) => inWeek(c.date, w)).reduce((n, c) => n + (c.minutes ?? 0), 0),
+  const bars = weeks.map((w) => ({ date: w, y: log.cardio.filter((c) => c.kind !== 'check' && inWeek(c.date, w)).reduce((n, c) => n + (c.minutes ?? 0), 0),
     cls: (log.cardio.some((c) => isHardKind(c.kind) && inWeek(c.date, w)) ? 'good' : 'neutral') as 'good' | 'neutral', note: `week of ${fmtDay(w, false)}` }));
   const sc = weekScore(rows, monday);
   const z = rows.filter((r) => r.date >= monday && r.z).reduce((a, r) => ({ easy: a.easy + r.z!.easy, moderate: a.moderate + r.z!.moderate, hard: a.hard + r.z!.hard }), { easy: 0, moderate: 0, hard: 0 });
   const missing = !plan ? '' : plan.done.hard < plan.goal.hard ? 'Still missing: a hard ride.' : plan.done.total < plan.goal.total ? 'Still missing: one more session, easy is fine.' : 'You have what your goal asks for.';
   return (
     <section class="card">
-      <h2 class="card-title">Weekly score</h2>
+      <h2 class="card-title">Weekly score <Info>Points come from minutes and heart rate, and hard minutes count far more. Green weeks had a hard ride.</Info></h2>
       {max ? (
         <>
           <div class="facts">
@@ -306,7 +306,6 @@ function Score({ log, workouts, max, rest, sex, monday, plan }: { log: BodyLog; 
         </>
       ) : <p class="note">Add your birth year in Settings › Your numbers › About you to get points and zones.</p>}
       <BarChart label="Cardio minutes per week" unit="min" bars={bars} />
-      <p class="hint">Points come from minutes and heart rate, and hard minutes count far more. Green weeks had a hard ride.</p>
     </section>
   );
 }
@@ -324,7 +323,7 @@ function Fitness({ log, fb, v, b, max, rest, sex, onAdd }: { log: BodyLog; fb: C
   const lastCheck = checks[checks.length - 1];
   return (
     <section class="card fit">
-      <h2 class="card-title">Getting fitter?</h2>
+      <h2 class="card-title">Getting fitter? <Info>{{ watts: 'Power in the hard intervals of each 4x4. Hollow dots were not clean (arm help or an interval short).', beat: "Hard watts ÷ average peak heart rate. Heart rate varies about 3% from day to day, so smaller changes don't count.", check: 'It can be about 4 points off, more if your real max heart rate differs. The direction over months is what counts.', vo2: 'From the Watch. It moves slowly: look at months, not weeks.' }[view]}</Info></h2>
       <div class="segmented small-seg">
         {([['watts', 'Watts'], ['beat', 'Per beat'], ['check', 'Bike check'], ['vo2', 'VO2max']] as [View, string][]).map(([k, l]) => <button class={view === k ? 'seg on' : 'seg'} onClick={() => setView(k)}>{l}</button>)}
       </div>
@@ -332,7 +331,6 @@ function Fitness({ log, fb, v, b, max, rest, sex, onAdd }: { log: BodyLog; fb: C
         <>
           <LineChart label="4x4 hard watts" unit="W" fmt={(x) => String(Math.round(x))}
             dots={log.cardio.filter((c) => c.kind === '4x4' && c.hard_watts !== null).map((c) => ({ date: c.date, y: c.hard_watts!, hollow: !isClean(c, fb), note: isClean(c, fb) ? 'clean' : 'not clean' }))} />
-          <p class="hint">Hollow dots: not clean (arm help or an interval short).</p>
         </>
       )}
       {view === 'beat' && (
@@ -345,7 +343,6 @@ function Fitness({ log, fb, v, b, max, rest, sex, onAdd }: { log: BodyLog; fb: C
           ) : <p class="muted">Needs a 4x4 with a peak heart rate on every interval.</p>}
           <LineChart label="Watts per heartbeat" unit="W per bpm" fmt={(x) => x.toFixed(2)} trend={eff.length >= 4} summary={false} dots={eff.map((x) => ({ date: x.date, y: x.wpb }))} />
           <p class="note">{'need' in tr ? `A trend shows after ${tr.need} more 4x4${tr.need === 1 ? '' : 's'}.` : tr.dir === 'flat' ? `No clear change (${tr.pct > 0 ? '+' : ''}${tr.pct}%).` : `${tr.dir === 'up' ? 'Fitter' : 'Lower'}: ${tr.pct > 0 ? '+' : ''}${tr.pct}% against your earlier rides.`}</p>
-          <p class="hint">Hard watts ÷ average peak heart rate. Heart rate varies about 3% from day to day, so smaller changes don't count.</p>
         </>
       )}
       {view === 'check' && (
@@ -358,7 +355,6 @@ function Fitness({ log, fb, v, b, max, rest, sex, onAdd }: { log: BodyLog; fb: C
           ) : <p class="note">No check yet. Switch it on above before a ride: it adds 6 steady minutes to the warm-up.</p>}
           {lastCheck && lastCheck.c.hr_avg && lastCheck.vo2 === null && <p class="note">No estimate: heart rate was too low or too high for this formula, or a weigh-in is missing.</p>}
           <LineChart label="Bike check VO2max" unit="mL/kg/min" dots={checks.filter((x) => x.vo2 !== null).map((x) => ({ date: x.c.date, y: x.vo2! }))} />
-          <p class="hint">It can be about 4 points off, more if your real max heart rate differs. The direction over months is what counts.</p>
         </>
       )}
       {view === 'vo2' && (
@@ -370,7 +366,7 @@ function Fitness({ log, fb, v, b, max, rest, sex, onAdd }: { log: BodyLog; fb: C
             </div>
           ) : <p class="muted">No readings yet.</p>}
           <LineChart label="VO2max" unit="mL/kg/min" dots={log.vo2.map((x) => ({ date: x.date, y: x.value, hollow: !x.exact, note: x.exact ? undefined : 'read off a chart' }))} />
-          <p class="hint">From the Watch. It moves slowly: look at months, not weeks. <button class="link" onClick={onAdd}>Add reading</button></p>
+          <button class="link" onClick={onAdd}>Add reading</button>
         </>
       )}
     </section>
@@ -384,7 +380,7 @@ function Steps({ log, today, st, hasGoal }: { log: BodyLog; today: string; st: R
   const diff = st.avg7 !== null && st.prev7 ? Math.round((st.avg7 / st.prev7 - 1) * 100) : null;
   return (
     <section class="card">
-      <h2 class="card-title">Steps</h2>
+      <h2 class="card-title">Steps <Info>Walking and everyday movement. Today's bar fills in at each sync. Set a goal in Settings above.</Info></h2>
       {!(log.steps ?? []).length ? <p class="muted">No steps yet. They come from the Health sync every morning.</p> : (
         <>
           <div class="facts">
@@ -394,7 +390,6 @@ function Steps({ log, today, st, hasGoal }: { log: BodyLog; today: string; st: R
           </div>
           <BarChart label="Steps per day, thousands" unit="k steps" ref={st.goal !== null ? st.goal / 1000 : undefined} refLabel={hasGoal ? 'goal' : '4-wk avg'} fmt={(v) => v.toFixed(1)}
             bars={days.map((d) => ({ date: d, y: by.has(d) ? by.get(d)! / 1000 : null, cls: st.goal !== null && (by.get(d) ?? 0) >= st.goal ? 'good' : 'neutral' }))} />
-          <p class="hint">Walking and everyday movement. Today's bar fills in at each sync. Set a goal in Settings above.</p>
         </>
       )}
     </section>

@@ -29,7 +29,7 @@ export function tapesOf(log: BodyLog | null): Tape[] {
  * trains now, and the latest tape. `bw` is the bodyweight then.
  */
 export function balanceAt(t: TrainingData, s: Settings, to: string, bw: number | null, tapes: Tape[] = []): Balance | null {
-  const per = byExercise(t);
+  const per = byExercise(t, s.training.sore);
   const pm = programMuscles(t.slots, t.exercises);
   const maxReps = s.training.maxRepsForProjection;
   const from = addDays(to, -41);

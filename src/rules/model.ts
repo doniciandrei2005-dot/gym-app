@@ -109,6 +109,28 @@ export function expectedStrength(fit: Fit | null, today: Record<string, number |
   return { pct, sd: Math.round(fit.sd * 10) / 10, n: fit.n, reasons: p.parts.filter((x) => Math.abs(x.value) >= 0.5).slice(0, 2) };
 }
 
+export interface Accuracy { rows: { date: string; expected: number; actual: number }[]; error: number; guess: number; better: boolean }
+
+/**
+ * How good the predictions are (idea 100): each of the last `last` sessions is predicted from the sessions before it
+ * only, and compared with guessing "same as usual" every time. It asks whether the good and bad days are told apart. Null with fewer than 5 to judge.
+ */
+export function accuracy(rows: { date: string; x: Record<string, number | null>; y: number }[], keys: string[] = [...STRENGTH_KEYS], last = 10): Accuracy | null {
+  const all = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  const out: Accuracy['rows'] = [];
+  for (let i = Math.max(0, all.length - last); i < all.length; i++) {
+    const past = all.slice(0, i).filter((r) => r.date < all[i].date);
+    const fit = ridge(past, keys);
+    if (fit) out.push({ date: all[i].date, expected: predict(fit, all[i].x).total, actual: all[i].y - mean(past.map((r) => r.y)) });
+  }
+  if (out.length < 5) return null;
+  // Slow progress lifts every recent session above its own past, so both sides are read against these sessions' average.
+  const ma = mean(out.map((r) => r.actual)), me = mean(out.map((r) => r.expected));
+  for (const r of out) { r.actual -= ma; r.expected -= me; }
+  const error = mean(out.map((r) => Math.abs(r.actual - r.expected))), guess = mean(out.map((r) => Math.abs(r.actual)));
+  return { rows: out, error, guess, better: error < guess };
+}
+
 /**
  * Recovery score weights from your own lifting: how well HRV, resting HR and sleep (each as the score's
  * z part) predict that day's strength. Negative links are set to 0; the rest are scaled to add up to 1.

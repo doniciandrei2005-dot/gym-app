@@ -489,3 +489,11 @@ export function visible(tips: Tip[], snoozed: Record<string, string>, today: str
   return tips.filter((t) => !(snoozed[t.id] && snoozed[t.id] > today));
 }
 export { SOURCES };
+
+const TONE: Record<Tone, number> = { bad: 3, warn: 2, info: 1, good: 0 };
+const GROUP: Record<TipGroup, number> = { now: 3, week: 2, watch: 1, patterns: 0 };
+/** The few to read first (idea 107): the most serious, then today's before the week's. "All good" cards only show under All tips. */
+export function topTips(tips: Tip[], n = 3): Tip[] {
+  return tips.filter((x) => x.tone !== 'good')
+    .sort((a, b) => TONE[b.tone] - TONE[a.tone] || GROUP[b.group] - GROUP[a.group] || Number(!!b.apply) - Number(!!a.apply) || b.rank - a.rank).slice(0, n);
+}

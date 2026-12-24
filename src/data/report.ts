@@ -67,7 +67,7 @@ function periodReport(range: MonthRange, today: string, t: TrainingData, b: Body
   for (const x of sessions) types.set(DAY[x.day_type] ?? x.day_type, (types.get(DAY[x.day_type] ?? x.day_type) ?? 0) + 1);
   const mins = sessions.map((x) => (x.started_at && x.ended_at ? (Date.parse(x.ended_at) - Date.parse(x.started_at)) / 60000 : null)).filter((m) => m !== null && m > 0 && m < 400);
 
-  const per = byExercise(t);
+  const per = byExercise(t, s.training.sore);
   const lifts: LiftChange[] = [];
   let bests = 0;
   const active = new Set(t.slots.filter((x) => !x.backup_for).map((x) => x.exercise_id));

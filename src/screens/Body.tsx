@@ -6,7 +6,7 @@ import { save, softDelete, patch } from '../data/outbox';
 import { flagWeighIns, cleanAverage, trend, clean, type FlaggedWeighIn, type Flag } from '../rules/weight';
 import { verdictFor, VERDICT_LABEL } from '../rules/recovery';
 import { addDays, localDate, uuid, fmtDay } from '../lib/dates';
-import { Sheet, Loading } from './ui';
+import { Info, Sheet, Loading } from './ui';
 import { ScoreBar, scoreColor } from './ScoreBar';
 import type { Settings } from '../config/defaults';
 import { Checkins } from './Checkins';
@@ -62,7 +62,7 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
       </section>
 
       <section class="card">
-        <h2 class="card-title">Weigh-ins</h2>
+        <h2 class="card-title">Weigh-ins <Info>Only weigh-ins marked Counts go into the average. Tap one to change it.</Info></h2>
         {list.map((w) => (
           <button class="list-row" onClick={() => setSel(w)}>
             <span><strong>{kg(w.weight_kg)}</strong> <span class="muted">{fmtDay(w.date)}{w.source === 'manual' ? ', typed' : ''}</span></span>
@@ -71,7 +71,6 @@ function BodyView({ d, s, err, update }: { d: BodyData; s: Settings; err: string
         ))}
         {!flagged.length && <p class="muted">No weigh-ins yet. Type today's weight above, or let the scale app sync through Health.</p>}
         {flagged.length > 5 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older weigh-ins'}</button>}
-        <p class="hint">Only weigh-ins marked Counts go into the average. Tap one to change it.</p>
       </section>
 
       <Checkins s={s} b={d} />
@@ -118,7 +117,7 @@ function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
   const rows = useMemo(() => [...d.recovery].reverse().slice(0, all ? 30 : 7).map((r) => ({ r, v: verdictFor(d.recovery, r.date, ctx, s.recovery) })), [d, s, all]);
   return (
     <section class="card">
-      <h2 class="card-title">Sleep and recovery</h2>
+      <h2 class="card-title">Sleep and recovery <Info>The line on each bar is your normal morning ({s.recovery.scoreCentre}). Mornings after alcohol or away from home are shown but don't count toward your normal.</Info></h2>
       {rows.map(({ r, v }) => (
         <div class="rec-row" title={VERDICT_LABEL[v.verdict]}>
           <span class="rec-date">{fmtDay(r.date)}<small>{r.alcohol ? 'after alcohol' : r.away ? 'slept away' : !v.eligible ? 'not counted' : ''}</small></span>
@@ -133,7 +132,6 @@ function RecoveryLog({ d, s }: { d: BodyData; s: Settings }) {
       ))}
       {d.recovery.length > 7 && <button class="link center-link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show older mornings'}</button>}
       {!rows.length && <p class="muted">No mornings yet. They arrive with the Health sync.</p>}
-      <p class="hint">The line on each bar is your normal morning ({s.recovery.scoreCentre}). Mornings after alcohol or away from home are shown but don't count toward your normal.</p>
     </section>
   );
 }

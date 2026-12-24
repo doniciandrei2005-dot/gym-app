@@ -50,7 +50,7 @@ export interface CoachSnapshot {
 
 export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now()): CoachSnapshot {
   const ctx = { trips: b?.trips ?? [], partyDates: b?.partyDates ?? [] };
-  const per = byExercise(t);
+  const per = byExercise(t, s.training.sore);
   const bw = bodyweightToday(t);
   const maxReps = s.training.maxRepsForProjection;
   const todayV = b ? part(() => verdictFor(b.recovery, today, ctx, s.recovery)) : null;

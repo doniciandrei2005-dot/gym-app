@@ -3,6 +3,7 @@ import { addDays, localDate, uuid } from '../lib/dates';
 import { recommend } from '../rules/recommend';
 import { isStopShort } from '../rules/recovery';
 import { absToday, daysInARow, nextDayType } from '../rules/rotation';
+import { lighter, soreDay, soreState } from '../rules/sore';
 import { bodyweightToday, historyFor, type TrainingData } from './training';
 import type { ActiveSession, SessionItem } from './session';
 
@@ -18,13 +19,20 @@ export function suggestedDay(d: TrainingData, s: Settings) {
 export function planItem(d: TrainingData, s: Settings, dayType: string, exerciseId: string, slot: { id: string; sets: number; start_weight: number | null; position: number } | null,
   bw: number | null, position: number, isAbs = false): SessionItem {
   const ex = d.exercises.find((e) => e.id === exerciseId)!;
+  const past = historyFor({ ...d, sessions: d.sessions.filter((x) => !isStopShort(x.exclude_reason)) }, exerciseId);
+  // A sore lift (idea 102) is planned from before it hurt; coming back, at a share of that weight.
+  const trained = past.map((x) => x.date);
+  const sore = (s.training.sore ?? []).filter((x) => x.exerciseId === exerciseId);
+  const now = sore.map((x) => soreState(x, trained, localDate())).find((x) => x.kind === 'back');
   const r = recommend({
     exercise: ex,
     // A session that stopped 2 short on purpose (recovery) is skipped as the base for reps.
-    history: historyFor({ ...d, sessions: d.sessions.filter((x) => !isStopShort(x.exclude_reason)) }, exerciseId), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
+    history: past.filter((x) => !sore.some((e) => soreDay(e, trained, x.date))), dayType, sets: slot?.sets ?? 3, bodyweight: bw,
     startWeight: slot?.start_weight ?? null, maxRepsForProjection: s.training.maxRepsForProjection,
     windowStart: addDays(localDate(), -s.training.e1rmWindowDays),
   });
+  if (now?.kind === 'back') return { key: uuid(), exerciseId, slotId: slot?.id ?? null, position, plan: lighter(ex, r.sets, now.frac, bw), E: r.baseE1rm === null ? null : r.baseE1rm * now.frac,
+    reason: r.reason, logged: [], isAbs, maxed: false, bwNote: `Coming back from sore: ${Math.round(now.frac * 100)}% of your usual weight. Stop if it hurts.` };
   return { key: uuid(), exerciseId, slotId: slot?.id ?? null, position, plan: r.sets, E: r.baseE1rm, reason: r.reason, logged: [], isAbs, maxed: r.maxed, bwNote: r.bwNote };
 }
 
@@ -40,18 +48,27 @@ export function absPlan(d: TrainingData, s: Settings): { suggested: string | nul
   return { suggested, next };
 }
 
+/** What to do for a lift today: itself, its swap while it is sore, or null to leave it out (no swap, or the swap is already in the session). */
+export function soreSwap(d: TrainingData, s: Settings, exerciseId: string, inSession: string[]): string | null {
+  const e = (s.training.sore ?? []).find((x) => x.exerciseId === exerciseId && !x.backFrom);
+  if (!e) return exerciseId;
+  return e.swapTo && d.exercises.some((x) => x.id === e.swapTo) && !inSession.includes(e.swapTo) ? e.swapTo : null;
+}
+
 /** adjust: how recovery changes the session (fewer sets or stop 2 short; weights never change). */
 export function buildSession(d: TrainingData, s: Settings, dayType: string, absOn?: boolean,
   adjust?: { mode: 'normal' | 'stop_short' | 'reduced'; exclude: string | null }): ActiveSession {
   const bw = bodyweightToday(d);
   const main = d.slots.filter((x) => x.day_type === dayType && !x.backup_for).sort((a, b) => a.position - b.position);
-  const items = main.map((slot, i) => planItem(d, s, dayType, slot.exercise_id, slot, bw, i));
+  const items = main.map((slot, i) => { const id = soreSwap(d, s, slot.exercise_id, main.map((x) => x.exercise_id)); return id && planItem(d, s, dayType, id, id === slot.exercise_id ? slot : { ...slot, start_weight: null }, bw, i); })
+    .filter((x, i, all): x is SessionItem => !!x && all.findIndex((y) => y && y.exerciseId === x.exerciseId) === i).map((x, i) => ({ ...x, position: i }));
   const ab = absPlan(d, s);
   const absId = absOn === undefined ? ab.suggested : absOn ? ab.next : null;
   const absSlots = d.slots.filter((x) => x.abs_rotation);
-  if (absId) {
+  const absDo = absId && soreSwap(d, s, absId, items.map((x) => x.exerciseId));
+  if (absId && absDo) {
     const slot = absSlots.find((x) => x.exercise_id === absId)!;
-    items.push(planItem(d, s, dayType, absId, slot, bw, items.length, true));
+    items.push(planItem(d, s, dayType, absDo, slot, bw, items.length, true));
   }
   return {
     id: uuid(), date: localDate(), dayType, startedAt: new Date().toISOString(), programVersionId: d.programVersionId,

@@ -1,6 +1,6 @@
 {
   "name": "gym-app",
-  "version": "0.61.0",
+  "version": "0.62.0",
   "description": "Personal training, body and recovery tracker (PWA)",
   "scripts": {
     "dev": "vite",

@@ -3,8 +3,10 @@
 
 export const TODAY_CARDS = ['game', 'weigh', 'sleep', 'next', 'glance', 'outlook', 'drinks', 'checkin', 'due', 'movement', 'cardio'] as const;
 export type TodayCard = typeof TODAY_CARDS[number];
+/** Cards that ask something of you: they live in Next up, in the order of the day (rules/nextup.ts). */
+export const NEXT_CARDS: TodayCard[] = ['weigh', 'checkin', 'due', 'next', 'cardio'];
 export const TODAY_LABEL: Record<TodayCard, string> = {
-  game: 'Level and quests', weigh: 'Morning weigh-in reminder', sleep: 'Sleep', next: 'Next session', glance: 'Food, steps and weight', outlook: 'This week',
+  game: 'Level and quests', weigh: 'Morning weigh-in reminder', sleep: 'Sleep', next: 'Next session', glance: 'Food, steps and weight', outlook: 'Next 7 days',
   drinks: 'Drinks', checkin: 'This morning (check-in)', due: 'Check-in due', movement: 'Movement and fitness', cardio: 'Cardio',
 };
 

@@ -29,7 +29,7 @@ const TABS: { id: Route; area: Area; label: string; icon: string }[] = [
 /** Sub-pages inside an area, shown as a switch under the title. */
 const SUBS: Partial<Record<Area, { id: Route; label: string }[]>> = {
   train: [{ id: 'train', label: 'Weights' }, { id: 'cardio', label: 'Cardio' }],
-  progress: [{ id: 'body', label: 'Body' }, { id: 'stats', label: 'Charts' }, { id: 'tips', label: 'Tips' }, { id: 'report', label: 'Report' }],
+  progress: [{ id: 'stats', label: 'Numbers' }, { id: 'body', label: 'Body' }, { id: 'tips', label: 'Tips' }, { id: 'report', label: 'Report' }],
 };
 const TITLE: Partial<Record<Route, string>> = { today: 'Today', train: 'Train', cardio: 'Train', food: 'Food', body: 'Progress', stats: 'Progress', tips: 'Progress', report: 'Progress', settings: 'Settings', program: 'Program', game: 'Level' };
 /** Last sub-page opened in an area, so the tab returns there. */

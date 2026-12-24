@@ -28,7 +28,7 @@ export function Markers({ s, b }: { s: Settings; b: BodyData }) {
   const lean = withBf ? Math.round(withBf.weight_kg! * (1 - withBf.navy_bf! / 100) * 10) / 10 : null;
   const lifts = useMemo(() => {
     if (!t || !bw) return [];
-    const per = byExercise(t);
+    const per = byExercise(t, s.training.sore);
     // The strongest lift of each big compound pattern (isolation and machine-only moves say little here).
     const best = new Map<string, { name: string; e: number }>();
     for (const e of t.exercises.filter((x) => x.active && x.loading !== 'assisted')) {

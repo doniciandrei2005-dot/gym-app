@@ -61,7 +61,7 @@ export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: Fo
     today, s,
     verdict: b ? verdictFor(b.recovery, today, ctx, s.recovery) : null,
     recovery: b?.recovery ?? [], ctx, weighIns, bw,
-    sessions: t.sessions, sets: t.sets, slots: t.slots, exercises: t.exercises, perExercise: byExercise(t),
+    sessions: t.sessions, sets: t.sets, slots: t.slots, exercises: t.exercises, perExercise: byExercise(t, s.training.sore),
     food,
     steps: log?.steps ?? [],
     cardio: ready ? log!.cardio : [],
@@ -98,7 +98,7 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   const burn = trainingBurn(t.sessions, cardio, kg, age, s.profile.sex, addDays(today, -7), addDays(today, -1));
 
   // Cut speed vs strength: program lifts, best e1RM 2-4 weeks ago vs the last 2 weeks.
-  const per = byExercise(t);
+  const per = byExercise(t, s.training.sore);
   const progEx = [...new Set(t.slots.filter((x) => !x.backup_for && !x.abs_rotation).map((x) => x.exercise_id))];
   const lifts = progEx.map((id) => {
     const ex = t.exercises.find((e) => e.id === id);

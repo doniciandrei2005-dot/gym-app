@@ -26,7 +26,7 @@ export function makeBrief(s: Settings, t: TrainingData, b: BodyData, f: FoodData
   let model: PushBrief['model'] = null;
   try {
     const m = buildModel(t, b, cardio, s, today, now, []);
-    model = briefModel(m.fit, m.features(date, Date.parse(`${date}T17:00:00`), exIds), s.recovery.sleepTargetH);
+    if (m.accuracy?.better !== false) model = briefModel(m.fit, m.features(date, Date.parse(`${date}T17:00:00`), exIds), s.recovery.sleepTargetH);
   } catch { model = null; }
   const target = f ? dayTarget(date, f.targets, s, t) : null;
   const rest = !isTrainingDay(date, t, s);
