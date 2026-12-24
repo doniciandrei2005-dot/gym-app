@@ -1141,3 +1141,13 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .totals td:first-child { text-align: left; }
 .multi { padding-top: 2.4rem; }
 .stat-tiles + .card { margin-top: 0.6rem; }
+
+/* Coach round 2: Today's coach card (injury pain check, goal bars, ask links) and session debriefs. */
+.pain-row { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+.coach-acts { display: flex; gap: 1rem; align-items: baseline; margin-top: 0.3rem; }
+.pain-btn { min-width: 1.75rem; padding: 0.3rem 0; border-radius: 8px; border: 1px solid var(--line, rgba(127,127,127,0.3)); background: transparent; color: inherit; font-size: 0.85rem; }
+.goal-bar { position: relative; height: 8px; border-radius: 999px; background: var(--line, rgba(127,127,127,0.2)); margin-top: 0.35rem; overflow: visible; }
+.goal-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.goal-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: currentColor; opacity: 0.5; }
+.ask-row { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; margin-top: 0.5rem; }
+.coach-debrief { margin: 0.8rem 0; padding: 0.6rem; border-radius: 10px; background: var(--card-2, rgba(127,127,127,0.12)); }

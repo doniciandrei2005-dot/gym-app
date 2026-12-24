@@ -3,10 +3,10 @@
 A connector that lets Claude coach you from your own data: training, recovery, food, body, cardio, plus the app's own
 numbers (score, verdict, e1RM, stalls, next session, tips, week and month summaries, your rules).
 
-1. Run migrations 0020 and 0034 (`supabase/migrations/0034_coach_more.sql`) if you haven't yet.
-2. Supabase > Edge Functions. If `coach` exists, open it > Code, replace everything with
-   `supabase/functions/coach/index.ts`, Deploy. If not: Deploy a new function > Via Editor, name it exactly `coach`,
-   paste the file, Deploy. Then in its settings switch OFF "Verify JWT" (the secret in the address protects it instead).
+1. Run migrations 0020, 0034 and 0039 (`supabase/migrations/0039_coach_round2.sql`) if you haven't yet.
+2. Deploy the function with the Supabase CLI (it is several files since 0.66):
+   `npx supabase functions deploy coach --no-verify-jwt --project-ref <your project ref>`.
+   "Verify JWT" must stay OFF: the secret in the address protects it instead.
 3. Open the app once on Today, so it saves its numbers for the coach.
 4. In the app: Settings > Ask a coach > Make a coach address (or Read-only address), then Copy. Shown once.
 5. In Claude: Settings > Connectors > Add custom connector. Name: Gym. URL: the address. Add.
@@ -28,6 +28,29 @@ Turn off stops the address at once. A new address turns the old one off. Only th
 Read: get_overview (start here), get_app_numbers, get_tips, get_summary (week/month), get_rules, find_exercises,
 get_context, get_training, get_program, get_recovery, get_nutrition, get_body, get_cardio, get_suggestions.
 Coach address only: suggest_change, log_weigh_in, log_food, log_drink, log_morning, save_note, delete_note.
-Prompts: weekly_review, plan_my_week, stuck_lift, fix_my_food, train_today, monthly_review.
+Prompts: weekly_review, plan_my_week, stuck_lift, fix_my_food, train_today, monthly_review, it_hurts, trip_plan,
+set_goal, debrief.
+
+## Round 2 (0.66, migration 0039)
+- Screens in the chat (MCP Apps, `ui.ts`): show_chart (e1RM, recovery, weight, food), show_session (today's session,
+  editable, Send to the app), show_suggestions (Apply / Dismiss in the chat), show_muscles (body chart: recovery,
+  sets this week, strength change), food_plate (close today's gap with your usual foods, Log buttons), what_if
+  (sliders on your own strength model and on calories vs weight). They load nothing from the internet and can only
+  call this connector's tools. A chat without screens gets the same numbers as text.
+- Apply in the chat marks a suggestion "approved"; the app checks and applies it the next time Today opens, or marks
+  it "failed" with the reason. Today's session sent from the chat shows on Train with a switch.
+- Temporary plans: suggest_change kind temp_plan (several changes, until a date). The app keeps the rows as they were
+  and puts them back by itself after the end date (or "End it now" on Today).
+- Injuries (log_injury, update_injury, get_injuries): the plan leaves the avoided movements out; Today asks a 0-10
+  pain check and shows the next step back.
+- Goals with a date (set_goal, update_goal, get_goals), notes in the app (send_message), session debriefs
+  (post_debrief, shown on the session).
+- Photo review (get_photos): off by default. Settings > Ask a coach > "Let the coach see my progress photos" makes
+  512 px copies of your last two photo days; the coach only reads those.
+- "Ask the coach" links on Today open a new Claude chat with the question typed in (switch in Settings).
+- A coach skill over MCP (`skill.ts`, skill://gym-coach/SKILL.md) and small forms (elicitation) for the check-in,
+  pain checks and goals, where the chat supports them. Protocol 2026-07-28 (server/discover) and the older
+  initialize handshake both work.
+- The muscle chart is built into the function: after changing the app's chart run `node scripts/build_coach_musclemap.mjs`.
 
 The app's numbers are as fresh as the last time Today was opened with a coach address on (saved at most every 5 min).

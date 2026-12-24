@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planProposal } from './coachplan';
+import { planProposal, planTemp, planRevert } from './coachplan';
 import type { Exercise } from '../rules/types';
 import type { Slot } from './training';
 import type { Target } from '../rules/nutrition';
@@ -76,5 +76,43 @@ describe('coach suggestions', () => {
     if (!r.ok) return;
     expect(r.target).toMatchObject({ start_date: today, kcal: 2300, kcal_low: 2200, kcal_high: 2450, protein: 190, protein_floor: 169, net_carbs: 250, fat: 70, fat_low: 50, fat_high: 90, maintenance: 2700, reason: 'Coach: because' });
     expect(plan('set_target', { kcal: 900, protein: 190 }).ok).toBe(false);
+  });
+});
+
+describe('temporary plans (round 2)', () => {
+  const tg: Target = { id: 't0', start_date: '2026-12-01', kcal: 2500, kcal_low: 2400, kcal_high: 2600, protein: 180, protein_floor: 160, net_carbs: 250, fat: 70, fat_low: 60, fat_high: 80, reason: null, maintenance: 2800 } as Target;
+  const temp = (changes: any[]) => planTemp({ payload: { name: 'Shoulder block', ends_on: '2027-01-02', changes }, reason: 'injury' }, data(), tg, today);
+  it('chains changes and keeps what to put back', () => {
+    const { plan: p, restore } = temp([
+      { kind: 'remove_exercise', payload: { day: 'push', exercise_id: 'a', name: 'Machine Chest Press' } },
+      { kind: 'set_sets', payload: { day: 'push', exercise_id: 'b', name: 'Cable Fly', sets: 4 } },
+      { kind: 'add_exercise', payload: { day: 'push', to_key: 'dumbbell fly', sets: 2 } },
+      { kind: 'set_target', payload: { kcal: 2300, protein: 190 } },
+    ]);
+    expect(p.ok).toBe(true);
+    if (!p.ok || !restore) return;
+    expect(p.removeSlots).toEqual(expect.arrayContaining(['s1', 'bk']));
+    expect(p.slots.find((s) => s.id === 's2')).toMatchObject({ sets: 4 });
+    expect(p.exercises.map((e) => e.name)).toContain('Dumbbell Fly');
+    expect(p.target).toMatchObject({ kcal: 2300, protein: 190 });
+    // Restore: the originals of every slot it touched, the slots it added, and the old target.
+    expect(restore.slots.find((s) => s.id === 's1')).toMatchObject({ exercise_id: 'a', position: 1 });
+    expect(restore.slots.find((s) => s.id === 's2')).toMatchObject({ sets: 3 });
+    expect(restore.added).toHaveLength(1);
+    expect(restore.target?.kcal).toBe(2500);
+    const back = planRevert(restore, '2027-01-03', 'Shoulder block');
+    expect(back.removeSlots).toEqual(restore.added);
+    expect(back.slots.find((s) => s.id === 's1')).toMatchObject({ exercise_id: 'a' });
+    expect(back.target).toMatchObject({ kcal: 2500, start_date: '2027-01-03' });
+    expect(back.target?.id).not.toBe('t0');
+  });
+  it('says which change no longer fits', () => {
+    const { plan: p } = temp([{ kind: 'set_sets', payload: { day: 'push', exercise_id: 'b', sets: 4 } }, { kind: 'set_sets', payload: { day: 'push', exercise_id: 'zz', sets: 2 } }]);
+    expect(p).toMatchObject({ ok: false });
+    if (!p.ok) expect(p.error).toMatch(/^Change 2/);
+  });
+  it('refuses deloads and nested plans', () => {
+    expect(temp([{ kind: 'deload', payload: { until: '2027-01-01' } }]).plan.ok).toBe(false);
+    expect(temp([]).plan.ok).toBe(false);
   });
 });

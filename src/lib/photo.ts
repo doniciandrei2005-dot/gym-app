@@ -6,7 +6,7 @@ export const MAX_EDGE = 1600;
 export const QUALITY = 0.82;
 
 /** Redraws an image (file or video frame) at most MAX_EDGE px on the long side as a JPEG. */
-export async function shrink(src: Blob | HTMLVideoElement): Promise<{ blob: Blob; width: number; height: number }> {
+export async function shrink(src: Blob | HTMLVideoElement, edge = MAX_EDGE, quality = QUALITY): Promise<{ blob: Blob; width: number; height: number }> {
   let img: CanvasImageSource, w: number, h: number;
   if (src instanceof Blob) {
     const bmp = await createImageBitmap(src, { imageOrientation: 'from-image' } as ImageBitmapOptions);
@@ -14,12 +14,12 @@ export async function shrink(src: Blob | HTMLVideoElement): Promise<{ blob: Blob
   } else {
     img = src; w = src.videoWidth; h = src.videoHeight;
   }
-  const k = Math.min(1, MAX_EDGE / Math.max(w, h));
+  const k = Math.min(1, edge / Math.max(w, h));
   const cw = Math.round(w * k), ch = Math.round(h * k);
   const c = document.createElement('canvas');
   c.width = cw; c.height = ch;
   c.getContext('2d')!.drawImage(img, 0, 0, cw, ch);
-  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Could not encode the photo'))), 'image/jpeg', QUALITY));
+  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Could not encode the photo'))), 'image/jpeg', quality));
   return { blob, width: cw, height: ch };
 }
 

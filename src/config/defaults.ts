@@ -281,6 +281,8 @@ export interface Settings {
   };
   /** Muscle groups used for exercises, stats and the body figure: key -> label. */
   muscles: Record<string, string>;
+  /** The Claude coach (round 2). photos: let the coach see small copies of your progress photos (off by default). */
+  coach?: { photos: boolean; askButtons: boolean };
 }
 
 export interface GateRule {
@@ -457,6 +459,7 @@ export const DEFAULTS: Settings = {
     cycling: { on: false, plus: 200 },
   },
   health: { shortcutName: 'Gym Health Sync', sleepSourceContains: 'watch', via: 'shortcut' },
+  coach: { photos: false, askButtons: true },
   muscles: {
     chest: 'Chest', front_delts: 'Front delts', side_delts: 'Side delts', rear_delts: 'Rear delts',
     triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', upper_back: 'Upper back', lats: 'Lats',

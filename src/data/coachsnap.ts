@@ -8,7 +8,7 @@ import type { BodyData } from './body';
 import type { FoodData } from './food';
 import type { BodyLog } from './bodylog';
 import { verdictFor, sessionAdjust, deloadAdjust } from '../rules/recovery';
-import { stallStatus, series, change, exerciseRecords } from '../rules/stats';
+import { stallStatus, series, change, exerciseRecords, weeklySets, weekStart } from '../rules/stats';
 import { byExercise } from './stats';
 import { buildSession, suggestedDay } from './plan';
 import { buildModel } from './model';
@@ -18,8 +18,10 @@ import { monthReport } from './report';
 import { balanceAt, tapesOf } from './strengthbalance';
 import { flagWeighIns, cleanAverage, trend } from '../rules/weight';
 import { LIBRARY, movementOf, MOVEMENTS } from './library';
+import { dayTotals, targetFor } from '../rules/nutrition';
 import { addDays } from '../lib/dates';
 import { supabase } from '../lib/supabase';
+import { avoidInjured, habitCount, type Injury, type Goal } from './coachday';
 
 const r1 = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10) / 10);
 const DAY: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs', abs: 'Abs' };
@@ -33,7 +35,8 @@ export interface CoachSnapshot {
   normal: { hrv: number | null; restingHr: number | null } | null;
   weight: { avg7: number | null; trendKgPerWeek: number | null; lowConfidence: boolean } | null;
   lifts: { name: string; day: string | null; muscle: string | null; e1rm: number | null; change4wPct: number | null; best: { date: string; weight: number; reps: number; e1rm: number } | null; stall: { count: number; stalled: boolean; deload: boolean; fix: string | null } }[] | null;
-  nextSession: { day: string; inARow: number; adjust: string | null; exercises: { name: string; sets: string[]; why: string | null }[] } | null;
+  nextSession: { day: string; dayType?: string; inARow: number; adjust: string | null; skippedForInjury?: string[];
+    exercises: { name: string; id?: string; sets: string[]; plan?: { w: number; r: number }[]; why: string | null }[] } | null;
   muscleRecoveryPct: Record<string, number> | null;
   sleepDebtH: number | null;
   tips: { title: string; body: string; numbers: string[] }[] | null;
@@ -46,9 +49,26 @@ export interface CoachSnapshot {
   /** Your exercises with their movement, and the built-in library (for swaps). */
   mine: { name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; rest_seconds: number | null; active: boolean }[];
   library: { key: string; name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; day: string | null }[];
+  /** Chart data for the coach's in-chat charts (round 2, idea 11): last 120 days. */
+  series?: {
+    lifts: Record<string, { d: string; v: number }[]>;
+    score: { d: string; v: number | null }[];
+    weight: { d: string; v: number }[];
+    food: { d: string; kcal: number; protein: number }[];
+  } | null;
+  /** Weekly sets per muscle this week (done) and the muscles' main/secondary names (idea 14). */
+  weekSets?: Record<string, number> | null;
+  /** The app's strength model and energy numbers for what-if questions (idea 17). */
+  model?: { coef: Record<string, { b: number; mean: number }>; n: number; sd: number } | null;
+  energy?: { kcalPerKg: number; maintenance: number | null; targetKcal: number | null } | null;
+  /** Exercise name -> id, so a session edited in chat maps back to your exercises (idea 12). */
+  ids?: Record<string, string>;
+  /** Each active goal's value now (idea 20). */
+  goals?: Record<string, number | null> | null;
 }
 
-export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now()): CoachSnapshot {
+export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now(),
+  injuries: Injury[] = [], goals: Goal[] = []): CoachSnapshot {
   const ctx = { trips: b?.trips ?? [], partyDates: b?.partyDates ?? [] };
   const per = byExercise(t, s.training.sore);
   const bw = bodyweightToday(t);
@@ -81,16 +101,19 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
       const ch = change(pts, addDays(today, -28), today);
       const st = stallStatus(ex, sessions, maxReps, { windowDays: s.training.e1rmWindowDays, since: s.body.startDate, bw });
       const rec = exerciseRecords(ex, sessions, maxReps, bw);
-      return { name: ex.name, day: ex.day_type, muscle: ex.muscle, e1rm: r1(pts.at(-1)?.value ?? null), change4wPct: ch ? r1(ch.pct) : null,
+      return { name: ex.name, day: ex.day_type, muscle: ex.muscle, e1rm: r1(pts.at(-1)?.value ?? null), change4wPct: ch ? r1(ch.pct * 100) : null, // percent (was a rounded fraction before 0.66)
         best: rec.best ? { ...rec.best, e1rm: r1(rec.best.e1rm)! } : null, stall: st };
     }).filter((x) => x.e1rm !== null)),
     nextSession: next ? part(() => {
       const adj = deloadAdjust(today, s.training.deloadUntil) ?? (todayV ? sessionAdjust(todayV, b?.recovery.find((x) => x.date === today)?.sleep_h ?? null, s.recovery) : null);
       const plan = buildSession(t, s, next.dayType, undefined, adj ? { mode: adj.mode, exclude: adj.exclude } : undefined);
+      const hurt = avoidInjured(plan.items, t.exercises, injuries);
       const name = (id: string) => t.exercises.find((e) => e.id === id)?.name ?? '?';
       return {
-        day: DAY[next.dayType] ?? next.dayType, inARow: next.inARow, adjust: adj && adj.mode !== 'normal' ? adj.reason ?? adj.mode : null,
-        exercises: plan.items.map((it) => ({ name: name(it.exerciseId), sets: it.plan.map((p) => `${p.weight}×${p.reps}`), why: it.reason ?? null })),
+        day: DAY[next.dayType] ?? next.dayType, dayType: next.dayType, inARow: next.inARow, adjust: adj && adj.mode !== 'normal' ? adj.reason ?? adj.mode : null,
+        skippedForInjury: hurt.skipped.map(name),
+        exercises: hurt.items.map((it) => ({ name: name(it.exerciseId), id: it.exerciseId, sets: it.plan.map((p) => `${p.weight}×${p.reps}`),
+          plan: it.plan.map((p) => ({ w: p.weight, r: p.reps })), why: it.reason ?? null })),
       };
     }) : null,
     muscleRecoveryPct: model ? Object.fromEntries(Object.entries(model.fresh).map(([m, v]) => [m, Math.round(v)])) : null,
@@ -106,6 +129,45 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
     muscles: s.muscles,
     movements: MOVEMENTS,
     mine: t.exercises.map((e) => ({ name: e.name, muscle: e.muscle, movement: movementOf(e), loading: e.loading, rep_min: e.rep_min, rep_max: e.rep_max, rest_seconds: e.rest_seconds ?? null, active: e.active })),
+    series: part(() => {
+      const from = addDays(today, -120);
+      const lifts: Record<string, { d: string; v: number }[]> = {};
+      for (const ex of t.exercises.filter((e) => e.active)) {
+        const pts = series(ex, per.get(ex.id) ?? [], maxReps, bw).filter((p) => p.date >= from);
+        if (pts.length) lifts[ex.name] = pts.map((p) => ({ d: p.date, v: r1(p.value)! }));
+      }
+      const score: { d: string; v: number | null }[] = [];
+      if (b) for (let d = addDays(today, -59); d <= today; d = addDays(d, 1)) {
+        if (!b.recovery.some((x) => x.date === d)) continue;
+        score.push({ d, v: verdictFor(b.recovery, d, ctx, s.recovery).score });
+      }
+      const weight: { d: string; v: number }[] = [];
+      if (b) {
+        const fl = flagWeighIns(b.weighIns, b.trips, s.body);
+        for (let d = addDays(today, -119); d <= today; d = addDays(d, 1)) {
+          if (!b.weighIns.some((w) => w.date === d)) continue;
+          const a = cleanAverage(fl, d, s.body).avg;
+          if (a !== null) weight.push({ d, v: Math.round(a * 10) / 10 });
+        }
+      }
+      const food: { d: string; kcal: number; protein: number }[] = [];
+      if (f) {
+        const byDate = new Map(f.days.map((x) => [x.date, x]));
+        for (let d = addDays(today, -59); d < today; d = addDays(d, 1)) {
+          const tt = dayTotals(d, today, f.entries, byDate.get(d) ?? null, s.nutrition);
+          if (tt && tt.kcal > 0) food.push({ d, kcal: Math.round(tt.kcal), protein: Math.round(tt.protein) });
+        }
+      }
+      return { lifts, score, weight, food };
+    }),
+    weekSets: part(() => Object.fromEntries(weeklySets(weekStart(today), t.sessions, t.sets, t.exercises, t.slots).map((m) => [m.muscle, Math.round(m.done * 10) / 10]))),
+    model: model?.fit ? { coef: model.fit.coef, n: model.fit.n, sd: model.fit.sd } : null,
+    energy: part(() => {
+      const tg = f ? targetFor(today, f.targets) : null;
+      return { kcalPerKg: s.nutrition.targetCheck.kcalPerKg, maintenance: tg?.maintenance ?? null, targetKcal: tg?.kcal ?? null };
+    }),
+    ids: Object.fromEntries(t.exercises.map((e) => [e.name, e.id])),
+    goals: goals.length ? part(() => goalCurrents(goals, s, t, b, f, log, today)) : undefined,
     library: LIBRARY.map((l) => ({ key: l.key, name: l.name, muscle: l.muscle, movement: l.movement ?? null, loading: l.loading, rep_min: l.rep_min, rep_max: l.rep_max, day: l.day_type })),
   };
 }
@@ -132,4 +194,44 @@ export async function saveCoachSnapshot(make: () => CoachSnapshot, now = Date.no
   if (key === lastKey) return;
   const { error } = await supabase.from('coach_snapshots').upsert({ made_at: snap.madeAt, app_version: snap.appVersion, data: snap }, { onConflict: 'user_id' });
   if (!error) { lastKey = key; lastAt = now; }
+}
+
+/** Each goal's value today: 7-day average weight, the lift's e1RM, the last waist reading, or this week's habit count. */
+export function goalCurrents(goals: Goal[], s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  const per = byExercise(t, s.training.sore);
+  const bw = bodyweightToday(t);
+  for (const g of goals) {
+    out[g.id] = part(() => {
+      switch (g.kind) {
+        case 'weight': return b ? r1(cleanAverage(flagWeighIns(b.weighIns, b.trips, s.body), today, s.body).avg) : null;
+        case 'lift': {
+          const ex = t.exercises.find((e) => e.id === g.exercise_id);
+          return ex ? r1(series(ex, per.get(ex.id) ?? [], s.training.maxRepsForProjection, bw).at(-1)?.value ?? null) : null;
+        }
+        case 'waist': {
+          if (!log?.ready) return null;
+          const c = log.checkins.filter((x) => !x.skipped).sort((x, y) => y.date.localeCompare(x.date));
+          for (const x of c) { const w = log.measurements.filter((m) => m.checkin_id === x.id && m.site === 'waist').map((m) => Number(m.value_cm)); if (w.length) return r1(w.sort((p, q) => p - q)[Math.floor(w.length / 2)]); }
+          return null;
+        }
+        case 'habit': {
+          if (!g.habit) return null;
+          const monday = weekStart(today);
+          const tg = f ? targetFor(today, f.targets) : null;
+          const byDate = f ? new Map(f.days.map((x) => [x.date, x])) : new Map();
+          const proteinDays = [];
+          if (f && tg) for (let d = monday; d <= today; d = addDays(d, 1)) {
+            const tt = dayTotals(d, today, f.entries, byDate.get(d) ?? null, s.nutrition);
+            proteinDays.push({ date: d, protein: tt?.protein ?? 0, target: tg.protein_floor });
+          }
+          return habitCount(g.habit, monday, today, {
+            sessions: t.sessions, proteinDays, sleep: (b?.recovery ?? []).map((r) => ({ date: r.date, h: r.sleep_h })),
+            steps: log?.steps ?? [], stepsGoal: s.cardio.steps.dailyGoal ?? s.tips.steps.healthMin,
+          });
+        }
+      }
+    });
+  }
+  return out;
 }

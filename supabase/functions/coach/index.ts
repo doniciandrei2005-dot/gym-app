@@ -1,96 +1,20 @@
 // coach: an MCP connector so Claude can coach you from your own gym data. Address:
 // https://<project>.supabase.co/functions/v1/coach/<secret>, made in the app (Settings > Ask a coach). Only the
 // secret's SHA-256 is stored (coach_tokens, migrations 0020 and 0034); turning it off in the app stops it at once.
-// Two kinds of address (0034): "read" can only look; "coach" can also suggest changes (you Apply them in the app),
-// log weigh-ins, food, drinks and the morning check-in, and keep notes between chats. Everything it does is logged.
-// The app saves its own numbers (score, verdict, e1RM, stalls, next session, tips, summaries, rules) in
-// coach_snapshots when Today opens, so the coach reads what you see.
-// Deploy: Supabase Dashboard > Edge Functions > coach (or Deploy a new function > Via editor, name "coach"), paste this
-// file, Deploy; "Verify JWT" must be OFF for it (the secret in the address protects it instead). See docs/COACH.md.
-import { createClient } from 'npm:@supabase/supabase-js@2';
-
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id',
-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-};
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
-const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-
-type Args = Record<string, any>;
-type Scope = 'read' | 'coach';
-interface Ctx { uid: string; scope: Scope; tz: string; settings: Record<string, any>; snap: Snapshot | null; snapAt: string | null }
-interface Snapshot {
-  today?: string; appVersion?: string; mornings?: unknown; normal?: unknown; weight?: unknown; lifts?: unknown; nextSession?: unknown;
-  muscleRecoveryPct?: unknown; sleepDebtH?: unknown; tips?: unknown; week?: string | null; month?: unknown; balance?: unknown;
-  rules?: Record<string, any>; muscles?: Record<string, string>; movements?: Record<string, string>;
-  mine?: { name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; rest_seconds: number | null; active: boolean }[];
-  library?: { key: string; name: string; muscle: string | null; movement: string | null; loading: string; rep_min: number; rep_max: number; day: string | null }[];
-}
-interface Tool { name: string; description: string; inputSchema: unknown; write?: boolean; run: (c: Ctx, a: Args) => Promise<unknown> }
-
-// ------------------------------------------------------------------ helpers
-/** The date in your time zone (from the app), n days back. */
-function localDay(tz: string, back = 0) {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - back * 864e5)); }
-  catch { return new Date(Date.now() - back * 864e5).toISOString().slice(0, 10); }
-}
-const daysArg = (a: Args, def: number, max: number) => Math.max(1, Math.min(max, Number(a.days) || def));
-const isDate = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
-const num = (x: unknown) => (x === null || x === undefined || x === '' ? null : Number(x));
-
-async function sha256(s: string) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-}
-/** Same id as the app and the Health sync use for a morning row (day_id, migration 0004). */
-async function dayId(uid: string, date: string) {
-  return (await sha256(`${uid}:${date}`)).slice(0, 32).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
-}
-
-async function rows(q: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) {
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as any[];
-}
-const soft = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
-
-const DAYS = ['push', 'pull', 'legs', 'abs'];
-const DAY_ENUM = { type: 'string', enum: DAYS };
-const lower = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-
-/** One exercise by name: exact (ignoring case and punctuation), else the only one containing the words. */
-function pick<T extends { name: string }>(list: T[], name: unknown, what = 'exercise'): T {
-  if (typeof name !== 'string' || !name.trim()) throw new Error(`Give the ${what} name.`);
-  const k = lower(name);
-  const exact = list.filter((x) => lower(x.name) === k);
-  if (exact.length) return exact[0];
-  const part = list.filter((x) => lower(x.name).includes(k));
-  if (part.length === 1) return part[0];
-  if (part.length > 1) throw new Error(`"${name}" matches ${part.map((x) => x.name).join(', ')}. Use the full name.`);
-  throw new Error(`No ${what} called "${name}".`);
-}
-
-async function myExercises(uid: string) {
-  return rows(db.from('exercises').select('id,name,muscle,day_type,rep_min,rep_max,rest_seconds,loading,movement,active,note').eq('user_id', uid).is('deleted_at', null));
-}
-async function activeProgram(uid: string) {
-  const pv = await rows(db.from('program_versions').select('id,name,start_date').eq('user_id', uid).eq('active', true).is('deleted_at', null).order('start_date', { ascending: false }).limit(1));
-  if (!pv[0]) return { program: null, slots: [] as any[] };
-  const slots = await rows(db.from('template_slots').select('id,day_type,position,exercise_id,sets,backup_for').eq('program_version_id', pv[0].id).eq('user_id', uid).is('deleted_at', null).order('position'));
-  return { program: pv[0], slots };
-}
-
-async function log(c: Ctx, tool: string, summary: string, args: Args, target?: { table: string; id: string }) {
-  await db.from('coach_log').insert({ user_id: c.uid, tool, summary: summary.slice(0, 300), args, target_table: target?.table ?? null, target_id: target?.id ?? null });
-}
-
-const snapAge = (c: Ctx) => {
-  if (!c.snapAt) return 'The app has not saved its numbers yet: ask the user to open the app (Today) once, with this address on.';
-  const h = (Date.now() - Date.parse(c.snapAt)) / 36e5;
-  return h < 1 ? `Saved by the app ${Math.round(h * 60)} min ago.` : `Saved by the app ${h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' days'} ago${h > 12 ? ' (old: newer logs are in the other tools; ask the user to open the app to refresh)' : ''}.`;
-};
+// Two kinds of address (0034): "read" can only look; "coach" can also suggest changes (you Apply them in the app or
+// in the chat), log weigh-ins, food, drinks and the morning check-in, keep notes, injuries, goals and messages.
+// Everything it does is logged. The app saves its own numbers in coach_snapshots when Today opens.
+// Round 2 (0039, app 0.66): in-chat screens (MCP Apps: ui.ts), a coach skill (skill.ts), small forms (elicitation),
+// protocol 2026-07-28 (server/discover, stateless) next to the older initialize handshake.
+// Several files now: deploy with the Supabase CLI (docs/COACH.md):
+//   supabase functions deploy coach --no-verify-jwt --project-ref <ref>
+import {
+  db, cors, json, VERSIONS, localDay, daysArg, isDate, num, sha256, dayId, rows, soft, DAYS, DAY_ENUM, lower, pick, myExercises, activeProgram,
+  log, snapAge, type Args, type Scope, type Ctx, type Snapshot, type Tool, type Extra,
+} from './lib.ts';
+import { SCREEN_TOOLS, INJURY_TOOLS, GOAL_TOOLS, MESSAGE_TOOLS, form } from './tools2.ts';
+import { APP_HTML, MUSCLES_HTML, UI_APP, UI_MUSCLES, UI_MIME } from './ui.ts';
+import { SKILL_MD, SKILL_NAME, SKILL_DESCRIPTION } from './skill.ts';
 
 // ------------------------------------------------------------------ how the app's rules work (idea 2)
 const RULES_TEXT = `How the user's app works (coach within this system, don't replace it):
@@ -103,24 +27,102 @@ const RULES_TEXT = `How the user's app works (coach within this system, don't re
 - Food: protein floor per kg; party days have a monthly allowance.
 - The app's own numbers (score, verdict, e1RM, stalls, next session, tips) are in get_app_numbers; the exact settings in get_rules.`;
 
+
+const KINDS = ['swap_exercise', 'set_sets', 'set_reps', 'set_rest', 'add_exercise', 'remove_exercise', 'reorder_day', 'deload', 'set_target'];
+
+/** One change's payload (what the app's coachplan.ts applies) and its one-line summary. */
+function buildChange(c: Ctx, a: Args, ex: any[], program: unknown, slots: any[]): { payload: Args; summary: string } {
+  const onDay = (day: string) => slots.filter((x) => x.day_type === day && !x.backup_for).map((x) => ({ slot: x, ex: ex.find((e) => e.id === x.exercise_id) })).filter((x) => x.ex);
+  const needDay = () => { if (!DAYS.includes(a.day)) throw new Error('Give day: push, pull, legs or abs.'); return a.day as string; };
+  const target = (name: unknown) => {
+    try { const e = pick(ex, name); return { to_id: e.id, to_name: e.name }; } catch { /* not yours: library */ }
+    const lib = pick(c.snap?.library ?? [], name, 'exercise (yours or in the library)');
+    return { to_key: lib.key, to_name: lib.name };
+  };
+  let payload: Args; let summary: string;
+  switch (a.kind) {
+    case 'swap_exercise': {
+      const day = needDay(); const from = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
+      const to = target(a.to);
+      payload = { day, from_id: from.id, from_name: from.name, ...to }; summary = `${day[0].toUpperCase() + day.slice(1)}: swap ${from.name} for ${to.to_name}`; break;
+    }
+    case 'set_sets': {
+      const day = needDay(); const e = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
+      const n = Math.round(Number(a.sets)); if (!(n >= 1 && n <= 8)) throw new Error('Sets must be 1 to 8.');
+      const cur = onDay(day).find((x) => x.ex.id === e.id)?.slot.sets;
+      payload = { day, exercise_id: e.id, name: e.name, sets: n }; summary = `${e.name}: ${cur ?? '?'} → ${n} sets`; break;
+    }
+    case 'set_reps': {
+      const e = pick(ex, a.exercise); const lo = Math.round(Number(a.rep_min)), hi = Math.round(Number(a.rep_max));
+      if (!(lo >= 1 && hi <= 30 && lo < hi)) throw new Error('Rep range must be like 6-10 (1 to 30).');
+      payload = { exercise_id: e.id, name: e.name, rep_min: lo, rep_max: hi }; summary = `${e.name}: reps ${e.rep_min}-${e.rep_max} → ${lo}-${hi}`; break;
+    }
+    case 'set_rest': {
+      const e = pick(ex, a.exercise); const sec = Math.round(Number(a.seconds));
+      if (!(sec >= 30 && sec <= 600)) throw new Error('Rest must be 30 to 600 seconds.');
+      payload = { exercise_id: e.id, name: e.name, seconds: sec }; summary = `${e.name}: rest ${e.rest_seconds ?? 'default'} → ${sec} s`; break;
+    }
+    case 'add_exercise': {
+      const day = needDay(); if (!program) throw new Error('No active program.');
+      const to = target(a.to ?? a.exercise); const n = Math.round(Number(a.sets ?? 3));
+      if (!(n >= 1 && n <= 8)) throw new Error('Sets must be 1 to 8.');
+      const after = a.after ? pick(onDay(day).map((x) => x.ex), a.after, `exercise on ${day} day`) : null;
+      payload = { day, ...to, sets: n, after_id: after?.id ?? null }; summary = `${day[0].toUpperCase() + day.slice(1)}: add ${to.to_name}, ${n} sets${after ? ` after ${after.name}` : ''}`; break;
+    }
+    case 'remove_exercise': {
+      const day = needDay(); const e = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
+      payload = { day, exercise_id: e.id, name: e.name }; summary = `${day[0].toUpperCase() + day.slice(1)}: remove ${e.name}`; break;
+    }
+    case 'reorder_day': {
+      const day = needDay(); const list = onDay(day).map((x) => x.ex);
+      if (!Array.isArray(a.order) || a.order.length !== list.length) throw new Error(`Give all ${list.length} exercises of ${day} day in the new order: ${list.map((e) => e.name).join(', ')}.`);
+      const order = a.order.map((n: string) => pick(list, n));
+      if (new Set(order.map((e: any) => e.id)).size !== list.length) throw new Error('Each exercise once.');
+      payload = { day, order: order.map((e: any) => e.id) }; summary = `${day[0].toUpperCase() + day.slice(1)} order: ${order.map((e: any) => e.name).join(', ')}`; break;
+    }
+    case 'deload': {
+      const n = Math.max(3, Math.min(14, Math.round(Number(a.days) || 7)));
+      const until = localDay(c.tz, -(n - 1));
+      payload = { until }; summary = `Deload week until ${until}`; break;
+    }
+    case 'set_target': {
+      const kcal = Math.round(Number(a.kcal)), protein = Math.round(Number(a.protein));
+      if (!(kcal >= 1200 && kcal <= 5000)) throw new Error('Calories must be 1200 to 5000.');
+      if (!(protein >= 50 && protein <= 350)) throw new Error('Protein must be 50 to 350 g.');
+      payload = { kcal, protein, net_carbs: num(a.net_carbs), fat: num(a.fat) };
+      summary = `Target: ${kcal} kcal, ${protein} g protein${a.net_carbs ? `, ${Math.round(a.net_carbs)} g carbs` : ''}${a.fat ? `, ${Math.round(a.fat)} g fat` : ''}`; break;
+    }
+    default: throw new Error('Unknown kind.');
+  }
+  return { payload, summary };
+}
+
 // ------------------------------------------------------------------ tools
 const TOOLS: Tool[] = [
   {
     name: 'get_overview',
-    description: 'Start here. Goals, the current calorie and macro target, the last 7 mornings, the last 5 sessions, the last 14 weigh-ins, pending suggestions and your coach notes.',
+    description: 'Start here. Goals, the current calorie and macro target, the last 7 mornings, the last 5 sessions, the last 14 weigh-ins, pending suggestions, active injuries, goals with a date, temporary plans, and your coach notes.',
     inputSchema: { type: 'object', properties: {} },
     run: async (c) => {
-      const s = c.settings;
+      // user_settings holds only what the user changed: the snapshot's rules are the full settings.
+      const s = c.snap?.rules ?? c.settings;
+      const today = localDay(c.tz);
       return {
-        today: localDay(c.tz), access: c.scope === 'coach' ? 'coach (can suggest changes, log and keep notes)' : 'read only',
+        today, access: c.scope === 'coach' ? 'coach (can suggest changes, log and keep notes)' : 'read only',
         goals: { sleepTargetH: s.recovery?.sleepTargetH, rotation: s.training?.rotation, goalWeightKg: s.body?.goalWeightKg, goalBy: s.body?.goalBy, deloadUntil: s.training?.deloadUntil },
+        injuries: await soft(rows(db.from('injuries').select('id,area,side,started_on,avoid_movements,checks,see_doctor_by').eq('user_id', c.uid).eq('status', 'active').is('deleted_at', null)), [])
+          .then((xs) => xs.map((i) => ({ ...i, checks: undefined, lastPain: (i.checks ?? []).at(-1) ?? null }))),
+        datedGoals: await soft(rows(db.from('coach_goals').select('id,kind,title,target_value,by_date').eq('user_id', c.uid).eq('status', 'active').is('deleted_at', null).order('by_date')), [])
+          .then((xs) => xs.map((g) => ({ ...g, valueNow: c.snap?.goals?.[g.id] ?? null }))),
+        temporaryPlans: await soft(rows(db.from('coach_temp_plans').select('name,starts_on,ends_on').eq('user_id', c.uid).eq('status', 'active').is('deleted_at', null)), []),
+        unreadMessages: (await soft(rows(db.from('coach_messages').select('id').eq('user_id', c.uid).eq('kind', 'message').is('read_at', null).is('deleted_at', null).gte('show_until', today)), [])).length,
         appNumbers: snapAge(c),
         nextSession: (c.snap?.nextSession as unknown) ?? s.pushBrief?.next ?? null,
         target: (await rows(db.from('nutrition_targets').select('start_date,kcal,kcal_low,kcal_high,protein,protein_floor,net_carbs,fat,maintenance,reason').eq('user_id', c.uid).is('deleted_at', null).order('start_date', { ascending: false }).limit(1)))[0] ?? null,
         mornings: (c.snap?.mornings as unknown[] | undefined)?.slice(-7) ?? await rows(db.from('recovery_days').select('date,sleep_h,hrv_ms,resting_hr,alcohol,illness,soreness,tags').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, 7)).order('date')),
         sessions: await rows(db.from('sessions').select('date,day_type,exclude_reason,readiness,rpe').eq('user_id', c.uid).is('deleted_at', null).order('date', { ascending: false }).limit(5)),
         weighIns: await rows(db.from('weigh_ins').select('date,weight_kg').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, 14)).order('date')),
-        pendingSuggestions: await soft(rows(db.from('coach_proposals').select('created_at,summary').eq('user_id', c.uid).eq('status', 'pending').is('deleted_at', null)), []),
+        pendingSuggestions: await soft(rows(db.from('coach_proposals').select('id,created_at,summary,status,fail_reason').eq('user_id', c.uid).in('status', ['pending', 'approved', 'failed']).is('deleted_at', null).gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString())), []),
         notes: await soft(rows(db.from('coach_notes').select('id,created_at,topic,text').eq('user_id', c.uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)), []),
       };
     },
@@ -289,29 +291,32 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'get_suggestions',
-    description: 'Changes suggested before (by you or earlier chats) and whether the user applied or dismissed them.',
+    description: 'Changes suggested before (by you or earlier chats) and their status: pending, approved (tapped Apply in the chat; the app applies it when it opens), applied, dismissed, or failed (with the reason).',
     inputSchema: { type: 'object', properties: {} },
-    run: async (c) => rows(db.from('coach_proposals').select('created_at,kind,summary,reason,status,decided_at').eq('user_id', c.uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)),
+    run: async (c) => rows(db.from('coach_proposals').select('id,created_at,kind,summary,reason,status,fail_reason,decided_at').eq('user_id', c.uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)),
   },
 
   // ---------------------------------------------------------------- coach address only
   {
     name: 'suggest_change',
     write: true,
-    description: 'Propose a change to the program or targets. It appears in the app as a card with Apply and Dismiss; NOTHING changes until the user taps Apply. '
+    description: 'Propose a change to the program or targets. It appears in the app as a card with Apply and Dismiss (and in the chat with show_suggestions); NOTHING changes until the user applies it. '
       + 'Kinds: swap_exercise (day, exercise, to), set_sets (day, exercise, sets), set_reps (exercise, rep_min, rep_max), set_rest (exercise, seconds), '
       + 'add_exercise (day, to, sets, after?), remove_exercise (day, exercise), reorder_day (day, order: all exercise names in the new order), '
-      + 'deload (days, default 7: lighter week for lifts with no progress), set_target (kcal, protein, net_carbs?, fat?). '
-      + '"to" can be one of the user\'s exercises or a library name from find_exercises. Always give a short reason. Tell the user to open the app to apply it.',
+      + 'deload (days, default 7: lighter week for lifts with no progress), set_target (kcal, protein, net_carbs?, fat?), '
+      + 'temp_plan (name, weeks 1-8 or ends_on, changes: a list of the kinds above except deload, each with its own fields): a temporary plan the app switches back by itself after ends_on (a trip, an injury block, a cut). '
+      + '"to" can be one of the user\'s exercises or a library name from find_exercises. Always give a short reason. Then call show_suggestions so the user can tap Apply in the chat.',
     inputSchema: {
       type: 'object', required: ['kind', 'reason'],
       properties: {
-        kind: { type: 'string', enum: ['swap_exercise', 'set_sets', 'set_reps', 'set_rest', 'add_exercise', 'remove_exercise', 'reorder_day', 'deload', 'set_target'] },
+        kind: { type: 'string', enum: [...KINDS, 'temp_plan'] },
         reason: { type: 'string', description: 'Why, in one or two sentences, with the numbers.' },
         day: DAY_ENUM, exercise: { type: 'string' }, to: { type: 'string' }, after: { type: 'string' },
         sets: { type: 'number' }, rep_min: { type: 'number' }, rep_max: { type: 'number' }, seconds: { type: 'number' },
         order: { type: 'array', items: { type: 'string' } }, days: { type: 'number' },
         kcal: { type: 'number' }, protein: { type: 'number' }, net_carbs: { type: 'number' }, fat: { type: 'number' },
+        name: { type: 'string', description: 'temp_plan: a short name, e.g. "Shoulder-friendly block".' }, weeks: { type: 'number' }, ends_on: { type: 'string' },
+        changes: { type: 'array', description: 'temp_plan: the changes, each {kind, ...fields}.', items: { type: 'object', properties: { kind: { type: 'string', enum: KINDS.filter((k) => k !== 'deload') } }, required: ['kind'] } },
       },
     },
     run: async (c, a) => {
@@ -319,72 +324,23 @@ const TOOLS: Tool[] = [
       if (!reason) throw new Error('Give a reason.');
       const ex = await myExercises(c.uid);
       const { program, slots } = await activeProgram(c.uid);
-      const onDay = (day: string) => slots.filter((x) => x.day_type === day && !x.backup_for).map((x) => ({ slot: x, ex: ex.find((e) => e.id === x.exercise_id) })).filter((x) => x.ex);
-      const needDay = () => { if (!DAYS.includes(a.day)) throw new Error('Give day: push, pull, legs or abs.'); return a.day as string; };
-      const target = (name: unknown) => {
-        try { const e = pick(ex, name); return { to_id: e.id, to_name: e.name }; } catch { /* not yours: library */ }
-        const lib = pick(c.snap?.library ?? [], name, 'exercise (yours or in the library)');
-        return { to_key: lib.key, to_name: lib.name };
-      };
       let payload: Args; let summary: string;
-      switch (a.kind) {
-        case 'swap_exercise': {
-          const day = needDay(); const from = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
-          const to = target(a.to);
-          payload = { day, from_id: from.id, from_name: from.name, ...to }; summary = `${day[0].toUpperCase() + day.slice(1)}: swap ${from.name} for ${to.to_name}`; break;
-        }
-        case 'set_sets': {
-          const day = needDay(); const e = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
-          const n = Math.round(Number(a.sets)); if (!(n >= 1 && n <= 8)) throw new Error('Sets must be 1 to 8.');
-          const cur = onDay(day).find((x) => x.ex.id === e.id)?.slot.sets;
-          payload = { day, exercise_id: e.id, name: e.name, sets: n }; summary = `${e.name}: ${cur ?? '?'} → ${n} sets`; break;
-        }
-        case 'set_reps': {
-          const e = pick(ex, a.exercise); const lo = Math.round(Number(a.rep_min)), hi = Math.round(Number(a.rep_max));
-          if (!(lo >= 1 && hi <= 30 && lo < hi)) throw new Error('Rep range must be like 6-10 (1 to 30).');
-          payload = { exercise_id: e.id, name: e.name, rep_min: lo, rep_max: hi }; summary = `${e.name}: reps ${e.rep_min}-${e.rep_max} → ${lo}-${hi}`; break;
-        }
-        case 'set_rest': {
-          const e = pick(ex, a.exercise); const sec = Math.round(Number(a.seconds));
-          if (!(sec >= 30 && sec <= 600)) throw new Error('Rest must be 30 to 600 seconds.');
-          payload = { exercise_id: e.id, name: e.name, seconds: sec }; summary = `${e.name}: rest ${e.rest_seconds ?? 'default'} → ${sec} s`; break;
-        }
-        case 'add_exercise': {
-          const day = needDay(); if (!program) throw new Error('No active program.');
-          const to = target(a.to ?? a.exercise); const n = Math.round(Number(a.sets ?? 3));
-          if (!(n >= 1 && n <= 8)) throw new Error('Sets must be 1 to 8.');
-          const after = a.after ? pick(onDay(day).map((x) => x.ex), a.after, `exercise on ${day} day`) : null;
-          payload = { day, ...to, sets: n, after_id: after?.id ?? null }; summary = `${day[0].toUpperCase() + day.slice(1)}: add ${to.to_name}, ${n} sets${after ? ` after ${after.name}` : ''}`; break;
-        }
-        case 'remove_exercise': {
-          const day = needDay(); const e = pick(onDay(day).map((x) => x.ex), a.exercise, `exercise on ${day} day`);
-          payload = { day, exercise_id: e.id, name: e.name }; summary = `${day[0].toUpperCase() + day.slice(1)}: remove ${e.name}`; break;
-        }
-        case 'reorder_day': {
-          const day = needDay(); const list = onDay(day).map((x) => x.ex);
-          if (!Array.isArray(a.order) || a.order.length !== list.length) throw new Error(`Give all ${list.length} exercises of ${day} day in the new order: ${list.map((e) => e.name).join(', ')}.`);
-          const order = a.order.map((n: string) => pick(list, n));
-          if (new Set(order.map((e: any) => e.id)).size !== list.length) throw new Error('Each exercise once.');
-          payload = { day, order: order.map((e: any) => e.id) }; summary = `${day[0].toUpperCase() + day.slice(1)} order: ${order.map((e: any) => e.name).join(', ')}`; break;
-        }
-        case 'deload': {
-          const n = Math.max(3, Math.min(14, Math.round(Number(a.days) || 7)));
-          const until = localDay(c.tz, -(n - 1));
-          payload = { until }; summary = `Deload week until ${until}`; break;
-        }
-        case 'set_target': {
-          const kcal = Math.round(Number(a.kcal)), protein = Math.round(Number(a.protein));
-          if (!(kcal >= 1200 && kcal <= 5000)) throw new Error('Calories must be 1200 to 5000.');
-          if (!(protein >= 50 && protein <= 350)) throw new Error('Protein must be 50 to 350 g.');
-          payload = { kcal, protein, net_carbs: num(a.net_carbs), fat: num(a.fat) };
-          summary = `Target: ${kcal} kcal, ${protein} g protein${a.net_carbs ? `, ${Math.round(a.net_carbs)} g carbs` : ''}${a.fat ? `, ${Math.round(a.fat)} g fat` : ''}`; break;
-        }
-        default: throw new Error('Unknown kind.');
-      }
+      if (a.kind === 'temp_plan') {
+        const name = String(a.name ?? '').trim().slice(0, 80); if (!name) throw new Error('Give the plan a name.');
+        const ends = isDate(a.ends_on) ? a.ends_on : localDay(c.tz, -(Math.max(1, Math.min(8, Number(a.weeks) || 2)) * 7 - 1));
+        if (ends <= localDay(c.tz) || ends > localDay(c.tz, -62)) throw new Error('A temporary plan lasts 1 day to about 8 weeks.');
+        if (!Array.isArray(a.changes) || !a.changes.length || a.changes.length > 12) throw new Error('Give 1 to 12 changes.');
+        const changes = a.changes.map((ch: Args, i: number) => {
+          if (ch.kind === 'deload' || ch.kind === 'temp_plan') throw new Error(`Change ${i + 1}: not allowed in a temporary plan.`);
+          try { return { kind: ch.kind, ...buildChange(c, ch, ex, program, slots) }; } catch (e) { throw new Error(`Change ${i + 1}: ${(e as Error).message}`); }
+        });
+        payload = { name, ends_on: ends, changes: changes.map((x: Args) => ({ kind: x.kind, payload: x.payload, summary: x.summary })) };
+        summary = `${name} until ${ends}: ${changes.map((x: Args) => x.summary).join('; ')}`.slice(0, 300);
+      } else ({ payload, summary } = buildChange(c, a, ex, program, slots));
       const { data, error } = await db.from('coach_proposals').insert({ user_id: c.uid, kind: a.kind, summary, reason, payload }).select('id').single();
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(error.message.includes('kind_check') ? 'Run migration 0039 for temporary plans.' : error.message);
       await log(c, 'suggest_change', summary, a, { table: 'coach_proposals', id: data.id });
-      return { suggested: summary, status: 'Waiting in the app: the user taps Apply or Dismiss (Today, Coach suggestions).' };
+      return { suggested: summary, id: data.id, status: 'Waiting: the user taps Apply or Dismiss in the app (Today), or in the chat (show_suggestions).' };
     },
   },
   {
@@ -444,11 +400,24 @@ const TOOLS: Tool[] = [
   {
     name: 'log_morning',
     write: true,
-    description: "Fill in this morning's check-in: alcohol last night, illness (none, cold_above_neck, fever_aches_chest), soreness 0-10, feel 1-5 (off to great), day tags. Only the fields given change.",
+    description: "Fill in this morning's check-in: alcohol last night, illness (none, cold_above_neck, fever_aches_chest), soreness 0-10, feel 1-5 (off to great), day tags. Only the fields given change. With no fields and a chat that can show forms, the user gets a small check-in form.",
     inputSchema: { type: 'object', properties: { date: { type: 'string' }, alcohol: { type: 'boolean' }, illness: { type: 'string', enum: ['none', 'cold_above_neck', 'fever_aches_chest'] },
       soreness: { type: 'number' }, feel: { type: 'number' }, tags: { type: 'array', items: { type: 'string' } } } },
-    run: async (c, a) => {
+    run: async (c, a, x) => {
       const date = isDate(a.date) ? a.date : localDay(c.tz);
+      const reply = x.input?.checkin;
+      if (reply) {
+        if (reply.action !== 'accept') return { cancelled: 'The user closed the check-in form.' };
+        const v = reply.content ?? {};
+        a = { ...a, alcohol: v.alcohol, illness: v.illness, soreness: v.soreness, feel: v.feel };
+      } else if (x.canElicit && ['alcohol', 'illness', 'soreness', 'feel', 'tags'].every((k) => a[k] === undefined)) {
+        return form('checkin', `Morning check-in for ${date}`, {
+          alcohol: { type: 'boolean', title: 'Alcohol last night', default: false },
+          illness: { type: 'string', title: 'Feeling ill', oneOf: [{ const: 'none', title: 'No' }, { const: 'cold_above_neck', title: 'A cold (above the neck)' }, { const: 'fever_aches_chest', title: 'Fever, aches or chest' }], default: 'none' },
+          soreness: { type: 'integer', title: 'Soreness', description: '0 none, 10 very sore', minimum: 0, maximum: 10 },
+          feel: { type: 'integer', title: 'How you feel', description: '1 off, 5 great', minimum: 1, maximum: 5 },
+        }, ['soreness', 'feel']);
+      }
       const ch: Args = {};
       if (typeof a.alcohol === 'boolean') ch.alcohol = a.alcohol;
       if (['none', 'cold_above_neck', 'fever_aches_chest'].includes(a.illness)) ch.illness = a.illness;
@@ -489,6 +458,7 @@ const TOOLS: Tool[] = [
       return { deleted: true };
     },
   },
+  ...SCREEN_TOOLS, ...INJURY_TOOLS, ...GOAL_TOOLS, ...MESSAGE_TOOLS,
 ];
 
 // ------------------------------------------------------------------ ready-made prompts (idea 9)
@@ -506,6 +476,14 @@ const PROMPTS: Prompt[] = [
     text: () => "Should I train today, and how? Use get_app_numbers (recovery, next_session, muscles) and get_context. Give me the app's verdict, whether you agree and why, and the session with any adjustments (the app never changes weights for recovery: only sets or stopping 2 short)." },
   { name: 'monthly_review', title: 'Monthly review', description: 'This month\'s progress and next month\'s focus.',
     text: () => 'Do my monthly review. Use get_summary (month), get_app_numbers (lifts, balance, weight) and get_body. Summarise strength, body and habits in a few lines, then pick one focus for next month and how to measure it. Save the focus with save_note if you can.' },
+  { name: 'it_hurts', title: 'Something hurts', description: 'Work around a pain or injury and plan the way back.', arguments: [{ name: 'where', description: 'Where it hurts', required: true }],
+    text: (a) => `My ${a.where ?? 'body'} hurts. Ask me 2-3 short questions first (when it started, what makes it worse, how bad 0-10). Then use get_training (28 days) and find_exercises to see which exercises load it, and log it with log_injury: what to leave out (movements or exercises), a return ladder of 3-5 small steps, and a date to see a physio. Tell me plainly when it needs a doctor instead.` },
+  { name: 'trip_plan', title: 'Plan around a trip or a busy block', description: 'A temporary program that switches back by itself.', arguments: [{ name: 'what', description: 'The trip or block, and how long', required: true }],
+    text: (a) => `I have this coming up: ${a.what ?? ''}. Use get_overview, get_program and get_context. Suggest a temporary plan with suggest_change kind temp_plan (fewer sets, fewer days, swaps for what I'll have), ending when it ends, then show_suggestions so I can apply it here.` },
+  { name: 'set_goal', title: 'Set a goal', description: 'A goal with a date, tracked in the app.',
+    text: () => 'Help me set one goal with a date. Use get_overview and get_app_numbers to see where I am, suggest a realistic target and date (say how fast that is per week), and when I agree, save it with set_goal. Then show_chart for it.' },
+  { name: 'debrief', title: 'Debrief my last session', description: 'What went up, what held back, one thing for next time.',
+    text: () => 'Debrief my last lifting session. Use get_training (14 days), get_app_numbers (lifts, recovery) and get_context. Then save 3-5 short lines with post_debrief so they show on the session in the app, and tell me the one thing for next time.' },
 ];
 
 // ------------------------------------------------------------------ instructions (ideas 2 and 8)
@@ -513,9 +491,9 @@ function instructions(c: Ctx, notes: { created_at: string; topic: string | null;
   const parts = [
     "You are the user's coach, working from their own gym app (training, recovery, food, body, cardio). Look at the data, explain what you see in plain words with numbers, and suggest changes.",
     c.scope === 'coach'
-      ? 'You can suggest changes with suggest_change (the user taps Apply in the app; nothing changes before), log weigh-ins, food, drinks and the morning check-in, and keep notes with save_note. Ask before logging anything the user did not clearly ask for. Save a note when you agree on something that should carry over to future chats.'
+      ? 'You can suggest changes with suggest_change (nothing changes until the user applies it, in the app or with the Apply button of show_suggestions), log weigh-ins, food, drinks and the morning check-in, keep notes with save_note, record injuries, set goals with a date, leave notes in the app and write session debriefs. Ask before logging anything the user did not clearly ask for. Save a note when you agree on something that should carry over to future chats.'
       : 'This address is read only: you cannot change or log anything; tell the user what to change in the app.',
-    'Start with get_overview. Weights are kg as loaded (per side for plate-loaded machines, added load for bodyweight lifts).',
+    'Start with get_overview. Weights are kg as loaded (per side for plate-loaded machines, added load for bodyweight lifts). Show trends with show_chart, today\'s plan with show_session and the body with show_muscles when the chat can show screens. The gym-coach skill has the full coaching method.',
     RULES_TEXT,
     `App numbers: ${snapAge(c)}`,
   ];
@@ -523,7 +501,61 @@ function instructions(c: Ctx, notes: { created_at: string; topic: string | null;
   return parts.join('\n\n');
 }
 
+// ------------------------------------------------------------------ resources: screens and the skill (ideas 11-16)
+const SKILL_URI = `skill://${SKILL_NAME}/SKILL.md`;
+const enc = new TextEncoder();
+const SKILL_BYTES = enc.encode(SKILL_MD).length;
+let skillDigest: string | null = null;
+const skillEntry = async () => {
+  skillDigest ??= await sha256(SKILL_MD);
+  return { uri: SKILL_URI, frontmatter: { name: SKILL_NAME, description: SKILL_DESCRIPTION }, resources: [{ uri: SKILL_URI, digest: `sha256:${skillDigest}`, size: SKILL_BYTES }] };
+};
+const RESOURCES = [
+  { uri: UI_APP, name: 'coach-screens', title: 'Coach screens', description: 'Charts, the session card, suggestions, the food plate and what-if.', mimeType: UI_MIME },
+  { uri: UI_MUSCLES, name: 'coach-muscle-map', title: 'Muscle map', description: "The app's body chart.", mimeType: UI_MIME },
+  { uri: SKILL_URI, name: SKILL_NAME, title: 'Gym coach skill', description: SKILL_DESCRIPTION, mimeType: 'text/markdown' },
+];
+function readResource(uri: string) {
+  if (uri === UI_APP || uri === UI_MUSCLES) {
+    return { uri, mimeType: UI_MIME, text: uri === UI_APP ? APP_HTML : MUSCLES_HTML, _meta: { ui: { prefersBorder: true } } };
+  }
+  if (uri === SKILL_URI) return { uri, mimeType: 'text/markdown', text: SKILL_MD };
+  return null;
+}
+
+// ------------------------------------------------------------------ signed request state for forms (idea 22)
+// The 2026-07-28 protocol keeps no session: a form's state travels with the client and comes back with the answer.
+// It is signed (HMAC with a key derived from the service key), bound to this user and tool, and expires in 10 minutes.
+let stateKey: CryptoKey | null = null;
+async function hmacKey() {
+  if (stateKey) return stateKey;
+  const base = await crypto.subtle.importKey('raw', enc.encode(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const derived = new Uint8Array(await crypto.subtle.sign('HMAC', base, enc.encode('coach-request-state-v1')));
+  stateKey = await crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  return stateKey;
+}
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0));
+export async function signState(uid: string, tool: string, now = Date.now()) {
+  const body = b64u(enc.encode(JSON.stringify({ u: uid, t: tool, e: now + 10 * 60_000 })));
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(), enc.encode(body)));
+  return `${body}.${b64u(sig)}`;
+}
+export async function checkState(state: unknown, uid: string, tool: string, now = Date.now()) {
+  if (typeof state !== 'string' || !state.includes('.')) return false;
+  const [body, sig] = state.split('.');
+  try {
+    if (!await crypto.subtle.verify('HMAC', await hmacKey(), unb64u(sig), enc.encode(body))) return false;
+    const x = JSON.parse(new TextDecoder().decode(unb64u(body)));
+    return x.u === uid && x.t === tool && typeof x.e === 'number' && x.e > now;
+  } catch { return false; }
+}
+
 // ------------------------------------------------------------------ server
+const SERVER_INFO = { name: 'gym-coach', title: 'Gym coach', version: '3.0.0' };
+const EXTENSIONS = { 'io.modelcontextprotocol/skills': {}, 'io.modelcontextprotocol/ui': {} };
+const LIST_TTL = { ttlMs: 5 * 60_000, cacheScope: 'private' };
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const secret = new URL(req.url).pathname.split('/').filter(Boolean).pop() ?? '';
@@ -551,34 +583,65 @@ Deno.serve(async (req) => {
     return ctx;
   };
   const tools = () => TOOLS.filter((t) => scope === 'coach' || !t.write);
+  const touch = () => { db.from('coach_tokens').update({ last_used_at: new Date().toISOString() }).eq('token_hash', hash).then(() => {}, () => {}); };
+  const fullInstructions = async () => {
+    const notes = await soft(rows(db.from('coach_notes').select('created_at,topic,text').eq('user_id', uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)), []);
+    return instructions(await context(), notes);
+  };
 
   const handle = async (m: { id?: number | string; method: string; params?: Record<string, any> }) => {
-    const ok = (result: unknown) => ({ jsonrpc: '2.0', id: m.id, result });
+    const ok = (result: Record<string, unknown>) => ({ jsonrpc: '2.0', id: m.id, result: { resultType: 'complete', ...result } });
     const fail = (code: number, message: string) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } });
     if (m.id === undefined) return null; // notifications (initialized, cancelled): nothing to answer
+    const meta = (m.params?._meta ?? {}) as Record<string, any>;
     switch (m.method) {
+      // 2026-07-28: no handshake; the client asks what the server is once and caches it.
+      case 'server/discover': {
+        touch();
+        return ok({ supportedVersions: VERSIONS, capabilities: { tools: {}, resources: {}, prompts: {}, extensions: EXTENSIONS },
+          _meta: { 'io.modelcontextprotocol/serverInfo': SERVER_INFO }, instructions: await fullInstructions(), ttlMs: 5 * 60_000, cacheScope: 'private' });
+      }
+      // Older clients: the initialize handshake.
       case 'initialize': {
         const want = m.params?.protocolVersion;
-        db.from('coach_tokens').update({ last_used_at: new Date().toISOString() }).eq('token_hash', hash).then(() => {}, () => {});
-        const c = await context();
-        const notes = await soft(rows(db.from('coach_notes').select('created_at,topic,text').eq('user_id', uid).is('deleted_at', null).order('created_at', { ascending: false }).limit(30)), []);
-        return ok({ protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: {}, prompts: {} },
-          serverInfo: { name: 'gym-coach', version: '2.0.0' }, instructions: instructions(c, notes) });
+        touch();
+        return ok({ protocolVersion: VERSIONS.includes(want) && want !== '2026-07-28' ? want : '2025-06-18',
+          capabilities: { tools: {}, prompts: {}, resources: {}, extensions: EXTENSIONS }, serverInfo: SERVER_INFO, instructions: await fullInstructions() });
       }
       case 'ping': return ok({});
-      case 'tools/list': return ok({ tools: tools().map(({ name, description, inputSchema, write }) => ({ name, description, inputSchema,
-        annotations: write ? { readOnlyHint: false, destructiveHint: false } : { readOnlyHint: true } })) });
+      case 'tools/list': return ok({ ...LIST_TTL, tools: tools().map(({ name, title, description, inputSchema, write, ui }) => ({ name, title, description, inputSchema,
+        annotations: { title, ...(write ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false } : { readOnlyHint: true }), openWorldHint: false },
+        ...(ui ? { _meta: { ui: { resourceUri: ui }, 'ui/resourceUri': ui } } : {}) })) });
       case 'tools/call': {
         const t = tools().find((x) => x.name === m.params?.name);
         if (!t) return fail(-32602, TOOLS.some((x) => x.name === m.params?.name) ? 'This address is read only. Make a coach address in the app to allow changes.' : `Unknown tool ${m.params?.name}`);
+        const caps = meta['io.modelcontextprotocol/clientCapabilities'] as Record<string, any> | undefined;
+        const input = (m.params?.inputResponses ?? null) as Extra['input'];
+        if (input && !await checkState(m.params?.requestState, uid, t.name)) return fail(-32602, 'This form has expired or does not belong to this chat. Ask again.');
+        const x: Extra = { canElicit: !!caps?.elicitation, input, state: m.params?.requestState ?? null };
         try {
-          const out = await t.run(await context(), (m.params?.arguments ?? {}) as Args);
+          const out = await t.run(await context(), (m.params?.arguments ?? {}) as Args, x) as Record<string, any> | null;
+          if (out && typeof out === 'object' && '__input' in out) {
+            return ok({ resultType: 'input_required', inputRequests: out.__input, requestState: await signState(uid, t.name) });
+          }
+          if (out && typeof out === 'object' && '__result' in out) return ok(out.__result);
           return ok({ content: [{ type: 'text', text: JSON.stringify(out) }] });
         } catch (e) {
           return ok({ content: [{ type: 'text', text: `${t.write ? 'Could not do it' : 'Could not read'}: ${(e as Error).message}` }], isError: true });
         }
       }
-      case 'prompts/list': return ok({ prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args ?? [] })) });
+      case 'resources/list': return ok({ ...LIST_TTL, resources: RESOURCES });
+      case 'resources/templates/list': return ok({ ...LIST_TTL, resourceTemplates: [] });
+      case 'resources/read': {
+        const r = readResource(String(m.params?.uri ?? ''));
+        return r ? ok({ contents: [r], ttlMs: 60 * 60_000, cacheScope: 'private' }) : fail(-32002, `Resource not found: ${m.params?.uri}`);
+      }
+      case 'skills/list': return ok({ ...LIST_TTL, skills: [await skillEntry()] });
+      case 'skills/get': {
+        if (m.params?.uri !== SKILL_URI && m.params?.name !== SKILL_NAME) return fail(-32002, `Skill not found: ${m.params?.uri ?? m.params?.name}`);
+        return ok({ ...LIST_TTL, skill: await skillEntry() });
+      }
+      case 'prompts/list': return ok({ ...LIST_TTL, prompts: PROMPTS.map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args ?? [] })) });
       case 'prompts/get': {
         const p = PROMPTS.find((x) => x.name === m.params?.name);
         if (!p) return fail(-32602, `Unknown prompt ${m.params?.name}`);
