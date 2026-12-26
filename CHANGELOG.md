@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.73.2 (2026-12-26)
+A night with few HRV readings no longer makes resting HR count for more. No migration.
+- With 1 or 2 HRV readings in the night, HRV still moves the recovery score less, but resting HR, breathing and wrist temperature now keep their normal weight. 26 Dec goes from 7 to 17. Nights with 3 or more readings score as before.
+
 ## 0.73.1 (2026-12-26)
 The line under a low recovery score names the real reason. No migration.
 - It now names what cost the most points (resting HR, HRV, breathing, wrist temperature or sleep times), and a second one if it cost at least half as much. Before, it named HRV whenever HRV was under your normal, also when resting HR did the damage. The score itself is worked out as before.
