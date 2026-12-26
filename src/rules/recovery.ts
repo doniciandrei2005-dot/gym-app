@@ -139,19 +139,37 @@ export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules, sriToday:
   // Sleep regularity this week against your usual (17 Dec): steadier times score higher.
   if (sriToday !== null && b.sri) parts.regularity = clamp((sriToday - b.sri.m) / b.sri.s, -3, 3);
   const w = r.weights;
-  let num = 0, den = 0;
-  const wr = w.respRate ?? EXTRA_WEIGHT, wt = w.wristTemp ?? EXTRA_WEIGHT;
-  if (parts.respRate !== undefined && wr > 0) { num += wr * parts.respRate; den += wr; }
-  if (parts.wristTemp !== undefined && wt > 0) { num += wt * parts.wristTemp; den += wt; }
-  const wg = w.regularity ?? EXTRA_WEIGHT;
-  if (parts.regularity !== undefined && wg > 0) { num += wg * parts.regularity; den += wg; }
-  const wh = w.hrv * hrvConfidence(day.hrv_samples);
-  if (parts.hrv !== undefined) { num += wh * parts.hrv; den += wh; }
-  if (parts.restingHr !== undefined) { num += w.restingHr * parts.restingHr; den += w.restingHr; }
-  if (parts.sleep !== undefined && w.sleep > 0) { num += w.sleep * parts.sleep; den += w.sleep; }
+  const weight: Required<Parts> = {
+    hrv: w.hrv * hrvConfidence(day.hrv_samples), restingHr: w.restingHr, sleep: w.sleep,
+    respRate: w.respRate ?? EXTRA_WEIGHT, wristTemp: w.wristTemp ?? EXTRA_WEIGHT, regularity: w.regularity ?? EXTRA_WEIGHT,
+  };
+  const used = (Object.keys(parts) as (keyof Parts)[]).filter((k) => weight[k] > 0);
+  const den = used.reduce((a, k) => a + weight[k], 0);
+  // Points each part moved the score from its centre.
+  const points: Parts = {};
+  for (const k of used) points[k] = (r.scoreScale * weight[k] * parts[k]!) / den;
   // Needs HRV or resting HR: sleep alone is not a score.
-  if (parts.hrv === undefined && parts.restingHr === undefined) return { value: null, parts };
-  return { value: Math.round(clamp((r.scoreCentre ?? 50) + r.scoreScale * (num / den), 0, 100)), parts };
+  if (parts.hrv === undefined && parts.restingHr === undefined) return { value: null, parts, points: {} as Parts };
+  const total = used.reduce((a, k) => a + points[k]!, 0);
+  return { value: Math.round(clamp((r.scoreCentre ?? 50) + total, 0, 100)), parts, points };
+}
+
+/** What pulled a low score down, in words: the part that cost the most points, and a second one that cost at least
+ *  half as many (26 Dec: the card named HRV whenever it was under normal, also when resting HR did the damage). */
+function lowScoreWhy(row: RecoveryDay, b: Baseline, parts: Parts, points: Parts): string {
+  const well = (k: keyof Parts) => ((parts[k] ?? 0) <= -1.5 ? 'well ' : '');
+  const say: Record<keyof Parts, () => string> = {
+    hrv: () => `HRV ${Math.round(row.hrv_ms!)} ms is ${well('hrv')}under your normal ${Math.round(Math.exp(b.lnHrv!.m))}`,
+    restingHr: () => `resting HR ${Math.round(row.resting_hr!)} is ${well('restingHr')}above your normal ${Math.round(b.rhr!.m)}`,
+    sleep: () => `sleep was ${well('sleep')}under your goal`,
+    respRate: () => `breathing ${row.resp_rate!.toFixed(1)}/min is ${well('respRate')}above your normal ${b.resp!.m.toFixed(1)}`,
+    wristTemp: () => `wrist temperature is ${well('wristTemp')}above your normal`,
+    regularity: () => `your sleep times were ${well('regularity')}less regular than usual`,
+  };
+  const down = (Object.keys(points) as (keyof Parts)[]).filter((k) => points[k]! < 0).sort((x, y) => points[x]! - points[y]!);
+  const named = down.slice(0, 2).filter((k) => points[k]! <= points[down[0]]! / 2).map((k) => say[k]());
+  const txt = named.length ? named.join(' and ') : 'recovery is well under your normal';
+  return txt[0].toUpperCase() + txt.slice(1);
 }
 
 /** Mean resting HR of the previous 7 home mornings that have one. */
@@ -231,6 +249,8 @@ export function reduceFlag(byDate: Map<string, RecoveryDay>, date: string, ctx: 
 export interface DayVerdict {
   verdict: Verdict; reasons: string[]; score: number | null;
   parts: Parts;
+  /** Points each part moved the score up or down from its centre. */
+  points: Parts;
   /** Signs that often come a day or two before a cold: each one in words (empty when none). */
   illness: string[];
   hrvIgnored: boolean; baselineN: number; eligible: boolean; hrv7: number | null;
@@ -276,10 +296,10 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   const base = { baselineN: b.n, eligible: el, hrv7: h7.length ? mean(h7) : null, band,
     normal: { hrv: b.lnHrv ? Math.exp(b.lnHrv.m) : null, restingHr: b.rhr ? b.rhr.m : null } };
   if (!row || (!row.hrv_ms && !row.resting_hr && !row.sleep_h && !row.illness)) {
-    return { verdict: 'unknown', reasons: ['No sleep or heart data for this morning yet. Sync Health or wait for the 9:00 run.'], score: null, parts: {}, illness: [], hrvIgnored: false, ...base };
+    return { verdict: 'unknown', reasons: ['No sleep or heart data for this morning yet. Sync Health or wait for the 9:00 run.'], score: null, parts: {}, points: {}, illness: [], hrvIgnored: false, ...base };
   }
   const noNight = noNightData(row);
-  const sc = noNight ? { value: null, parts: {} as Parts } : score(row, b, r, sriOf(byDate, date));
+  const sc = noNight ? { value: null, parts: {} as Parts, points: {} as Parts } : score(row, b, r, sriOf(byDate, date));
   const ignored = hrvArtifact(row, b);
   const flag = reduceFlag(byDate, date, ctx, r);
   const reasons: string[] = [];
@@ -332,11 +352,10 @@ export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryConte
   }
   // A low score with no rule against training (16 Dec): say so, so the headline and the number agree.
   if (v === 'train' && !feelOverride && sc.value !== null && sc.value < r.restScoreBelow) {
-    const why = row.hrv_ms && b.lnHrv && (sc.parts.hrv ?? 0) < 0 ? `HRV ${Math.round(row.hrv_ms)} ms is well under your normal ${Math.round(Math.exp(b.lnHrv.m))}` : 'Recovery is well under your normal';
-    reasons.unshift(`${why}: train, but go easy.`);
+    reasons.unshift(`${lowScoreWhy(row, b, sc.parts, sc.points)}: train, but go easy.`);
   }
   if (ill.length === 2 && v !== 'rest') reasons.unshift(`Watch for illness: ${ill.join(' and ')}.`);
-  return { verdict: v, reasons, score: sc.value, parts: sc.parts, illness: ill, hrvIgnored: ignored, ...(feelOverride ? { feelOverride } : {}), ...(noNight ? { noNight } : {}), ...base };
+  return { verdict: v, reasons, score: sc.value, parts: sc.parts, points: sc.points, illness: ill, hrvIgnored: ignored, ...(feelOverride ? { feelOverride } : {}), ...(noNight ? { noNight } : {}), ...base };
 }
 
 /** How you feel, 1-5 (idea 76). */

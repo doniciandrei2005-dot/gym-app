@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.73.1 (2026-12-26)
+The line under a low recovery score names the real reason. No migration.
+- It now names what cost the most points (resting HR, HRV, breathing, wrist temperature or sleep times), and a second one if it cost at least half as much. Before, it named HRV whenever HRV was under your normal, also when resting HR did the damage. The score itself is worked out as before.
+
 ## 0.73.0 (2026-12-24)
 Less to do and read on Today (ideas 161, 163) and a switch for the later sets (164). No migration.
 - Today: this week's quests sit in the to-do list with their counts, and one that is already a to-do isn't listed twice. Sleep, Movement and fitness and Next 7 days fold to one line with their number when nothing needs you: sleep opens after a short night and in the evening, the week opens on Sunday and Monday. A tap opens a card for the day; Edit Today's cards can keep them all open.
