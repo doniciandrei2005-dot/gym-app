@@ -122,7 +122,7 @@ type Parts = { hrv?: number; restingHr?: number; sleep?: number; respRate?: numb
 export const EXTRA_WEIGHT = 0.1;
 /** HRV readings for a night to count fully; with fewer, one odd reading moves the average a lot, so HRV counts less. */
 export const FULL_HRV_READINGS = 3;
-/** Share of HRV's weight a night gets from its readings (1 when the count is unknown, as with old rows). */
+/** Share of its effect HRV keeps with a night's readings (1 when the count is unknown, as with old rows). */
 export const hrvConfidence = (n: number | null | undefined) => (n ? Math.min(1, n / FULL_HRV_READINGS) : 1);
 
 export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules, sriToday: number | null = null) {
@@ -140,14 +140,16 @@ export function score(day: RecoveryDay, b: Baseline, r: RecoveryRules, sriToday:
   if (sriToday !== null && b.sri) parts.regularity = clamp((sriToday - b.sri.m) / b.sri.s, -3, 3);
   const w = r.weights;
   const weight: Required<Parts> = {
-    hrv: w.hrv * hrvConfidence(day.hrv_samples), restingHr: w.restingHr, sleep: w.sleep,
+    hrv: w.hrv, restingHr: w.restingHr, sleep: w.sleep,
     respRate: w.respRate ?? EXTRA_WEIGHT, wristTemp: w.wristTemp ?? EXTRA_WEIGHT, regularity: w.regularity ?? EXTRA_WEIGHT,
   };
   const used = (Object.keys(parts) as (keyof Parts)[]).filter((k) => weight[k] > 0);
   const den = used.reduce((a, k) => a + weight[k], 0);
-  // Points each part moved the score from its centre.
+  // Points each part moved the score from its centre. HRV from few readings moves it less, but keeps its full weight in
+  // the total, so the other parts don't count for more because of it (26 Dec: 2 readings took 8 extra points off).
+  const conf = hrvConfidence(day.hrv_samples);
   const points: Parts = {};
-  for (const k of used) points[k] = (r.scoreScale * weight[k] * parts[k]!) / den;
+  for (const k of used) points[k] = (r.scoreScale * weight[k] * parts[k]! * (k === 'hrv' ? conf : 1)) / den;
   // Needs HRV or resting HR: sleep alone is not a score.
   if (parts.hrv === undefined && parts.restingHr === undefined) return { value: null, parts, points: {} as Parts };
   const total = used.reduce((a, k) => a + points[k]!, 0);

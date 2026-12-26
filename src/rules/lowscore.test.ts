@@ -30,4 +30,9 @@ describe('the reason under a low score names what pulled it down', () => {
     expect(Math.round(R.scoreCentre! + sum)).toBe(v.score);
     expect(v.points.restingHr!).toBeLessThan(v.points.hrv!);
   });
+  it('few HRV readings: HRV counts less, the rest does not count more', () => {
+    const full = low(day(T, 70.6, 47, { hrv_samples: 3 })), two = low(day(T, 70.6, 47, { hrv_samples: 2 }));
+    expect(two.points.restingHr).toBeCloseTo(full.points.restingHr!);
+    expect(two.points.hrv!).toBeCloseTo((full.points.hrv! * 2) / 3);
+  });
 });
