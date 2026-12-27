@@ -1,4 +1,5 @@
 // Food tab: one day's log by meal, bars against the target, add foods, quick add, estimated day.
+import { takeFoodDate } from '../lib/route';
 import { takeQuick } from '../lib/quick';
 import { cached as cachedTraining, bodyweightToday } from '../data/training';
 import { proteinAfterTraining } from '../rules/links3';
@@ -62,7 +63,7 @@ type Open =
 
 function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string; update: (d: FoodData) => void }) {
   const today = localDate();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => takeFoodDate() ?? today);
   const [open, setOpen] = useState<Open>(() => takeQuick('food') ? { kind: 'add', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) }
     : takeQuick('scan') ? { kind: 'scan', meal: defaultMeal(new Date().getHours(), s.nutrition.meals) } : null);
   const planned = useMemo(() => plannedFor(d, date), [d, date]);

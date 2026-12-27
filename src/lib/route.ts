@@ -28,3 +28,9 @@ const TOPIC = 'gym:stats-topic';
 export function goStats(topic: string) { sessionStorage.setItem(TOPIC, topic); go('stats'); }
 /** The topic to open on, once; null for the overview. */
 export function takeTopic(): string | null { const v = sessionStorage.getItem(TOPIC); sessionStorage.removeItem(TOPIC); return v; }
+
+const FOOD_DATE = 'gym:food-date';
+/** Opens Food on a given day (idea 178). */
+export function goFood(date: string) { sessionStorage.setItem(FOOD_DATE, date); go('food'); }
+/** The day to open Food on, once; null for today. */
+export function takeFoodDate(): string | null { const v = sessionStorage.getItem(FOOD_DATE); sessionStorage.removeItem(FOOD_DATE); return v; }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.74.0 (2026-12-27)
+Food gaps filled from Today, and Drinks folds when you don't use it (ideas 178, 179). No migration.
+- Today asks about a day without food in the last 3 days, one at a time: About usual (the middle of your fully logged days of the last 4 weeks), More (a fifth on top), Log the foods, or Leave empty. It is saved as an estimate, so it never counts as on target and stays out of the maintenance. Undo is right there.
+- Drinks folds to one line after a week without a tap, and opens again once you log a drink.
+- Late caffeine and Late meal are now ticked by themselves also when the Drinks card is folded or hidden.
+
 ## 0.73.3 (2026-12-27)
 Six wrong numbers and answers fixed (ideas 172-177). No migration.
 - Maintenance: when the weight trend is too jumpy (more than 600 kcal either way), or creatine is in its first 4 weeks, Tips says it isn't clear yet, the target check keeps the last good number, and the Watch comparison waits. The check also says that part of a gain can be creatine water.
