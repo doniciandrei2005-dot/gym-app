@@ -36,7 +36,9 @@ import { PlanWeek } from './today/PlanWeek';
 import { nextWatts } from '../rules/cardio';
 import { cardioPlanFor, fourByFourOf, maxHrOf, restHr } from '../data/cardioplan';
 import { SleepCard } from './today/SleepSteps';
-import { DrinksCard } from './today/Drinks';
+import { AutoTags, DrinksCard, drinksIdle } from './today/Drinks';
+import { FoodGap } from './today/FoodGap';
+import { useIntake } from '../data/intake';
 import { MovementCard } from './today/Movement';
 import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
@@ -91,6 +93,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const tooMany = next && next.inARow >= s.training.maxSessionsInARow;
   // Loaded once here and shared by the cards below.
   const [f, , updateFood] = useFood();
+  const taps = useIntake();
   const [log] = useBodyLog();
   const game = useGame(s, t, d, f, log);
   useEffect(() => { if (!s.game.enabled) setIconBadge(0); }, [s.game.enabled]);
@@ -166,7 +169,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
         ));
       case 'glance': return <Glance checkReady={!!f && !!openCheck(today, s.nutrition.targetCheck, f.targets, flagged)?.open} s={s} f={f} update={updateFood} log={log} weight={avg.avg} weightLow={avg.lowConfidence} weighedToday={weighedToday} parties={parties} allowed={allowed} />;
       case 'outlook': return <Outlook s={s} t={t} b={d} log={log} update={update} />;
-      case 'drinks': return <DrinksCard food={f} d={d} s={s} weight={avg.avg} update={update}
+      case 'drinks': return <DrinksCard food={f} d={d} s={s} weight={avg.avg}
         trainingMin={(doneToday.length || (next && v.verdict !== 'rest') ? Math.round(pace !== null && plannedSets ? pace * plannedSets : 60) : 0) + cardioMinToday + extraMin} />;
       case 'checkin': return <CheckIn d={d} row={row} update={update} feelAsk={feelAsk} tagList={s.recovery.dayTags ?? []} ask={rhrAsk} normal={v.normal.restingHr} tests={tests} testAsk={testAsk} noNight={!!v.noNight} drinkAsk={drinkAsk} />;
       case 'due': return <CheckinDue s={s} log={log} />;
@@ -245,11 +248,12 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
           {todos.done.length > 0 && <div class="nu-done">{todos.done.map((x) => <button onClick={() => run(x.key)}>✓ {x.label}</button>)}</div>}
         </section>
       )}
+      {f && <FoodGap f={f} s={s} update={updateFood} />}
     </div>
   );
   /** Cards with nothing that needs you fold to a line with their number; a tap opens them for the day (idea 163). */
   const folded = (k: TodayCard) => {
-    const line = layout.open ? null : quietLine(k, { s, d, t, log, today, hour, sleepH: row?.sleep_h ?? null });
+    const line = layout.open ? null : k === 'drinks' ? drinksIdle(taps, today) : quietLine(k, { s, d, t, log, today, hour, sleepH: row?.sleep_h ?? null });
     return line ? <Fold k={k} title={TODAY_LABEL[k]} line={line}>{card(k)}</Fold> : card(k);
   };
   // The level card sits above the headline while you have put it first yourself; otherwise it comes after Next up.
@@ -298,6 +302,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       <CoachSuggestions />
       <CoachToday s={s} current={(g) => (t ? goalCurrents([g], s, t, d, f, log ?? null, today)[g.id] ?? null : null)} />
       <TestLine x={tests} b={d} />
+      <AutoTags food={f} d={d} s={s} update={update} />
       {t && <StillSore d={t} marks={hurts} injuries={injuries} onFine={() => setTick((n) => n + 1)} onInjury={(i) => setInjuries([...injuries.filter((x) => x.id !== i.id), i])} />}
       {nextBlock}
       {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onClose={() => setPlanOpen(false)} />}

@@ -1261,3 +1261,8 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .nu-quest { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.25rem 0; font-size: 0.9375rem; }
 .nu-quest strong { font-variant-numeric: tabular-nums; }
 .fold-less { display: block; margin: -0.4rem auto 0.6rem; min-height: 44px; }
+
+/* Today: a day without food (idea 178) */
+.food-gap p { margin: 0 0 0.6rem; }
+.food-gap .secondary small { display: block; font-weight: 400; }
+.food-gap .row-gap .link { min-height: 44px; margin: 0; }

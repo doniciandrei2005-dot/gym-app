@@ -13,11 +13,50 @@ import { lateMeal } from '../../rules/nutrition';
 import { tonight, hhmm } from '../../rules/bedtime';
 import { tagEffects } from '../../rules/tags';
 import { verdictFor } from '../../rules/recovery';
-import { addDays, localDate } from '../../lib/dates';
+import { addDays, fmtDay, localDate } from '../../lib/dates';
 
 const TAG = 'Late caffeine', MEAL_TAG = 'Late meal';
 
-export function DrinksCard({ d, s, weight, trainingMin, food, update }: { food: FoodData | null; d: BodyData; s: Settings; weight: number | null; trainingMin: number; update: (d: BodyData) => void }) {
+/** Ticks "Late caffeine" and "Late meal" on the morning by itself. Apart from the card, so it also runs while Drinks is folded or hidden. */
+export function AutoTags({ d, s, food, update }: { food: FoodData | null; d: BodyData; s: Settings; update: (d: BodyData) => void }) {
+  const today = localDate(), it = s.intake;
+  const taps = useIntake();
+  const rows = useMemo(() => [...taps, ...(food ? foodIntake(food.entries.filter((e) => e.date >= addDays(today, -7)), new Map(food.foods.map((x) => [x.id, x]))) : [])], [taps, food, today]);
+  const bed = useMemo(() => tonight(d.recovery, today, s.recovery.sleepTargetH).bed?.bed ?? null, [d, s]);
+  // Yesterday's late caffeine and late meal tag this morning (once each; a tag you take off stays off). Both in one
+  // go, after the food log is in, so one save can't undo the other.
+  useEffect(() => {
+    if (!food) return;
+    const yesterday = addDays(today, -1);
+    const row = d.recovery.find((r) => r.date === today) ?? null, has = row?.tags ?? [];
+    const due = ([[TAG, `gym:autotag:${today}`, bed !== null && lateCaffeine(rows, yesterday, bed, it.caffeineCutoffH)],
+      [MEAL_TAG, `gym:autotag-meal:${today}`, (s.recovery.dayTags ?? []).includes(MEAL_TAG) && lateMeal(food.entries, yesterday)]] as const)
+      .filter(([, flag, on]) => on && !localStorage.getItem(flag));
+    if (!due.length) return;
+    due.forEach(([, flag]) => localStorage.setItem(flag, '1'));
+    const add = due.map(([tag]) => tag as string).filter((x) => !has.includes(x));
+    if (!add.length) return;
+    (async () => {
+      const id = row?.id ?? (await dayId(d.userId, today));
+      const base: RecoveryRow = row ?? { id, date: today, sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null };
+      const next = { ...base, tags: [...(base.tags ?? []), ...add] };
+      save('recovery_days', { id, date: today, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness, tags: next.tags });
+      update({ ...d, recovery: [...d.recovery.filter((r) => r.date !== today), next].sort((a, b) => a.date.localeCompare(b.date)) });
+    })().catch(() => {});
+  }, [rows, bed, food]);
+  return null;
+}
+
+/** Days without a tap here after which the card folds (idea 179). */
+export const DRINKS_IDLE_DAYS = 7;
+/** The line for the folded card when nothing was tapped for a week; null while you use it. */
+export function drinksIdle(taps: { date: string }[], today: string): string | null {
+  const last = taps.reduce((m, x) => (x.date > m ? x.date : m), '');
+  if (last > addDays(today, -DRINKS_IDLE_DAYS)) return null;
+  return last ? `last used ${fmtDay(last, false)}` : 'water and caffeine';
+}
+
+export function DrinksCard({ d, s, weight, trainingMin, food }: { food: FoodData | null; d: BodyData; s: Settings; weight: number | null; trainingMin: number }) {
   const today = localDate();
   const taps = useIntake();
   // Drinks in the food log count themselves (idea 150).
@@ -41,28 +80,6 @@ export function DrinksCard({ d, s, weight, trainingMin, food, update }: { food: 
     const e = tagEffects(d.recovery.filter((r) => r.date >= addDays(today, -89)).map((r) => ({ tags: r.tags, sleep_h: r.sleep_h, score: verdictFor(d.recovery, r.date, ctx, s.recovery).score })));
     return e.find((x) => x.tag === TAG) ?? null;
   }, [d, s]);
-
-  // Yesterday's late caffeine and late meal tag this morning (once each; a tag you take off stays off). Both in one
-  // go, after the food log is in, so one save can't undo the other.
-  useEffect(() => {
-    if (!food) return;
-    const yesterday = addDays(today, -1);
-    const row = d.recovery.find((r) => r.date === today) ?? null, has = row?.tags ?? [];
-    const due = ([[TAG, `gym:autotag:${today}`, bed !== null && lateCaffeine(rows, yesterday, bed, it.caffeineCutoffH)],
-      [MEAL_TAG, `gym:autotag-meal:${today}`, (s.recovery.dayTags ?? []).includes(MEAL_TAG) && lateMeal(food.entries, yesterday)]] as const)
-      .filter(([, flag, on]) => on && !localStorage.getItem(flag));
-    if (!due.length) return;
-    due.forEach(([, flag]) => localStorage.setItem(flag, '1'));
-    const add = due.map(([tag]) => tag as string).filter((x) => !has.includes(x));
-    if (!add.length) return;
-    (async () => {
-      const id = row?.id ?? (await dayId(d.userId, today));
-      const base: RecoveryRow = row ?? { id, date: today, sleep_h: null, hrv_ms: null, resting_hr: null, alcohol: null, away: null, illness: null, soreness: null };
-      const next = { ...base, tags: [...(base.tags ?? []), ...add] };
-      save('recovery_days', { id, date: today, alcohol: next.alcohol, away: next.away, illness: next.illness, soreness: next.soreness, tags: next.tags });
-      update({ ...d, recovery: [...d.recovery.filter((r) => r.date !== today), next].sort((a, b) => a.date.localeCompare(b.date)) });
-    })().catch(() => {});
-  }, [rows, bed, food]);
 
   const pct = target ? Math.min(100, Math.round((water / target) * 100)) : 0;
   return (
