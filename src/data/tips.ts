@@ -11,7 +11,7 @@ import { suggestedDay } from './plan';
 import { cardioPlanFor } from './cardioplan';
 import { addDays, localDate } from '../lib/dates';
 import { dayTotals } from '../rules/nutrition';
-import { believable } from '../rules/target';
+import { believable, steadyTrend } from '../rules/target';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
 import { verdictFor } from '../rules/recovery';
 import { actionDone } from '../rules/scorecard';
@@ -28,7 +28,8 @@ import { pumpByMuscle, feelVsScore } from '../rules/feedback';
 import { fibreSaltDay } from '../rules/fibresalt';
 import { targetFor, mealTimes, eatenMinutes } from '../rules/nutrition';
 import { trainingBurn, cutTooFast, foodPatterns, learnedKcalPerKg, maintenanceRange, setsByResponse, type FoodDay, type MuscleResponse } from '../rules/links3';
-import { scores } from '../rules/links';
+import { creatineStart, scores } from '../rules/links';
+import { openPain } from './pain';
 import { balanceAt, balanceReview, tapesOf } from './strengthbalance';
 import { injuredBy } from './coachday';
 import { phoneInjuries } from './coach';
@@ -36,9 +37,10 @@ import { reviewWindow } from '../rules/strengthbalance';
 
 /** Muscles of the program lifts that an active injury or a sore lift keeps out (idea 160). */
 export function restingMuscles(s: Settings, t: TrainingData, injuries = phoneInjuries()): string[] {
+  const asked = new Set(openPain(t, s, injuries).map((x) => x.exerciseId)); // painful last time and not answered yet (idea 174)
   const sore = new Set((s.training.sore ?? []).filter((x) => !x.backFrom).map((x) => x.exerciseId));
   const exs = t.slots.filter((x) => !x.backup_for).map((x) => t.exercises.find((e) => e.id === x.exercise_id));
-  return [...new Set(exs.filter((e) => e && (sore.has(e.id) || injuredBy(e, injuries) !== null)).map((e) => e!.muscle).filter((m): m is string => !!m))];
+  return [...new Set(exs.filter((e) => e && (sore.has(e.id) || asked.has(e.id) || injuredBy(e, injuries) !== null)).map((e) => e!.muscle).filter((m): m is string => !!m))];
 }
 
 export function tipsFrom(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null): Tip[] {
@@ -148,7 +150,7 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   const cut = cutTooFast(tr?.perWeek ?? null, bw, lifts);
 
   // Food patterns and maintenance range (complete days of the last 60).
-  let foodPat = null, range = null;
+  let foodPat = null, range = null, unclear: { low: number; high: number; days: number; why: 'creatine' | 'spread' } | null = null;
   let fullDates: string[] = [];
   if (f && b) {
     const byDate = new Map(f.days.map((x) => [x.date, x]));
@@ -166,7 +168,10 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
     fullDates = full.map((d) => d.date);
     if (tr && full.length >= 7) {
       const r = maintenanceRange(full.reduce((a, d) => a + d.kcal, 0) / full.length, tr, s.nutrition.targetCheck.kcalPerKg);
-      if (believable(r.mid, bw)) range = r;
+      const water = creatineStart(f.days.filter((x) => x.creatine).map((x) => x.date), today, s.tips.creatineWaterDays);
+      // Creatine water or a jumpy trend: say so instead of a number (idea 172).
+      if (water || !steadyTrend(tr, s.nutrition.targetCheck.kcalPerKg)) unclear = { low: r.low, high: r.high, days: full.length, why: water ? 'creatine' : 'spread' };
+      else if (believable(r.mid, bw)) range = r;
     }
   }
 
@@ -196,6 +201,6 @@ function round3(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | 
   // Idea 76: your feeling against the score, on sessions where you answered.
   const recBy = new Map((b?.recovery ?? []).map((r) => [r.date, r]));
   const feel = feelVsScore(model.rows.map((r) => ({ feel: recBy.get(r.date)?.feel ?? null, score: r.x.score ?? null, formPct: r.formPct })));
-  return { feel, weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, kpk, setsAdvice,
+  return { feel, weights: model.weights, debt: model.debt, burn: { total: burn.total, days: burn.days.size }, watchWeek, watch14, cut, foodPat, range, unclear, kpk, setsAdvice,
     calib, burnYesterday, watchMin, daylight, srpe };
 }

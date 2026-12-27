@@ -321,11 +321,13 @@ export function waterJump(weighIns: FlaggedWeighIn[], today: string, food: { dat
   return { jump: r1(now - prev), salty, carby, salt: y.salt, saltAvg: saltAvg === null ? null : r1(saltAvg), carbs: Math.round(y.carbs), carbAvg: carbAvg === null ? null : Math.round(carbAvg) };
 }
 
-/** The current run of creatine days started within the last `days` days (after at least 14 days without). */
-export function creatineStart(creatineDates: string[], today: string, days: number): string | null {
+/** The current run of creatine days started within the last `days` days (after at least 14 days without).
+ *  A few missed ticks don't end it: the last one may be up to `slack` days old (idea 173). */
+export function creatineStart(creatineDates: string[], today: string, days: number, slack = 7): string | null {
   const set = new Set(creatineDates);
-  if (!set.has(today) && !set.has(addDays(today, -1))) return null;
-  let d = set.has(today) ? today : addDays(today, -1);
+  let d = today;
+  for (let i = 0; i < slack && !set.has(d); i++) d = addDays(d, -1);
+  if (!set.has(d)) return null;
   let gap = 0, start = d;
   for (let i = 0; i < 120; i++) {
     const p = addDays(d, -1);

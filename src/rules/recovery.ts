@@ -96,7 +96,9 @@ export function baseline(byDate: Map<string, RecoveryDay>, date: string, ctx: Re
     if (row && (row.hrv_ms || row.resting_hr) && eligible(d, ctx, row)) days.push(row);
   }
   const h = days.filter((x) => x.hrv_ms).map((x) => Math.log(x.hrv_ms!));
-  const rh = days.filter((x) => x.resting_hr && sameRhrKind(today, x)).map((x) => x.resting_hr!);
+  // No night in yet: your normal is the one of whole nights, not of the daytime readings (idea 175).
+  const nights = !today || noNightData(today) ? days.filter((x) => x.resting_hr && (x.rhr_samples ?? 0) >= FULL_NIGHT_READINGS) : [];
+  const rh = (nights.length >= MIN_BASELINE ? nights : days.filter((x) => x.resting_hr && sameRhrKind(today, x))).map((x) => x.resting_hr!);
   const sl = days.filter((x) => x.sleep_h).map((x) => x.sleep_h!);
   return {
     n: days.length,

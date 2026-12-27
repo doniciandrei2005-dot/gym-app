@@ -1,7 +1,9 @@
 import type { Settings } from '../config/defaults';
 import { addDays, localDate, uuid } from '../lib/dates';
 import { recommend } from '../rules/recommend';
-import { isStopShort } from '../rules/recovery';
+import { deloadAdjust, isStopShort, sessionAdjust, verdictFor, type SessionAdjust } from '../rules/recovery';
+import { daysOff } from '../rules/links';
+import type { BodyData } from './body';
 import { absToday, daysInARow, nextDayType } from '../rules/rotation';
 import { lighter, soreDay, soreState } from '../rules/sore';
 import { bodyweightToday, historyFor, type TrainingData } from './training';
@@ -54,6 +56,16 @@ export function soreSwap(d: TrainingData, s: Settings, exerciseId: string, inSes
   const out = (s.training.sore ?? []).filter((x) => !x.backFrom), e = out.find((x) => x.exerciseId === exerciseId);
   if (!e) return exerciseId;
   return e.swapTo && !out.some((x) => x.exerciseId === e.swapTo) && d.exercises.some((x) => x.id === e.swapTo) && !inSession.includes(e.swapTo) ? e.swapTo : null;
+}
+
+/** How today changes a session: a deload week, recovery, or the first session after a break. One place for Train and
+ *  the coach, so both see the same plan (idea 176). Null while the morning data is loading. */
+export function todayAdjust(d: TrainingData, body: BodyData | null, s: Settings, today: string): SessionAdjust | null {
+  const deload = deloadAdjust(today, s.training.deloadUntil);
+  if (deload) return deload;
+  if (!body) return null;
+  const v = verdictFor(body.recovery, today, { trips: body.trips, partyDates: body.partyDates }, s.recovery);
+  return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery, daysOff(d.sessions.map((x) => x.date), today), s.tips.breakDays);
 }
 
 /** adjust: how recovery changes the session (fewer sets or stop 2 short; weights never change). */

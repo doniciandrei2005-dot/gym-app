@@ -7,10 +7,11 @@ import { bodyweightToday, type TrainingData } from './training';
 import type { BodyData } from './body';
 import type { FoodData } from './food';
 import type { BodyLog } from './bodylog';
-import { verdictFor, sessionAdjust, deloadAdjust } from '../rules/recovery';
+import { verdictFor } from '../rules/recovery';
 import { stallStatus, series, change, exerciseRecords, weeklySets, weekStart } from '../rules/stats';
 import { byExercise } from './stats';
-import { buildSession, suggestedDay } from './plan';
+import { buildSession, suggestedDay, todayAdjust } from './plan';
+import { rampBack, scaleSets } from '../rules/plan5';
 import { buildModel } from './model';
 import { tipsFrom } from './tips';
 import { weekText } from './week';
@@ -105,12 +106,14 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
         best: rec.best ? { ...rec.best, e1rm: r1(rec.best.e1rm)! } : null, stall: st };
     }).filter((x) => x.e1rm !== null)),
     nextSession: next ? part(() => {
-      const adj = deloadAdjust(today, s.training.deloadUntil) ?? (todayV ? sessionAdjust(todayV, b?.recovery.find((x) => x.date === today)?.sleep_h ?? null, s.recovery) : null);
+      const adj = todayAdjust(t, b, s, today);
       const plan = buildSession(t, s, next.dayType, undefined, adj ? { mode: adj.mode, exclude: adj.exclude } : undefined);
-      const hurt = avoidInjured(plan.items, t.exercises, injuries);
+      const ill = (b?.recovery ?? []).filter((x) => x.illness && x.illness !== 'none').map((x) => x.date);
+      const ramp = adj && adj.mode !== 'normal' ? null : rampBack(t.sessions.map((x) => x.date), ill, today, s.tips.breakDays);
+      const hurt = avoidInjured(ramp ? scaleSets(plan.items, ramp.frac) : plan.items, t.exercises, injuries);
       const name = (id: string) => t.exercises.find((e) => e.id === id)?.name ?? '?';
       return {
-        day: DAY[next.dayType] ?? next.dayType, dayType: next.dayType, inARow: next.inARow, adjust: adj && adj.mode !== 'normal' ? adj.reason ?? adj.mode : null,
+        day: DAY[next.dayType] ?? next.dayType, dayType: next.dayType, inARow: next.inARow, adjust: adj && adj.mode !== 'normal' ? adj.reason ?? adj.mode : ramp?.reason ?? null,
         skippedForInjury: hurt.skipped.map(name),
         exercises: hurt.items.map((it) => ({ name: name(it.exerciseId), id: it.exerciseId, sets: it.plan.map((p) => `${p.weight}×${p.reps}`),
           plan: it.plan.map((p) => ({ w: p.weight, r: p.reps })), why: it.reason ?? null })),

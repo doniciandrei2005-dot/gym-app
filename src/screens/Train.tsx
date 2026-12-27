@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSettings, saveSettings } from '../lib/settings';
 import type { Settings } from '../config/defaults';
 import { cached, useTraining, historyFor, storeCache, dropSessionFromCache, type TrainingData, type HistSet } from '../data/training';
-import { absPlan, buildSession, planItem, soreSwap, suggestedDay } from '../data/plan';
+import { absPlan, buildSession, planItem, soreSwap, suggestedDay, todayAdjust } from '../data/plan';
 import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, currentItemKey, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
 import { usePending, softDelete, save } from '../data/outbox';
@@ -25,8 +25,7 @@ import { uuid, fmtDay } from '../lib/dates';
 import { Info, Sheet, Switch, Loading } from './ui';
 import { soreNow } from './sore';
 import { useBody } from '../data/body';
-import { verdictFor, sessionAdjust, deloadAdjust, GATE_SHORT_REASON } from '../rules/recovery';
-import { daysOff } from '../rules/links';
+import { verdictFor, GATE_SHORT_REASON } from '../rules/recovery';
 import { travelPick, onTrip, KIT_LABEL, type Kit } from '../rules/travel';
 import { LIBRARY } from '../data/library';
 import { buildModel, freshOf, type Model } from '../data/model';
@@ -50,7 +49,8 @@ import { cachedBodyLog } from '../data/bodylog';
 import { levelFrom, planBeatsBest, type Level, type XpItem } from '../rules/game';
 import { XpBar } from './Game';
 import { PainSheet } from './PainSheet';
-import { recentPain } from '../rules/pain';
+import { openPain } from '../data/pain';
+import { StillSore } from './StillSore';
 import { loadInjuries, loadSessionPlan, markSessionPlanUsed } from '../data/coach';
 import { coachLinked } from '../data/coachsnap';
 import { SessionDebrief } from './Coach';
@@ -115,12 +115,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   useEffect(() => setAbsOn(!!ab.suggested), [ab.suggested]);
   const [body] = useBody();
   const adj = useMemo(() => {
-    const deload = deloadAdjust(localDate(), s.training.deloadUntil);
-    if (deload) return deload;
-    if (!body) return null;
-    const today = localDate();
-    const v = verdictFor(body.recovery, today, { trips: body.trips, partyDates: body.partyDates }, s.recovery);
-    return sessionAdjust(v, body.recovery.find((r) => r.date === today)?.sleep_h ?? null, s.recovery, daysOff(d.sessions.map((x) => x.date), today), s.tips.breakDays);
+    return todayAdjust(d, body ?? null, s, localDate());
   }, [body, s, d]);
   const [adjOn, setAdjOn] = useState(true);
   const away = !!body && onTrip(localDate(), body.trips);
@@ -250,11 +245,8 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
   const soreHere = [...new Set(d.slots.filter((x) => (x.day_type === day && !x.backup_for) || x.abs_rotation).map((x) => x.exercise_id))]
     .flatMap((id) => { const n = soreNow(d, s, id); return n ? [{ id, ...n }] : []; });
   // A lift marked painful last time, with no plan for it yet (idea 148).
-  const [painOk, setPainOk] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('gym:pain-ok') || '[]'); } catch { return []; } });
-  const [painFor, setPainFor] = useState<string | null>(null);
-  const stillSore = recentPain(d.sets, new Map(d.sessions.map((x) => [x.id, x.date])), today)
-    .filter((x) => !painOk.includes(`${x.exerciseId}:${x.date}`) && preview.items.some((it) => it.exerciseId === x.exerciseId) && !soreNow(d, s, x.exerciseId));
-  const fine = (x: { exerciseId: string; date: string }) => { const l = [...painOk, `${x.exerciseId}:${x.date}`].slice(-40); setPainOk(l); localStorage.setItem('gym:pain-ok', JSON.stringify(l)); };
+  const [, setPainTick] = useState(0);
+  const stillSore = openPain(d, s, injuries, today).filter((x) => preview.items.some((it) => it.exerciseId === x.exerciseId));
   const plannedSets = preview.items.reduce((n, it) => n + it.plan.length, 0);
   const fullSets = preview0.items.reduce((n, it) => n + it.plan.length, 0);
   const perSet = useMemo(() => minutesPerSet(d.sessions, d.sets), [d]);
@@ -292,13 +284,7 @@ function Start({ d, s, err, onChange }: { d: TrainingData; s: Settings; err: str
           <p>Left out for your injury: {hurt.skipped.map(name).join(', ')}.</p>
         </section>
       )}
-      {stillSore.map((x) => (
-        <section class="card adjust">
-          <p><strong>{name(x.exerciseId)}</strong> hurt on {fmtDay(x.date, false)}. Still sore?</p>
-          <div class="row-gap"><button class="secondary" onClick={() => setPainFor(x.exerciseId)}>Yes, work around it</button><button class="secondary" onClick={() => fine(x)}>No, it's fine</button></div>
-        </section>
-      ))}
-      {painFor && <PainSheet d={d} exerciseId={painFor} injuries={injuries} onClose={() => setPainFor(null)} onSaved={(i) => { setInjuries([...injuries.filter((x) => x.id !== i.id), i]); setPainFor(null); }} />}
+      <StillSore d={d} marks={stillSore} injuries={injuries} onFine={() => setPainTick((n) => n + 1)} onInjury={(i) => setInjuries([...injuries.filter((x) => x.id !== i.id), i])} />
       {planHere && (
         <section class="card adjust">
           <p>Your coach's plan for today: {planHere.summary}{planHere.note ? `. ${planHere.note}` : ''}</p>

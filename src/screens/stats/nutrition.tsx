@@ -11,6 +11,7 @@ import { addDays, localDate, fmtDay, uuid } from '../../lib/dates';
 import { dayTotals, targetFor, onTarget, type Target } from '../../rules/nutrition';
 import { cycledTargetOn } from '../../rules/food5';
 import { adherence, openCheck, TOO_FEW, nextCheckFrom, targetCheck, partyEffect, type DayRow, type CheckResult } from '../../rules/target';
+import { creatineStart } from '../../rules/links';
 import { flagWeighIns, trend } from '../../rules/weight';
 import { energyBalance } from '../../rules/balance';
 import { stallStatus, type StatSession } from '../../rules/stats';
@@ -73,7 +74,8 @@ function View({ s, b, t, d, update }: { s: Settings; b: BodyData | null; t: Trai
       const sess = per.get(ex.id) ?? [];
       return stalledAt(sess, ex, date) && stalledAt(sess, ex, addDays(date, -weeks));
     }).map((e) => e.name);
-    return targetCheck(date, fl, rows, current, stalled, c, waistPair(log, date));
+    return targetCheck(date, fl, rows, current, stalled, c, waistPair(log, date),
+      creatineStart(d.days.filter((x) => x.creatine).map((x) => x.date), date, s.tips.creatineWaterDays));
   }, [sched?.open, d, b, t, s, log]);
 
   /** Moves the check (and every later one) to start from `date`. */
@@ -185,6 +187,7 @@ function CheckView({ r, current }: { r: CheckResult; current: Target }) {
         {r.trend && <li>Trend: {sgn(r.trend.perWeek, 2)} kg/week, likely {sgn(r.trend.low, 2)} to {sgn(r.trend.high, 2)}.</li>}
         {r.intake && <li>Intake: {fmt(r.intake.kcal)} kcal a day over {r.intake.days} fully logged days.</li>}
         {r.maintenance !== null && <li>Maintenance: about {fmt(r.maintenance)} kcal a day (rough: 7,700 kcal per kg is weak during a recomp).</li>}
+        {r.maintenance === null && r.action !== 'skip' && <li>Maintenance: not clear from these two weeks, so the last good number stays{current.maintenance ? ` (${fmt(current.maintenance)} kcal)` : ''}.</li>}
         {r.proposed && r.action !== 'keep' && <li>New target: {fmt(r.proposed.kcal)} kcal ({fmt(r.proposed.kcal_low)} to {fmt(r.proposed.kcal_high)}), net carbs {r.proposed.net_carbs} g (was {current.net_carbs}); protein and fat stay.</li>}
       </ul>
     </>

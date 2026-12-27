@@ -382,6 +382,11 @@ export function buildTips(x: TipsInput): Tip[] {
     if (r3.range) add({ id: 'maint-range', group: 'watch', tone: 'info', rank: 26, title: `Maintenance ${r3.range.low.toLocaleString('en-GB')} to ${r3.range.high.toLocaleString('en-GB')} kcal`,
       body: 'From your last 14 days of full logging and the weight trend. The range is the trend\'s 95% range: more weigh-ins and full days make it narrower.',
       numbers: [`Middle ${r3.range.mid.toLocaleString('en-GB')} kcal`, ...(r3.watch14 ? [`Watch says ${r3.watch14.total.toLocaleString('en-GB')} kcal a day (${r3.watch14.days} days); Watch energy often runs high, so your food and scale decide`] : [])], sources: ['own'], link: 'Food ← Body', route: 'stats' });
+    if (r3.unclear) add({ id: 'maint-range', group: 'watch', tone: 'info', rank: 26, title: 'Maintenance: not clear yet',
+      body: r3.unclear.why === 'creatine' ? 'You started creatine less than 4 weeks ago, and its water is in your weight trend. The app keeps your last good maintenance until that settles.'
+        : 'Your weight went up and down too much in the last 14 days to work it out. More weigh-ins and full food days make it clear; until then the last good number stays.',
+      numbers: [...(target?.maintenance ? [`In use ${target.maintenance.toLocaleString('en-GB')} kcal`] : []), `${r3.unclear.days} full food days`,
+        ...(r3.watch14 ? [`Watch says ${r3.watch14.total.toLocaleString('en-GB')} kcal a day (${r3.watch14.days} days)`] : [])], sources: ['own'], link: 'Food ← Body', route: 'stats' });
     if (r3.calib) {
       const pct = Math.round((r3.calib.factor - 1) * 100);
       add({ id: 'watch-calib', group: 'watch', tone: 'info', rank: 25,

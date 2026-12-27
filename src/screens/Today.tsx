@@ -44,7 +44,9 @@ import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
 import { coachSnapshot, saveCoachSnapshot, coachLinked, goalCurrents } from '../data/coachsnap';
 import { CoachSuggestions, CoachToday } from './Coach';
-import { loadInjuries, loadGoals } from '../data/coach';
+import { loadInjuries, loadGoals, phoneInjuries } from '../data/coach';
+import { openPain } from '../data/pain';
+import { StillSore } from './StillSore';
 import { DAY_NAME as DAY_LABEL } from '../lib/days';
 import { TestLine, TestQuestion } from './Experiments';
 import { useExperiments, type Experiments } from '../data/experiments';
@@ -217,6 +219,10 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   const TODO_OF: Partial<Record<string, TodoKey>> = { checkin: 'due', fourByFour: 'ride', weigh: 'weigh', creatine: 'creatine' };
   const openKeys = new Set([todos.first, ...todos.then].map((x) => x?.key));
   const quests = (game && s.game.enabled && on('game') ? game.weeks.at(-1)?.quests ?? [] : []).filter((q) => !q.done && !openKeys.has(TODO_OF[q.key]));
+  // A lift that hurt last time (idea 174): asked here too, one at a time, so it doesn't wait for that day's session.
+  const inProgram = new Set((t?.slots ?? []).filter((x) => !x.backup_for).map((x) => x.exercise_id));
+  const [injuries, setInjuries] = useState(phoneInjuries);
+  const hurts = t && !active ? openPain(t, s, injuries, today).filter((x) => inProgram.has(x.exerciseId)).slice(0, 1) : [];
   const nextBlock = (
     <div class="nextup">
       <h2 class="section-title">{todos.first ? 'Next up' : 'Nothing left to do today'}</h2>
@@ -292,6 +298,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       <CoachSuggestions />
       <CoachToday s={s} current={(g) => (t ? goalCurrents([g], s, t, d, f, log ?? null, today)[g.id] ?? null : null)} />
       <TestLine x={tests} b={d} />
+      {t && <StillSore d={t} marks={hurts} injuries={injuries} onFine={() => setTick((n) => n + 1)} onInjury={(i) => setInjuries([...injuries.filter((x) => x.id !== i.id), i])} />}
       {nextBlock}
       {planOpen && t && <PlanWeek s={s} t={t} b={d} log={log} update={update} onClose={() => setPlanOpen(false)} />}
       {shown.filter((k) => !(gameOnTop && k === 'game') && !NEXT_CARDS.includes(k)).map((k) => <Fragment key={k}>{folded(k)}</Fragment>)}
