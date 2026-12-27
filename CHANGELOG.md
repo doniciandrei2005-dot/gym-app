@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.73.3 (2026-12-27)
+Six wrong numbers and answers fixed (ideas 172-177). No migration.
+- Maintenance: when the weight trend is too jumpy (more than 600 kcal either way), or creatine is in its first 4 weeks, Tips says it isn't clear yet, the target check keeps the last good number, and the Watch comparison waits. The check also says that part of a gain can be creatine water.
+- Creatine: a few missed ticks no longer make the app forget when you started.
+- Pain: a lift marked painful is asked about until you train it again or answer, not for 14 days only, and Today asks too. Until then tips don't suggest more sets for that muscle.
+- Resting heart rate: before last night's data is in, your normal is the one of whole nights, not of daytime readings.
+- The coach gets the same session as Train after a break: fewer sets, and 85% of them the second time.
+- Records: more reps at the same weight is the better set, also when both count as 10 reps in the estimate.
+
 ## 0.73.2 (2026-12-26)
 A night with few HRV readings no longer makes resting HR count for more. No migration.
 - With 1 or 2 HRV readings in the night, HRV still moves the recovery score less, but resting HR, breathing and wrist temperature now keep their normal weight. 26 Dec goes from 7 to 17. Nights with 3 or more readings score as before.

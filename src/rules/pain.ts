@@ -63,8 +63,9 @@ export function painInjury(x: { id: string; area: Area; side: Injury['side']; pa
     ladder: LADDER.map((l) => ({ ...l })), checks: [check], note: null, see_doctor_by: x.pain >= PAIN_SEVERE ? x.date : addDays(x.date, DOCTOR_DAYS) };
 }
 
-/** The newest pain mark per exercise in the last `days` days, for "Still sore?" before the next session. */
-export function recentPain(sets: { id?: string; session_id: string; exercise_id: string; pain?: boolean }[], dateOf: Map<string, string>, today: string, days = 14): { exerciseId: string; date: string }[] {
+/** The newest pain mark per exercise, until you train that lift again without one (idea 174: it used to lapse after 14
+ *  days, also when the lift hadn't come up since). Marks older than `days` are left alone. */
+export function recentPain(sets: { id?: string; session_id: string; exercise_id: string; pain?: boolean }[], dateOf: Map<string, string>, today: string, days = 90): { exerciseId: string; date: string }[] {
   const out = new Map<string, string>(), trained = new Map<string, string>();
   for (const x of sets) {
     const d = dateOf.get(x.session_id);

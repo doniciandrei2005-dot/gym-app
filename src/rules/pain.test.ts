@@ -45,7 +45,8 @@ describe('pain leads to a plan (idea 148)', () => {
     const dates = new Map([['s1', '2026-12-15'], ['s2', '2026-12-19'], ['s3', '2026-12-22']]);
     const sets = [{ session_id: 's1', exercise_id: 'a', pain: true }, { session_id: 's2', exercise_id: 'a', pain: true }, { session_id: 's1', exercise_id: 'c', pain: true }, { session_id: 's3', exercise_id: 'c' }];
     expect(recentPain(sets, dates, '2026-12-24')).toEqual([{ exerciseId: 'a', date: '2026-12-19' }]);
-    expect(recentPain(sets, dates, '2027-01-20')).toEqual([]);
+    expect(recentPain(sets, dates, '2027-01-20')).toEqual([{ exerciseId: 'a', date: '2026-12-19' }]); // not trained since: still open
+    expect(recentPain(sets, dates, '2027-06-20')).toEqual([]);
   });
   it('one question for the session: the rest counts as normal (idea 149)', () => {
     expect(sessionFelt([{ id: 'a', pain: true }, { id: 'b' }, { id: 'c' }], { b: { pump: 2 } })).toEqual({ a: { pump: 1, joints: 'achy' }, b: { pump: 2, joints: 'ok' }, c: { pump: 1, joints: 'ok' } });

@@ -77,6 +77,11 @@ export function believable(kcal: number | null | undefined, kg: number | null = 
   return kg ? kcal >= 20 * kg && kcal <= 60 * kg : kcal >= 1200 && kcal <= 6000;
 }
 
+/** Most a maintenance may be off either way (kcal a day) before it is a guess, not an estimate (idea 172). */
+export const MAINT_MAX_OFF = 600;
+/** Is the weight trend steady enough to work a maintenance out of it? 27 Dec: "333 to 3,518 kcal" from 8 weigh-ins. */
+export const steadyTrend = (tr: { low: number; high: number }, kcalPerKg: number): boolean => ((tr.high - tr.low) / 2) * (kcalPerKg / 7) <= MAINT_MAX_OFF;
+
 /** Targets oldest first, with an unbelievable maintenance replaced by the last good one (null when there is none). */
 export function withGoodMaintenance<T extends { maintenance?: number | null }>(targets: T[]): T[] {
   let last: number | null = null;
@@ -94,9 +99,10 @@ const f2 = (x: number) => (x > 0 ? '+' : '') + x.toFixed(2);
  * raiseIfTrendBelow or a lift has been stalled for raiseIfStallWeeks, −stepKcal only if gaining with the interval
  * above 0. The kcal change goes into carbs (4 kcal per g), as `absorbInto` says.
  */
-/** waist: the last tape on or before the check vs the one before it (cm, median of the readings), if any. */
+/** creatineSince: creatine started within its first weeks: its water is in the trend, so no maintenance is worked out.
+ *  waist: the last tape on or before the check vs the one before it (cm, median of the readings), if any. */
 export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayRow[], current: Target, stalledLifts: string[], c: Check,
-  waist: { now: number; prev: number; date: string } | null = null): CheckResult {
+  waist: { now: number; prev: number; date: string } | null = null, creatineSince: string | null = null): CheckResult {
   const end = addDays(date, -1);
   const from = addDays(end, -(c.windowDays - 1));
   const mid = addDays(from, 7);
@@ -108,7 +114,7 @@ export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayR
   const enough = perWeek[0] >= c.minCleanPerWeek && perWeek[1] >= c.minCleanPerWeek && !!tr;
   // Only from enough weigh-ins, and only when it could be real; otherwise the last good estimate stays.
   const kg = cl.length ? cl.reduce((s, w) => s + w.weight_kg, 0) / cl.length : null;
-  const guess = intake && tr && enough ? r0(intake.kcal - (tr.perWeek * c.kcalPerKg) / 7) : null;
+  const guess = intake && tr && enough && !creatineSince && steadyTrend(tr, c.kcalPerKg) ? r0(intake.kcal - (tr.perWeek * c.kcalPerKg) / 7) : null;
   const maintenance = believable(guess, kg) ? guess : null;
   const base = { trend: tr, cleanPerWeek: perWeek, intake, maintenance };
 
@@ -130,6 +136,8 @@ export function targetCheck(date: string, weighIns: FlaggedWeighIn[], days: DayR
   else if (raise.length) { action = 'raise'; reasons = [`+${c.stepKcal} kcal: ${raise.join('; ')}.`]; }
   else if (lower.length) { action = 'lower'; reasons = [`−${c.stepKcal} kcal: ${lower.join('; ')}.`]; }
   else reasons = [`Target kept: trend ${f2(tr.perWeek)} kg/week (likely ${f2(tr.low)} to ${f2(tr.high)}), no lift stalled for ${c.raiseIfStallWeeks} weeks.`];
+
+  if (creatineSince && tr.perWeek > 0) reasons.push(`Creatine since ${creatineSince.slice(8)}/${creatineSince.slice(5, 7)}: up to about 1 kg of the gain can be water.`);
 
   const step = action === 'raise' ? c.stepKcal : action === 'lower' ? -c.stepKcal : 0;
   const { id: _i, start_date: _s, reason: _r, ...keep } = current;

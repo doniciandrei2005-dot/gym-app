@@ -163,7 +163,9 @@ export function exerciseRecords(ex: Exercise, sessions: StatSession[], maxReps: 
     for (const x of s.sets) {
       out.sets++;
       const v = sessionE1rm(ex, [x], maxReps, bw);
-      if (v > 0 && (!out.best || v > out.best.e1rm)) out.best = { date: s.date, weight: x.weight, reps: x.reps, e1rm: v };
+      // Equal on paper (sets over maxReps count as maxReps): more reps at the same weight is the better set (idea 177).
+      const more = !!out.best && Math.abs(v - out.best.e1rm) < 1e-6 && x.weight === out.best.weight && x.reps > out.best.reps;
+      if (v > 0 && (!out.best || v > out.best.e1rm || more)) out.best = { date: s.date, weight: x.weight, reps: x.reps, e1rm: v };
       if (!out.heaviest || x.weight > out.heaviest.weight || (x.weight === out.heaviest.weight && x.reps > out.heaviest.reps)) out.heaviest = { date: s.date, weight: x.weight, reps: x.reps };
       if (!out.mostReps || x.reps > out.mostReps.reps || (x.reps === out.mostReps.reps && x.weight > out.mostReps.weight)) out.mostReps = { date: s.date, weight: x.weight, reps: x.reps };
     }
