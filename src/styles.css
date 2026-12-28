@@ -1296,3 +1296,20 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .fat-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; } .fat-key i { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px; margin-right: 0.35rem; }
 .fat-split i.sat { background: var(--muted); } .fat-split i.mufa { background: var(--green); } .fat-split i.pufa { background: var(--accent); }
 .micro-more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 500; cursor: pointer; }
+
+/* What cardio costs your muscles (0.77.0) */
+#cardio-muscles .small-seg { margin-bottom: 0.7rem; }
+#cardio-muscles .chips { margin-bottom: 0.5rem; }
+#cardio-muscles .facts { margin-bottom: 0.6rem; }
+.cost-lead { margin: 0 0 0.3rem; font-size: 0.85rem; color: var(--muted); }
+.cost-bars { display: grid; gap: 0.4rem; margin: 0.2rem 0 0.8rem; }
+.cost-row { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: 0.6rem; align-items: center; font-size: 0.85rem; }
+.cost-row strong { min-width: 4.6rem; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.cost-track { display: flex; height: 0.6rem; border-radius: 0.3rem; background: var(--line); overflow: hidden; }
+.cost-a { background: var(--accent); }
+.cost-b { background: var(--muted); opacity: 0.55; }
+.cost-key i { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 0.2rem; }
+.cost-key i + i, .cost-key .cost-b { margin-left: 0.6rem; }
+.cost-table th, .cost-table td strong { white-space: nowrap; }
+#cardio-muscles .cost-table { font-size: 0.9rem; }
+.cost-table td small { font-size: 0.72rem; }

@@ -19,7 +19,7 @@ import { median } from '../rules/checkin';
 import { weekStart } from '../rules/stats';
 import { buildTips, type Tip } from '../rules/tips';
 import type { TapePoint } from '../rules/links';
-import { buildModel, freshSessions, freshAt, ownScales } from './model';
+import { buildModel, cardioCost, freshSessions, freshAt, ownScales } from './model';
 import { muscleWeights, series, sessionE1rm, change } from '../rules/stats';
 import { trend } from '../rules/weight';
 import { watchEnergy, watchCalibration, burnOnDay, watchMinutesWeek, daylightWeek } from '../rules/fitness';
@@ -105,8 +105,8 @@ export function useSnoozed(days: number): [Record<string, string>, (id: string) 
 export function responses(t: TrainingData, s: Settings, cardio: BodyLog['cardio'], today: string, bw: number | null): MuscleResponse[] {
   const per = byExercise(t, s.training.sore);
   const progEx = [...new Set(t.slots.filter((x) => !x.backup_for && !x.abs_rotation).map((x) => x.exercise_id))];
-  const scales = Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection)).map(([m, v]) => [m, v.scale]));
-  const all = freshSessions(t, cardio);
+  const all = freshSessions(t, cardio, undefined, cardioCost(t, cardio, s).ctx);
+  const scales = Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection, undefined, all.filter((x) => x.loads))).map(([m, v]) => [m, v.scale]));
   const from = addDays(today, -28);
   const exById = new Map(t.exercises.map((e) => [e.id, e]));
   const muscles = [...new Set(progEx.map((id) => exById.get(id)?.muscle).filter((m): m is string => !!m && m !== 'abs'))];

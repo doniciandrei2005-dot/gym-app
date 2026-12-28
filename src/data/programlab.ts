@@ -8,7 +8,7 @@ import type { BodyData } from './body';
 import type { BodyLog } from './bodylog';
 import { save, patch } from './outbox';
 import { responses } from './tips';
-import { ownScales } from './model';
+import { cardioCost, freshSessions, ownScales } from './model';
 import { balanceAt, tapesOf } from './strengthbalance';
 import { growthOf } from './trials';
 import { LIBRARY, fromLibrary, nameKey } from './library';
@@ -38,6 +38,7 @@ export function labInputs(t: TrainingData, s: Settings, b: BodyData | null, log:
   const pace = weeks.length >= 2 && done > 0 ? Math.round((done / weeks.length) * 10) / 10 : null;
   const perSet = minutesPerSet(t.sessions, t.sets);
   const cardio = log?.ready ? log.cardio : [];
+  const car = freshSessions(t, cardio, undefined, cardioCost(t, cardio, s).ctx).filter((x) => x.loads);
   const balance = balanceAt(t, s, today, bw, tapesOf(log));
   const advice = setsByResponse(responses(t, s, cardio, today, bw));
 
@@ -50,7 +51,7 @@ export function labInputs(t: TrainingData, s: Settings, b: BodyData | null, log:
   const hurting = [...new Set([...hurt].map((id) => exOf(id)?.muscle).filter((m): m is string => !!m))];
   return {
     exOf, perWeek: pace ?? 3, perSetMin: perSet ?? 5, ownPace: pace !== null && perSet !== null,
-    scales: Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection, s.training.sore)).map(([m, v]) => [m, v.scale])),
+    scales: Object.fromEntries(Object.entries(ownScales(t, s.training.maxRepsForProjection, s.training.sore, car)).map(([m, v]) => [m, v.scale])),
     lagging: balance?.lagging.map((m) => m.muscle) ?? [], ahead: balance?.ahead.map((m) => m.muscle) ?? [],
     stuckFresh: advice.filter((a) => a.change > 0).map((a) => a.muscle), stuckTired: advice.filter((a) => a.change < 0).map((a) => a.muscle),
     hurting, hurtLifts: [...hurt].map((id) => exOf(id)?.name).filter((n): n is string => !!n),

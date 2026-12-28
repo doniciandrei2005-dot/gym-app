@@ -158,13 +158,14 @@ describe('84 Today cards', () => {
   });
 });
 
-import { cardioLoad, hoursNeeded, muscleFreshness } from './freshness';
+import { cardioSets } from './cardioload';
+import { hoursNeeded, muscleFreshness } from './freshness';
 describe('0.52.1 walks and light loads in leg recovery', () => {
-  it('a walk loads no muscle unless it is 90+ min', () => {
-    expect(cardioLoad({ kind: 'easy', minutes: 45, modality: 'walk' })).toEqual([]);
-    expect(cardioLoad({ kind: 'easy', minutes: 45, note: 'Outdoor Walk' })).toEqual([]);
-    expect(cardioLoad({ kind: 'easy', minutes: 120, modality: 'walk' })).toHaveLength(1);
-    expect(cardioLoad({ kind: 'easy', minutes: 45, modality: 'bike' })).toHaveLength(2);
+  it('an everyday walk loads no muscle, a long one a little', () => {
+    expect(cardioSets({ kind: 'easy', minutes: 45, modality: 'walk' })).toEqual([]);
+    expect(cardioSets({ kind: 'easy', minutes: 45, note: 'Outdoor Walk' })).toEqual([]);
+    expect(cardioSets({ kind: 'easy', minutes: 120, modality: 'walk' })[0][1]).toBeLessThan(1);
+    expect(cardioSets({ kind: 'easy', minutes: 45, modality: 'bike' })[0][0]).toBe('quads');
   });
   it('a light load needs less time than a hard leg day', () => {
     expect(hoursNeeded('quads', 4)).toBe(60);
