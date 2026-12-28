@@ -3,7 +3,7 @@
 A connector that lets Claude coach you from your own data: training, recovery, food, body, cardio, plus the app's own
 numbers (score, verdict, e1RM, stalls, next session, tips, week and month summaries, your rules).
 
-1. Run migrations 0020, 0034 and 0039 (`supabase/migrations/0039_coach_round2.sql`) if you haven't yet.
+1. Run migrations 0020, 0034, 0039 and 0044 (`supabase/migrations/0044_coach_sees_all.sql`) if you haven't yet.
 2. Deploy the function with the Supabase CLI (it is several files since 0.69):
    `npx supabase functions deploy coach --no-verify-jwt --project-ref <your project ref>`.
    "Verify JWT" must stay OFF: the secret in the address protects it instead.
@@ -54,3 +54,16 @@ set_goal, debrief.
 - The muscle chart is built into the function: after changing the app's chart run `node scripts/build_coach_musclemap.mjs`.
 
 The app's numbers are as fresh as the last time Today was opened with a coach address on (saved at most every 5 min).
+
+## Round 3 (0.78, migration 0044): the coach sees everything
+- `get_records` reads any of your tables, every column but key hashes, newest first by date range, in pages of up to 999
+  rows (`more`/`next`). Sets filter by their session's date. Health samples and daily numbers filter by kind or metric.
+  Coach and Health addresses (their tables and their rows in the edit history) are never shown.
+- `get_app_views` gives what the other screens work out, saved by the app with its numbers (src/data/coachviews.ts):
+  every Stats number with its latest value, 4-week change and points; the stats lab's links and your dashboards'
+  comparisons; the game; vitamins, minerals and oils against the reference; what cardio costs each muscle and this
+  week's cardio plan; session strain; last night's sleep stages; the program lab's reading of you; the year so far.
+- 0044 lets the function read the tables it couldn't yet (week plans, recipes, Health samples, e1RM points, week actions,
+  aliases, edits...). Both tools only read.
+- Not included: the app's built-in recipe and exercise libraries beyond what find_exercises gives, and anything on
+  other people.

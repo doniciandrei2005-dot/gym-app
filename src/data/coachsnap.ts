@@ -66,10 +66,12 @@ export interface CoachSnapshot {
   ids?: Record<string, string>;
   /** Each active goal's value now (idea 20). */
   goals?: Record<string, number | null> | null;
+  /** What the other screens work out (coachviews.ts). */
+  views?: import('./coachviews').CoachViews;
 }
 
 export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now(),
-  injuries: Injury[] = [], goals: Goal[] = []): CoachSnapshot {
+  injuries: Injury[] = [], goals: Goal[] = [], views?: import('./coachviews').CoachViews): CoachSnapshot {
   const ctx = { trips: b?.trips ?? [], partyDates: b?.partyDates ?? [] };
   const per = byExercise(t, s.training.sore);
   const bw = bodyweightToday(t);
@@ -79,7 +81,7 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
   const model = part(() => buildModel(t, b, log?.cardio ?? [], s, today, now, []));
   const { pushBrief: _pb, today: _layout, ...rules } = s as Settings & { pushBrief?: unknown; today?: unknown };
   return {
-    madeAt: new Date(now).toISOString(), today, appVersion: APP_VERSION,
+    madeAt: new Date(now).toISOString(), today, appVersion: APP_VERSION, views,
     mornings: b ? part(() => {
       const out = [];
       for (let d = addDays(today, -13); d <= today; d = addDays(d, 1)) {
@@ -188,12 +190,15 @@ export function coachLinked(fresh = false): Promise<boolean> {
   return linked;
 }
 
+/** Whether a save could happen now (at most every 5 minutes): skip the slow parts otherwise. */
+export const snapshotDue = (now = Date.now()) => now - lastAt >= 5 * 60_000;
+
 /** Saves the snapshot when a coach address is on and something changed (at most every 5 minutes). */
 export async function saveCoachSnapshot(make: () => CoachSnapshot, now = Date.now()) {
   if (!supabase || now - lastAt < 5 * 60_000 || !(await coachLinked())) return;
   const snap = make();
-  const { madeAt: _m, ...rest } = snap;
-  const key = JSON.stringify(rest);
+  const { madeAt: _m, views, ...rest } = snap;
+  const key = JSON.stringify({ ...rest, views: views ? { ...views, madeAt: undefined } : undefined });
   if (key === lastKey) return;
   const { error } = await supabase.from('coach_snapshots').upsert({ made_at: snap.madeAt, app_version: snap.appVersion, data: snap }, { onConflict: 'user_id' });
   if (!error) { lastKey = key; lastAt = now; }

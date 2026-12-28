@@ -27,6 +27,8 @@ export interface Snapshot {
   energy?: { kcalPerKg: number; maintenance: number | null; targetKcal: number | null } | null;
   ids?: Record<string, string>;
   goals?: Record<string, number | null> | null;
+  // Round 3 (app 0.78.0): what the other screens work out (src/data/coachviews.ts)
+  views?: Record<string, unknown> & { madeAt?: string };
 }
 /**
  * What a tool call brings besides its arguments (protocol 2026-07-28): whether the client can show a form

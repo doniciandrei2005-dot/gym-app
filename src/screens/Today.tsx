@@ -43,8 +43,8 @@ import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
-import { loadMicros } from '../data/micros';
-import { coachSnapshot, saveCoachSnapshot, coachLinked, goalCurrents } from '../data/coachsnap';
+import { coachSnapshot, saveCoachSnapshot, coachLinked, goalCurrents, snapshotDue } from '../data/coachsnap';
+import { coachViews } from '../data/coachviews';
 import { CoachSuggestions, CoachToday } from './Coach';
 import { loadInjuries, loadGoals, phoneInjuries } from '../data/coach';
 import { openPain } from '../data/pain';
@@ -108,9 +108,9 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     if (!t || !f || !log) return;
     const id = setTimeout(() => {
       void coachLinked().then(async (yes) => {
-        if (!yes) return;
-        const [inj, goals] = await Promise.all([loadInjuries(), loadGoals(), loadMicros().catch(() => null)]);
-        await saveCoachSnapshot(() => coachSnapshot(s, t, d, f, log, today, Date.now(), inj, goals));
+        if (!yes || !snapshotDue()) return;
+        const [inj, goals, views] = await Promise.all([loadInjuries(), loadGoals(), coachViews(s, t, d, f, log, today).catch(() => undefined)]);
+        await saveCoachSnapshot(() => coachSnapshot(s, t, d, f, log, today, Date.now(), inj, goals, views));
       }).catch(() => {});
     }, 2500);
     return () => clearTimeout(id);
