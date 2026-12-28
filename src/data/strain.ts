@@ -1,6 +1,6 @@
 // Session strain from the Watch's heart rate (idea 60), per lifting session, and how it feeds muscle recovery.
 // 17 Dec: Banister's TRIMP with your heart-rate reserve; a Watch workout over the session gives its minute-by-minute heart rate.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { loadHr } from './bodylog';
 import { banister, hrMaxOf, strainFactor, restOf } from '../rules/strain';
 import { addDays, localDate } from '../lib/dates';
@@ -71,18 +71,43 @@ export function sessionStrains(d: TrainingData, hr: { t: string; v: number }[], 
   return out;
 }
 
+type Load = { hr: { t: string; v: number }[]; w: Workout[]; rest: number[] };
+const NO_LOAD: Load = { hr: [], w: [], rest: [] };
+/** What the last screen loaded, so the next one starts with it; replaced only when a load brings something new. */
+let lastLoad: { since: string; x: Load; raw: string } | null = null;
+let lastWorkouts: { since: string; x: Workout[]; raw: string } | null = null;
+
 /** Loads 30 days of heart rate and workouts once and works out each session's strain. Empty until loaded or without a Watch. */
 export function useStrains(d: TrainingData | null, birthYear: number | null, sex: 'male' | 'female' = 'male'): Map<string, Strain> {
-  const [hr, setHr] = useState<{ t: string; v: number }[]>([]);
-  const [w, setW] = useState<Workout[]>([]);
-  const [rest, setRest] = useState<number[]>([]);
+  const since = addDays(localDate(), -30);
+  const [x, setX] = useState<Load>(() => (lastLoad?.since === since ? lastLoad.x : NO_LOAD));
   useEffect(() => {
-    const since = addDays(localDate(), -30);
-    loadHr(since).then(setHr).catch(() => {});
-    loadWorkouts(since).then(setW).catch(() => {});
-    loadRestHr(since).then(setRest).catch(() => {});
+    // All three together: each one arriving alone would work the whole screen out again.
+    Promise.all([loadHr(since), loadWorkouts(since), loadRestHr(since)]).then(([hr, w, rest]) => {
+      const raw = JSON.stringify([hr, w, rest]);
+      if (lastLoad?.since !== since || lastLoad.raw !== raw) {
+        // Nothing at all after having had something is a failed load (no signal), not news.
+        if (lastLoad?.since === since && !hr.length && !w.length && !rest.length) return;
+        lastLoad = { since, x: { hr, w, rest }, raw };
+      }
+      setX(lastLoad.x);
+    }).catch(() => {});
   }, []);
-  const [m, setM] = useState<Map<string, Strain>>(new Map());
-  useEffect(() => { if (d) setM(sessionStrains(d, hr, birthYear, { workouts: w, restHr: rest, sex })); }, [d, hr, w, rest, birthYear, sex]);
-  return m;
+  return useMemo(() => (d ? sessionStrains(d, x.hr, birthYear, { workouts: x.w, restHr: x.rest, sex }) : new Map()), [d, x, birthYear, sex]);
+}
+
+/** Watch workouts since a date, starting with what the last screen loaded. */
+export function useWorkouts(since: string): Workout[] {
+  const [w, setW] = useState<Workout[]>(() => (lastWorkouts?.since === since ? lastWorkouts.x : []));
+  useEffect(() => {
+    loadWorkouts(since).then((x) => {
+      const raw = JSON.stringify(x);
+      if (lastWorkouts?.since !== since || lastWorkouts.raw !== raw) {
+        if (lastWorkouts?.since === since && !x.length) return;
+        lastWorkouts = { since, x, raw };
+      }
+      setW(lastWorkouts.x);
+    }).catch(() => {});
+  }, []);
+  return w;
 }

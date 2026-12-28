@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachSnapshot } from './coachsnap';
+import { coachSnapshot, coachSnapshotSlowly } from './coachsnap';
 import { DEFAULTS } from '../config/defaults';
 import type { TrainingData } from './training';
 import type { BodyData } from './body';
@@ -55,6 +55,10 @@ describe('coach snapshot', () => {
     expect(s.nextSession?.exercises[0].plan?.[0]).toEqual({ w: expect.any(Number), r: expect.any(Number) });
     expect(s.energy?.kcalPerKg).toBe(7700);
     expect(s.lifts?.every((l) => l.change4wPct === null || Math.abs(l.change4wPct) < 100)).toBe(true);
+  });
+  it('gives the same numbers in small steps', async () => {
+    const t = training(), at = Date.parse(`${today}T08:00:00Z`);
+    expect(JSON.stringify(await coachSnapshotSlowly(DEFAULTS, t, body(), null, null, today, at))).toBe(JSON.stringify(coachSnapshot(DEFAULTS, t, body(), null, null, today, at)));
   });
   it('leaves injured movements out of the next session and works out goals', () => {
     const t = training();

@@ -27,7 +27,7 @@ function saveExercise(e: Exercise) {
 
 export function Program() {
   const settings = useSettings();
-  const [d, setD] = useState<TrainingData | null>(cached());
+  const [d, setD] = useState<TrainingData | null>(cached);
   const [picked, setDay] = useState<string | null>(null);
   const [editEx, setEditEx] = useState<Exercise | null>(null);
   const [adding, setAdding] = useState(false);

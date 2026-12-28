@@ -92,7 +92,7 @@ function readSnoozed(): Record<string, string> { try { return JSON.parse(localSt
 
 /** "Not now": tip id -> hidden until this date. Old entries are dropped on write. */
 export function useSnoozed(days: number): [Record<string, string>, (id: string) => void, (id: string) => void] {
-  const [m, setM] = useState(readSnoozed());
+  const [m, setM] = useState(readSnoozed);
   const write = (x: Record<string, string>) => {
     const today = localDate();
     const keep = Object.fromEntries(Object.entries(x).filter(([, until]) => until > today));

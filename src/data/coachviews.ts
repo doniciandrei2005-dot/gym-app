@@ -22,6 +22,7 @@ import { buildLab, labRows, loadLabHistory, starterBoards } from './lab';
 import { analyse, findLinks, sentence, lagsFor } from '../rules/lab';
 import { addDays } from '../lib/dates';
 import { weekStart } from '../rules/stats';
+import { breathe } from '../lib/breathe';
 
 const r1 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 const part = <T>(f: () => T): T | null => { try { return f(); } catch { return null; } };
@@ -49,6 +50,7 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   const out: CoachViews = { madeAt: new Date().toISOString() };
 
   // Progress: every number the Stats screen charts, its latest value, the change over 4 weeks and its points.
+  await breathe();
   out.progress = part(() => buildMetrics({ s, t, b, log: ready, f, workouts: workouts ?? [], strains, today }).map((m) => {
     const last = m.pts.at(-1), before = [...m.pts].reverse().find((p) => p.date <= addDays(last!.date, -28));
     return { key: m.key, topic: m.topic, section: m.section, label: m.label, unit: m.unit, better: m.good === 1 ? 'up' : m.good === -1 ? 'down' : 'neither',
@@ -57,9 +59,11 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   }));
 
   // Stats lab: the links that held up (or may), and each comparison on your dashboards with its result.
+  await breathe();
   const lab = part(() => buildLab({ s, t, b, log: ready, f, h: hist, today }));
   if (lab) {
     const byKey = new Map(lab.series.map((x) => [x.key, x]));
+    await breathe();
     out.statsLab = part(() => {
       const res = findLinks(lab.series, today);
       const links = res.found.map((x) => {
@@ -80,6 +84,7 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   }
 
   // The game: level, XP, streak, shields, this week's quests and the badges.
+  await breathe();
   out.game = s.game.enabled === false ? { off: true } : part(() => {
     const g = gameFrom(s, t, b, f, ready);
     const wk = g.weeks.find((w) => w.current) ?? g.weeks.at(-1);
@@ -90,6 +95,7 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   });
 
   // Vitamins, minerals and oils: the last whole logged days against your reference values.
+  await breathe();
   if (micro && f) out.micros = part(() => {
     const w = weekOf(micro, f, s, today, today);
     const line = (l: (typeof w.lines)[number]) => ({ key: l.def.key, name: l.def.label, unit: l.def.unit, group: l.def.group, perDay: r1(l.value), target: r1(l.target), pct: l.pct === null ? null : Math.round(l.pct * 100), max: l.max, status: l.status, estimatedPct: Math.round(l.est * 100) });
@@ -97,6 +103,7 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   });
 
   // Cardio: what it costs each of your muscles (learned from your lifts), sessions after cardio, and this week's plan.
+  await breathe();
   out.cardio = part(() => {
     const c = cardioCost(t, ready?.cardio ?? [], s);
     const plan = part(() => cardioPlanFor(s, t, b, ready));
@@ -116,6 +123,7 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   }) : null;
 
   // The program lab's reading of you: pace, minutes a set, recovery speed per muscle, lagging and stuck muscles, what hurts.
+  await breathe();
   out.programLab = part(() => {
     const x = labInputs(t, s, b, ready, today);
     return { sessionsPerWeek: x.perWeek, minutesPerSet: x.perSetMin, fromYourSessions: x.ownPace, recoverySpeedPerMuscle: Object.fromEntries(Object.entries(x.scales ?? {}).map(([m, v]) => [m, r1(v)])),
@@ -123,6 +131,7 @@ async function workOut(s: Settings, t: TrainingData, b: BodyData | null, f: Food
   });
 
   // The year so far, like the report screen.
+  await breathe();
   out.year = part(() => yearReport(today.slice(0, 4), today, t, b, f, ready, s));
   return out;
 }

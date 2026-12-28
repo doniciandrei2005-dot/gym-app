@@ -69,12 +69,16 @@ type Ex = Pick<Exercise, 'muscle' | 'secondary_muscles'> & { name?: string; move
 /** The movement's own helpers (not the main muscle), strongest first. */
 export function defaultSecondary(ex: Ex): string[] {
   const t = tableOf(ex);
-  return Object.entries(t).filter(([m, w]) => m !== ex.muscle && w > 0).sort((a, b) => b[1] - a[1]).map(([m]) => m);
+  let list = ordered.get(t);
+  if (!list) { list = Object.entries(t).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]).map(([m]) => m); ordered.set(t, list); }
+  return list.filter((m) => m !== ex.muscle);
 }
+const ordered = new WeakMap<Record<string, number>, string[]>();
 
+const NONE: Record<string, number> = {};
 function tableOf(ex: Ex): Record<string, number> {
   const mv = ex.movement ?? (ex.name ? movementOf({ name: ex.name }) : null);
-  return (mv && SYNERGISTS[mv]) || {};
+  return (mv && SYNERGISTS[mv]) || NONE;
 }
 
 /** Share of a set that counts for one helper muscle of this exercise. */

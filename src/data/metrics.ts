@@ -1,13 +1,13 @@
 // Every number the app tracks, as dated series for Progress (rules/metrics.ts reads them).
 import { kmOf, metresPerBeat, typeOf } from '../rules/cardiotypes';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import { bodyweightLookup, bodyweightToday, type TrainingData } from './training';
 import type { BodyData } from './body';
 import { useBodyLog, siteValues, type BodyLog } from './bodylog';
 import { useFood, type FoodData } from './food';
 import { byExercise } from './stats';
-import { loadWorkouts, useStrains, type Strain, type Workout } from './strain';
+import { useStrains, useWorkouts, type Strain, type Workout } from './strain';
 import { CARDIO_WEEKS, hrOf, maxHrOf, restHr, weightOn, workoutOf } from './cardioplan';
 import { series, weekStart } from '../rules/stats';
 import { flagWeighIns, cleanAverage } from '../rules/weight';
@@ -191,9 +191,8 @@ export function useMetrics(s: Settings, t: TrainingData, b: BodyData | null): Me
   const [log] = useBodyLog();
   const [f] = useFood();
   const strains = useStrains(t, s.profile.birthYear, s.profile.sex);
-  const [workouts, setWorkouts] = useState<Workout[]>([]);
   const today = localDate();
-  useEffect(() => { loadWorkouts(addDays(weekStart(today), -7 * (CARDIO_WEEKS - 1) - 1)).then(setWorkouts).catch(() => {}); }, []);
+  const workouts = useWorkouts(addDays(weekStart(today), -7 * (CARDIO_WEEKS - 1) - 1));
   return useMemo(() => buildMetrics({ s, t, b, log, f, workouts, strains, today }), [s, t, b, log, f, workouts, strains, today]);
 }
 

@@ -43,7 +43,7 @@ import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
-import { coachSnapshot, saveCoachSnapshot, coachLinked, goalCurrents, snapshotDue } from '../data/coachsnap';
+import { coachSnapshotSlowly, saveCoachSnapshot, coachLinked, goalCurrents, snapshotDue } from '../data/coachsnap';
 import { coachViews } from '../data/coachviews';
 import { CoachSuggestions, CoachToday } from './Coach';
 import { loadInjuries, loadGoals, phoneInjuries } from '../data/coach';
@@ -110,7 +110,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
       void coachLinked().then(async (yes) => {
         if (!yes || !snapshotDue()) return;
         const [inj, goals, views] = await Promise.all([loadInjuries(), loadGoals(), coachViews(s, t, d, f, log, today).catch(() => undefined)]);
-        await saveCoachSnapshot(() => coachSnapshot(s, t, d, f, log, today, Date.now(), inj, goals, views));
+        await saveCoachSnapshot(() => coachSnapshotSlowly(s, t, d, f, log, today, Date.now(), inj, goals, views));
       }).catch(() => {});
     }, 2500);
     return () => clearTimeout(id);
@@ -458,7 +458,7 @@ function Glance({ checkReady, s, f, update, log, weight, weightLow, weighedToday
   const today = localDate();
   const day = f?.days.find((x) => x.date === today) ?? null;
   const t = f ? dayTotals(today, today, f.entries, day, s.nutrition) : null;
-  const target = f ? dayTarget(today, f.targets, s, cachedTraining()) : null;
+  const target = useMemo(() => (f ? dayTarget(today, f.targets, s, cachedTraining()) : null), [f, s, today]);
   const streak = f ? creatineStreak(today, f.days) : 0;
   const took = !!day?.creatine;
   const kcalLeft = t && target ? target.kcal - t.kcal : null;

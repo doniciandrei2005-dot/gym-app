@@ -24,11 +24,15 @@ import { addDays } from '../lib/dates';
 import { supabase } from '../lib/supabase';
 import { avoidInjured, habitCount, type Injury, type Goal } from './coachday';
 import { DAY_NAME as DAY } from '../lib/days';
+import { breathe } from '../lib/breathe';
 
 const r1 = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10) / 10);
 
 /** Runs one part; a part that fails is left out instead of losing the whole snapshot. */
 function part<T>(f: () => T): T | null { try { return f(); } catch { return null; } }
+
+/** The same as one step of the slow way: the phone gets a break before it. */
+function* step<T>(f: () => T): Generator<void, T | null, void> { yield; return part(f); }
 
 export interface CoachSnapshot {
   madeAt: string; today: string; appVersion: string;
@@ -70,8 +74,19 @@ export interface CoachSnapshot {
   views?: import('./coachviews').CoachViews;
 }
 
-export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now(),
-  injuries: Injury[] = [], goals: Goal[] = [], views?: import('./coachviews').CoachViews): CoachSnapshot {
+type SnapArgs = Parameters<typeof snapshotSteps>;
+/** The whole snapshot in one go. */
+export function coachSnapshot(...a: SnapArgs): CoachSnapshot {
+  const g = snapshotSteps(...a);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+/** The same in small steps with a pause between them, so taps and scrolling go first (0.78.1). */
+export async function coachSnapshotSlowly(...a: SnapArgs): Promise<CoachSnapshot> {
+  const g = snapshotSteps(...a);
+  for (;;) { await breathe(); const r = g.next(); if (r.done) return r.value; }
+}
+function* snapshotSteps(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now(),
+  injuries: Injury[] = [], goals: Goal[] = [], views?: import('./coachviews').CoachViews): Generator<void, CoachSnapshot, void> {
   const ctx = { trips: b?.trips ?? [], partyDates: b?.partyDates ?? [] };
   const per = byExercise(t, s.training.sore);
   const bw = bodyweightToday(t);
@@ -98,7 +113,7 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
       const avg = cleanAverage(fl, today, s.body);
       return { avg7: r1(avg.avg), trendKgPerWeek: r1(trend(fl, today)?.perWeek ?? null), lowConfidence: avg.lowConfidence };
     }) : null,
-    lifts: part(() => t.exercises.filter((e) => e.active).map((ex) => {
+    lifts: yield* step(() => t.exercises.filter((e) => e.active).map((ex) => {
       const sessions = per.get(ex.id) ?? [];
       const pts = series(ex, sessions, maxReps, bw);
       const ch = change(pts, addDays(today, -28), today);
@@ -123,10 +138,10 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
     }) : null,
     muscleRecoveryPct: model ? Object.fromEntries(Object.entries(model.fresh).map(([m, v]) => [m, Math.round(v)])) : null,
     sleepDebtH: r1(model?.debt ?? null),
-    tips: part(() => tipsFrom(s, t, b, f, log).slice(0, 15).map((x) => ({ title: x.title, body: x.body, numbers: x.numbers }))),
-    week: part(() => weekText(t, b, s, today, f, log)),
-    month: part(() => monthReport(today.slice(0, 7), today, t, b, f, log, s)),
-    balance: part(() => {
+    tips: yield* step(() => tipsFrom(s, t, b, f, log).slice(0, 15).map((x) => ({ title: x.title, body: x.body, numbers: x.numbers }))),
+    week: yield* step(() => weekText(t, b, s, today, f, log)),
+    month: yield* step(() => monthReport(today.slice(0, 7), today, t, b, f, log, s)),
+    balance: yield* step(() => {
       const bal = balanceAt(t, s, today, bw, tapesOf(log));
       return bal && { score: bal.score, strength: bal.strength, size: bal.sizeScore, lagging: bal.lagging.map((m) => ({ muscle: m.muscle, why: m.why })), ahead: bal.ahead.map((m) => m.muscle) };
     }),
@@ -134,7 +149,7 @@ export function coachSnapshot(s: Settings, t: TrainingData, b: BodyData | null, 
     muscles: s.muscles,
     movements: MOVEMENTS,
     mine: t.exercises.map((e) => ({ name: e.name, muscle: e.muscle, movement: movementOf(e), loading: e.loading, rep_min: e.rep_min, rep_max: e.rep_max, rest_seconds: e.rest_seconds ?? null, active: e.active })),
-    series: part(() => {
+    series: yield* step(() => {
       const from = addDays(today, -120);
       const lifts: Record<string, { d: string; v: number }[]> = {};
       for (const ex of t.exercises.filter((e) => e.active)) {
@@ -194,12 +209,12 @@ export function coachLinked(fresh = false): Promise<boolean> {
 export const snapshotDue = (now = Date.now()) => now - lastAt >= 5 * 60_000;
 
 /** Saves the snapshot when a coach address is on and something changed (at most every 5 minutes). */
-export async function saveCoachSnapshot(make: () => CoachSnapshot, now = Date.now()) {
+export async function saveCoachSnapshot(make: () => CoachSnapshot | Promise<CoachSnapshot>, now = Date.now()) {
   if (!supabase || now - lastAt < 5 * 60_000 || !(await coachLinked())) return;
-  const snap = make();
+  const snap = await make();
   const { madeAt: _m, views, ...rest } = snap;
   const key = JSON.stringify({ ...rest, views: views ? { ...views, madeAt: undefined } : undefined });
-  if (key === lastKey) return;
+  if (key === lastKey) { lastAt = now; return; } // nothing new: no need to work it all out again on the next visit
   const { error } = await supabase.from('coach_snapshots').upsert({ made_at: snap.madeAt, app_version: snap.appVersion, data: snap }, { onConflict: 'user_id' });
   if (!error) { lastKey = key; lastAt = now; }
 }
