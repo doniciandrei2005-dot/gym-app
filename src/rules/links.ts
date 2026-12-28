@@ -1,5 +1,6 @@
 // Links between the app's parts, from published formulas. Pure functions: no database, no clock.
 // Every threshold comes from settings.tips (per-user); sources are named next to each function and in SOURCES.
+import { isHardKind } from './cardio';
 import { addDays } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import { muscleWeights, sessionE1rm, weekStart, type StatSession } from './stats';
@@ -235,7 +236,7 @@ export function cardioMinutes(rows: { date: string; kind: string; minutes: numbe
   const protocol = fb.warmupMin + fb.intervals * fb.hardMin + (fb.intervals - 1) * fb.easyMin + fb.cooldownMin;
   for (const r of rows) {
     if (r.date < from || r.date > to) continue;
-    if (r.kind === '4x4' || r.kind === 'short') vigorous += r.minutes ?? protocol;
+    if (isHardKind(r.kind)) vigorous += r.minutes ?? protocol;
     else if (r.kind === 'sprint') vigorous += r.minutes ?? Math.round((sprint.startReps * (sprint.seconds + sprint.restSeconds)) / 60);
     else moderate += r.minutes ?? 0;
   }

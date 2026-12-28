@@ -295,9 +295,9 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'get_cardio',
-    description: 'Cardio sessions: kind (4x4, short = 30/15 intervals, sprint, easy, check = 6 steady minutes inside another ride, for a VO2max estimate), minutes, watts, intervals and heart rate.',
+    description: 'Cardio sessions: modality (bike, run, walk, stairs, elliptical, row, ski, swim, rope), kind (hard: 4x4, one = 1x4 min, ten = 10x1 min, eight = 4x8 min, short = 30/15; sprint, easy, check = 6 steady minutes inside another ride, for a VO2max estimate), minutes, watts, intervals, heart rate and details (km, incline %, machine level, floors, watts; target = the hard number: km/h for run, % incline for walk, level for stairs and elliptical, watts for row and ski).',
     inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'How many days back (default 28, at most 180).' } } },
-    run: async (c, a) => rows(db.from('cardio_sessions').select('date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,kcal_active').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date')),
+    run: async (c, a) => rows(db.from('cardio_sessions').select('date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,kcal_active,details').eq('user_id', c.uid).is('deleted_at', null).gte('date', localDay(c.tz, daysArg(a, 28, 180))).order('date')),
   },
   {
     name: 'get_suggestions',

@@ -6,6 +6,8 @@
 // - Curve: recovery is fast at first and slow at the end (1 - e^(-3t/need): 95% at `need`).
 // - Sessions stack: two recent sessions multiply (half and half recovered is a quarter).
 // - Your own times: each muscle's base is scaled by what your sets show (personalScale).
+import { isHardKind } from './cardio';
+import { LOAD, typeOf } from './cardiotypes';
 import type { Exercise } from './types';
 import { muscleWeights } from './stats';
 
@@ -98,15 +100,16 @@ export function personalScale(outings: Outing[], minPairs = 6): Record<string, {
 
 /**
  * Cardio as muscle load (idea 33): a 4x4 or sprints load the legs like a few hard sets, a long easy ride a little
- * (interference, Wilson 2012). Counted as sets on quads, glutes and calves.
+ * (interference, Wilson 2012). Counted as sets on the muscles each machine uses (LOAD in cardiotypes.ts).
  */
 export function cardioLoad(c: { kind: string; minutes: number | null; modality?: string | null; note?: string | null }): FreshSession['sets'] {
   const sets = (m: string, n: number) => Array.from({ length: n }, () => ({ exercise: { muscle: m, secondary_muscles: [] as string[] } }));
-  if (c.kind === '4x4' || c.kind === 'short') return [...sets('quads', 3), ...sets('glutes', 2), ...sets('calves', 1)];
+  const load = LOAD[typeOf(c.modality).key], all = (xs: [string, number][]) => xs.flatMap(([m, n]) => sets(m, n));
+  if (isHardKind(c.kind)) return all(load.hard);
   if (c.kind === 'sprint') return [...sets('quads', 2), ...sets('glutes', 1)];
   // Walking (0.52.1): an everyday walk doesn't tire trained legs; only a long walk or hike (90+ min) counts, as one easy set.
   const walk = c.modality === 'walk' || (!c.modality && /walk|hik/i.test(c.note ?? ''));
   if (walk) return (c.minutes ?? 0) >= 90 ? sets('quads', 1) : [];
-  if ((c.minutes ?? 0) >= 30) return [...sets('quads', 1), ...sets('calves', 1)];
+  if ((c.minutes ?? 0) >= 30) return all(load.easy);
   return [];
 }

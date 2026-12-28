@@ -65,7 +65,7 @@ export function PlanWeek({ s, t, b, log, update, onClose }: {
     <Sheet full title={`Week of ${fmtDay(monday, false)}`} onClose={onClose} closeLabel="Not now">
       <div class="facts">
         <div class="fact"><span>Lifting</span><strong>{n} session{n === 1 ? '' : 's'}</strong></div>
-        <div class="fact"><span>Cardio</span><strong>{rides.size} ride{rides.size === 1 ? '' : 's'}</strong><small>{[...rides.values()].includes('hard') ? '1 hard' : rides.size ? 'easy' : 'none fits'}</small></div>
+        <div class="fact"><span>Cardio</span><strong>{rides.size} session{rides.size === 1 ? '' : 's'}</strong><small>{[...rides.values()].includes('hard') ? '1 hard' : rides.size ? 'easy' : 'none fits'}</small></div>
       </div>
       <p class="hint">Tap a session to make it a rest day, or a rest day you set to train again.</p>
       <ul class="plan-week">
@@ -76,7 +76,7 @@ export function PlanWeek({ s, t, b, log, update, onClose }: {
             <li>
               <span class="pw-day"><strong>{fmtDay(d.date, false).split(' ')[0]}</strong><small class="muted">{fmtDay(d.date, false).split(' ').slice(1).join(' ')}</small></span>
               <button class={'pw-kind ' + d.kind} disabled={d.kind === 'away' || auto} aria-pressed={d.kind === 'rest'} onClick={() => toggleRest(d.date)}>{d.kind === 'train' ? DAY[d.day!] ?? d.day : d.kind === 'away' ? 'Away' : 'Rest'}</button>
-              <span class="pw-notes small">{[ride === 'hard' ? '4x4 ride' : ride === 'easy' ? 'Easy ride' : '', d.notes.includes('check-in') ? 'Check-in' : '', k ? `${k.toLocaleString('en-GB')} kcal` : ''].filter(Boolean).join(' · ')}</span>
+              <span class="pw-notes small">{[ride === 'hard' ? 'Hard cardio' : ride === 'easy' ? 'Easy cardio' : '', d.notes.includes('check-in') ? 'Check-in' : '', k ? `${k.toLocaleString('en-GB')} kcal` : ''].filter(Boolean).join(' · ')}</span>
               <button class={'pw-party' + (party ? ' on' : '')} aria-pressed={party} aria-label={`Party on ${fmtDay(d.date, false)}`} onClick={() => toggleParty(d.date)}>🎉</button>
             </li>
           );

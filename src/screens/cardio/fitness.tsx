@@ -68,7 +68,7 @@ export function Tiles({ n, score, onOpen }: { n: Numbers; score: ReturnType<type
     <div class="stat-tiles">
       {n.v.latest ? <T k="vo2" l="VO2max, Watch" v={String(n.v.latest.value)} u="" c={ch === null ? fmtDay(n.v.latest.date, false) : `${plus(ch)} since ${fmtDay(n.v.since!, false)}`} tone={ch !== null && ch >= 1 ? 'ok-text' : ch !== null && ch <= -1 ? 'warn-text' : ''} />
         : <T k="vo2" l="VO2max, from rides" v={est ? String(est.y) : '–'} u="" c={est ? fmtDay(est.date, false) : 'after a 4x4'} />}
-      <T k="watts" l="4x4 watts" v={w ? String(w.hard_watts) : '–'} u="W" c={!w ? 'after your first 4x4' : w0 ? `${plus(w.hard_watts! - w0.hard_watts!)} on the one before` : fmtDay(w.date, false)} tone={w && w0 && w.hard_watts! > w0.hard_watts! ? 'ok-text' : ''} />
+      <T k="watts" l="Bike 4x4 watts" v={w ? String(w.hard_watts) : '–'} u="W" c={!w ? 'after your first 4x4' : w0 ? `${plus(w.hard_watts! - w0.hard_watts!)} on the one before` : fmtDay(w.date, false)} tone={w && w0 && w.hard_watts! > w0.hard_watts! ? 'ok-text' : ''} />
       <T k="score" l="Points this week" v={score ? String(score.now) : '–'} u="" c={!score ? 'needs your birth year' : score.sameDays === null ? 'usual after 2 weeks' : `usual by now: ${score.sameDays}`} tone={score?.sameDays != null && score.now >= score.sameDays && score.now > 0 ? 'ok-text' : ''} />
       <T k="drop" l="Recovery drop" v={d ? String(Math.round(d.y)) : '–'} u="bpm" c={!d ? 'after your next 4x4' : d0 ? `${plus(Math.round(d.y - d0.y))} on 4 rides before` : `${Math.min(4, n.drops.length)} of 4 rides`} tone={d && d0 && d.y > d0.y ? 'ok-text' : ''} />
     </div>
@@ -80,7 +80,7 @@ const HELP: Record<View, string> = {
   watts: 'Power in the hard intervals of each 4x4. Hollow dots were not clean (arm help or an interval short).',
   beat: 'Hard watts for each beat above your resting heart rate. More means your heart does the same work with less effort. It varies from day to day, so changes under 5% don\'t count.',
   drop: 'How far your heart rate falls in the first easy minute after an interval, average per ride. One reading varies by about 25%, so the line is the average of your last 4 rides. Higher is better.',
-  near: 'Minutes per hard ride above 85% and 90% of your max heart rate. A number to watch, not a goal: in a study of 22 cyclists, time at 90% of max heart rate did not predict who improved.',
+  near: 'Minutes per hard session above 85% and 90% of your max heart rate. A number to watch, not a goal: in a study of 22 cyclists, time at 90% of max heart rate did not predict who improved.',
   climb: 'Last interval\'s peak minus the first one\'s. A smaller climb at the same watts means you hold the effort better.',
 };
 
@@ -139,7 +139,7 @@ function FitView({ view, n, onAdd, big }: { view: View; n: Numbers; onAdd: () =>
     <>
       {k && <div class="facts"><Fact l="Above 85% of max" v={`${Math.round(k.m85)} min`} d={fmtDay(k.date, false)} /><Fact l="Above 90% of max" v={`${Math.round(k.m90)} min`} d={fmtDay(k.date, false)} /></div>}
       {n.near.length > 1 ? <MultiLine label="Minutes near your max per hard ride" unit="min" height={h} fmt={(v) => String(Math.round(v))} series={[{ name: 'Above 85%', cls: 'a', pts: n.near.map((x) => ({ date: x.date, y: x.m85 })) }, { name: 'Above 90%', cls: 'b', pts: n.near.map((x) => ({ date: x.date, y: x.m90 })) }]} />
-        : <Need have={n.near.length} of={2} one="hard ride" many="hard rides" then="with your Watch for a chart" />}
+        : <Need have={n.near.length} of={2} one="hard session" many="hard sessions" then="with your Watch for a chart" />}
       <p class="hint">Covers the last {CARDIO_WEEKS} weeks.</p>
     </>
   );
@@ -204,7 +204,7 @@ export function Score({ log, data, max, rest, monday, plan, id }: { log: BodyLog
     return { date: w, y, cls: hard ? 'good' : 'neutral', note: `week of ${fmtDay(w, false)}` };
   });
   const sc = data?.sc, z = (data?.train ?? []).filter((r) => r.date >= monday).reduce((a, r) => ({ easy: a.easy + r.z.easy, moderate: a.moderate + r.z.moderate, hard: a.hard + r.z.hard }), { easy: 0, moderate: 0, hard: 0 });
-  const missing = !plan ? '' : plan.done.hard < plan.goal.hard ? 'Still missing: a hard ride.' : plan.done.total < plan.goal.total ? 'Still missing: one more session, easy is fine.' : 'You have what your goal asks for.';
+  const missing = !plan ? '' : plan.done.hard < plan.goal.hard ? 'Still missing: a hard session.' : plan.done.total < plan.goal.total ? 'Still missing: one more session, easy is fine.' : 'You have what your goal asks for.';
   const walkMin = Math.round((data?.walks ?? []).reduce((n, r) => n + r.minutes, 0));
   return (
     <section class="card" id={id}>
@@ -233,7 +233,7 @@ export function Records({ log, fb, b, today }: { log: BodyLog; fb: FB; b: BodyDa
   const t = [['This month', cardioTotals(log.cardio, today.slice(0, 8) + '01')], ['This year', cardioTotals(log.cardio, today.slice(0, 5) + '01-01')]] as const;
   return (
     <section class="card">
-      <h2 class="card-title">Records and totals <Info>Records count clean 4x4s only. Calories are the Watch's active calories, for sessions that have them; watches misjudge calories, so compare with yourself.</Info></h2>
+      <h2 class="card-title">Records and totals <Info>Watt records count clean bike 4x4s only. Calories are the Watch's active calories, for sessions that have them; watches misjudge calories, so compare with yourself.</Info></h2>
       {recs.length > 0 && <div class="facts">{recs.map((r) => <Fact l={r.label} v={r.value} d={fmtDay(r.date, false)} />)}</div>}
       <table class="tape-table totals"><thead><tr><th /><th>sessions</th><th>hours</th><th>kcal</th></tr></thead>
         <tbody>{t.map(([l, x]) => <tr><td>{l}</td><td>{x.sessions}</td><td>{x.hours}</td><td>{x.kcal ? x.kcal.toLocaleString('en-GB') : '–'}</td></tr>)}</tbody></table>
@@ -251,12 +251,12 @@ export function AfterHardCard({ s, t, log, max, rest }: { s: Settings; t: Traini
   }, [s, t, log.cardio, max, rest]);
   return (
     <section class="card">
-      <h2 class="card-title">Do hard rides cost you lifting? <Info>Compares your strength in sessions 1 and 2 days after a hard ride or run with your other sessions. 0% is your own level around that date.</Info></h2>
+      <h2 class="card-title">Does hard cardio cost you lifting? <Info>Compares your strength in sessions 1 and 2 days after a hard cardio session with your other sessions. 0% is your own level around that date.</Info></h2>
       {!r || 'need' in r ? (r && r.rides >= AFTER_RIDES ? <Need have={r.sessions} of={AFTER_SESSIONS} one="lifting session" many="lifting sessions" then="to compare" />
-        : <Need have={r?.rides ?? 0} of={AFTER_RIDES} one="hard ride" many="hard rides" then="before this can say anything" />) : (
+        : <Need have={r?.rides ?? 0} of={AFTER_RIDES} one="hard session" many="hard sessions" then="before this can say anything" />) : (
         <>
-          <div class="facts"><Fact l="After a hard ride" v={`${plus(r.after)}%`} d={`${r.n} sessions`} /><Fact l="Other sessions" v={`${plus(r.other)}%`} d="same weeks" /></div>
-          <p class="note">{!r.clear ? 'No clear difference: hard rides are not costing you strength that shows.' : r.diff < 0 ? `You are ${Math.abs(r.diff)}% weaker in the 2 days after a hard ride. Keep them further from the sessions that matter most.` : `You are ${r.diff}% stronger after hard rides, so they are not in the way.`}</p>
+          <div class="facts"><Fact l="After hard cardio" v={`${plus(r.after)}%`} d={`${r.n} sessions`} /><Fact l="Other sessions" v={`${plus(r.other)}%`} d="same weeks" /></div>
+          <p class="note">{!r.clear ? 'No clear difference: hard cardio is not costing you strength that shows.' : r.diff < 0 ? `You are ${Math.abs(r.diff)}% weaker in the 2 days after hard cardio. Keep it further from the sessions that matter most.` : `You are ${r.diff}% stronger after hard cardio, so it is not in the way.`}</p>
         </>
       )}
     </section>

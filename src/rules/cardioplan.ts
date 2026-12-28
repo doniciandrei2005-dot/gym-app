@@ -1,7 +1,7 @@
 // The week's cardio around lifting (24 Dec), and the steps of the interval timer.
 import type { Settings } from '../config/defaults';
 import { addDays } from '../lib/dates';
-import { isHardKind, isMaxTest } from './cardio';
+import { FORMATS, hardN, isHardKind, isMaxTest, type HardKind } from './cardio';
 import type { OutlookDay } from './habits5';
 import { effortOf } from './cardiofit';
 
@@ -88,53 +88,68 @@ export function weekPlan(x: {
 
   const today = plan.find((p) => p.date === x.today)?.ride ?? null;
   const next = plan.find((p) => p.date > x.today);
-  const nextText = next ? ` Next: ${next.ride === 'hard' ? 'the hard ride' : 'an easy ride'} ${dayName(next.date, x.today)}.` : '';
+  const nextText = next ? ` Next: ${next.ride === 'hard' ? 'the hard session' : 'an easy one'} ${dayName(next.date, x.today)}.` : '';
   const now = x.days.find((d) => d.date === x.today);
   let text: string;
   if (today === 'hard') {
-    text = now?.kind === 'rest' ? 'Best day this week for the hard ride: no lifting today and no legs tomorrow.'
-      : `Today is the best day left for the hard ride. Do it after your ${typeOf(now) ?? 'lifting'} session, 3 hours later if you can.`;
+    text = now?.kind === 'rest' ? 'Best day this week for the hard session: no lifting today and no legs tomorrow.'
+      : `Today is the best day left for the hard session. Do it after your ${typeOf(now) ?? 'lifting'} workout, 3 hours later if you can.`;
   } else if (x.verdict === 'rest' && !rodeToday) text = 'Rest verdict today: no cardio.' + nextText;
-  else if (today === 'easy') text = 'An easy ride today: 20 to 45 min at a pace where you can still talk.' + nextText;
+  else if (today === 'easy') text = 'Easy cardio today: 20 to 45 min on any machine, at a pace where you can still talk.' + nextText;
   else if (done.hard >= goal.hard && done.total >= goal.total) text = 'This week\'s cardio is done.';
-  else if (rodeToday) text = 'Today\'s ride is done.' + nextText;
-  else if (noDay && !next) text = 'No good day is left for the hard ride this week. It starts fresh on Monday.';
+  else if (rodeToday) text = 'Today\'s cardio is done.' + nextText;
+  else if (noDay && !next) text = 'No good day is left for the hard session this week. It starts fresh on Monday.';
   else text = 'No cardio planned today.' + nextText;
   return { goal, done, days: plan, today, text };
 }
 
 // ---------------------------------------------------------------- interval timer
-export interface Step { kind: 'warm' | 'check' | 'hard' | 'float' | 'easy' | 'cool'; label: string; sec: number; watts: number | null; /** Interval or set number. */ n?: number }
+export interface Step { kind: 'warm' | 'check' | 'hard' | 'float' | 'easy' | 'cool'; label: string; sec: number; watts: number | null; /** Interval or set number. */ n?: number; /** Shown in place of watts. */ show?: string }
 
 /** 30/15: 3 sets of 13 × 30 s hard, 15 s easy, 3 min between sets (Rønnestad 2020). */
 export const SHORT = { sets: 3, reps: 13, hardSec: 30, easySec: 15, restMin: 3 };
 
-/** Every step of a ride. `check` puts the 6 steady minutes of the bike check at the end of the warm-up. */
-export function timerSteps(kind: '4x4' | 'short', fb: FourByFour, watts: number | null, check: number | null): Step[] {
+/** What the timer shows on machines without watts: the number for the hard part and a word for the easy part. */
+export interface Show { target: string | null; light: string }
+
+/** Every step of an interval session. `check` puts the 6 steady minutes of the bike check at the end of the warm-up. */
+export function timerSteps(kind: HardKind, fb: FourByFour, watts: number | null, check: number | null, show?: Show): Step[] {
   const out: Step[] = [];
   const warm = fb.warmupMin * 60, chk = check !== null ? 6 * 60 : 0;
-  out.push({ kind: 'warm', label: 'Warm up', sec: Math.max(chk ? 180 : 0, warm - chk), watts: null });
+  const on = show ? { show: show.target ?? 'Hard' } : {}, off = show ? { show: show.light } : {};
+  out.push({ kind: 'warm', label: 'Warm up', sec: Math.max(chk ? 180 : 0, warm - chk), watts: null, ...off });
   if (check !== null) {
     out.push({ kind: 'check', label: 'Bike check, steady', sec: chk, watts: check });
     out.push({ kind: 'easy', label: 'Easy', sec: 120, watts: null });
   }
-  if (kind === '4x4') {
-    for (let n = 1; n <= fb.intervals; n++) {
-      out.push({ kind: 'hard', label: `Hard ${n} of ${fb.intervals}`, sec: fb.hardMin * 60, watts, n });
-      if (n < fb.intervals) out.push({ kind: 'easy', label: 'Easy', sec: fb.easyMin * 60, watts: null });
+  if (kind !== 'short') {
+    const N = hardN(kind, fb), f = kind === '4x4' ? fb : FORMATS[kind];
+    for (let n = 1; n <= N; n++) {
+      out.push({ kind: 'hard', label: `Hard ${n} of ${N}`, sec: f.hardMin * 60, watts, n, ...on });
+      if (n < N) out.push({ kind: 'easy', label: 'Easy', sec: f.easyMin * 60, watts: null, ...off });
     }
   } else {
     for (let n = 1; n <= SHORT.sets; n++) {
       for (let r = 1; r <= SHORT.reps; r++) {
-        out.push({ kind: 'hard', label: `Set ${n} of ${SHORT.sets}, ${r} of ${SHORT.reps}`, sec: SHORT.hardSec, watts, n });
+        out.push({ kind: 'hard', label: `Set ${n} of ${SHORT.sets}, ${r} of ${SHORT.reps}`, sec: SHORT.hardSec, watts, n, ...on });
         // The last 15 s run into the easy minutes, so a set ends on its last hard block.
-        if (r < SHORT.reps) out.push({ kind: 'float', label: `Easy, then ${r + 1} of ${SHORT.reps}`, sec: SHORT.easySec, watts: null, n });
+        if (r < SHORT.reps) out.push({ kind: 'float', label: `Easy, then ${r + 1} of ${SHORT.reps}`, sec: SHORT.easySec, watts: null, n, ...off });
       }
-      if (n < SHORT.sets) out.push({ kind: 'easy', label: 'Easy between sets', sec: SHORT.restMin * 60, watts: null });
+      if (n < SHORT.sets) out.push({ kind: 'easy', label: 'Easy between sets', sec: SHORT.restMin * 60, watts: null, ...off });
     }
   }
-  out.push({ kind: 'cool', label: 'Cool down', sec: fb.cooldownMin * 60, watts: null });
+  out.push({ kind: 'cool', label: 'Cool down', sec: fb.cooldownMin * 60, watts: null, ...off });
   return out;
+}
+
+/** An easy workout: a gentle start and end around one steady block, with your talking-pace heart rate on screen. */
+export function easySteps(min: number, zone: { moderate: number; hard: number } | null): Step[] {
+  const edge = min >= 30 ? 5 : 3, show = zone ? `${zone.moderate}-${zone.hard - 1} bpm` : 'Talking pace';
+  return [
+    { kind: 'warm', label: 'Start gently', sec: edge * 60, watts: null, show: 'Light' },
+    { kind: 'easy', label: 'Steady, you can still talk', sec: (min - 2 * edge) * 60, watts: null, show },
+    { kind: 'cool', label: 'Slow down', sec: edge * 60, watts: null, show: 'Light' },
+  ];
 }
 
 /**
@@ -167,11 +182,11 @@ export function rideAlerts(steps: Step[], startedAt: number, now: number): { at:
     if (i > 0 && t > now && !(s.n && prev.n === s.n)) {
       const set = steps.filter((x) => x.n === s.n && x.kind === 'hard').length > 1;
       out.push({ at: new Date(t).toISOString(), title: s.kind === 'hard' && set ? s.label.split(',')[0] : s.label,
-        body: `${set && s.kind === 'hard' ? `${SHORT.reps} × ${s.sec} s` : min(s.sec)}${s.watts ? ` at ${s.watts} W` : s.kind === 'hard' ? ', hard' : ', light'}` });
+        body: `${set && s.kind === 'hard' ? `${SHORT.reps} × ${s.sec} s` : min(s.sec)}${s.watts ? ` at ${s.watts} W` : s.show ? `, ${s.show.replace(/^[A-Z]/, (x) => x.toLowerCase())}` : s.kind === 'hard' ? ', hard' : ', light'}` });
     }
     t += s.sec * 1000;
   });
-  if (t > now) out.push({ at: new Date(t).toISOString(), title: 'Ride done', body: 'Open the app to save it.' });
+  if (t > now) out.push({ at: new Date(t).toISOString(), title: 'Cardio done', body: 'Open the app to save it.' });
   return out;
 }
 

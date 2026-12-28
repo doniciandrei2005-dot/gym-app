@@ -4,15 +4,29 @@ import { addDays } from '../lib/dates';
 import { halfOf } from '../lib/days';
 
 export interface IntervalLite { n: number; watts: number | null; peak_hr: number | null; arm_help: boolean; drop?: number | null }
-/** Hard interval rides: 4x4 and the optional 30/15 (kind 'short'). */
-export const isHardKind = (kind: string) => kind === '4x4' || kind === 'short';
+/**
+ * Hard interval sessions. `factor`: the watts or speed against a 4x4's, my own guess for the first time only.
+ * 4x8: 11.4% more VO2max in 7 weeks against 5.5% for the 4x4, in 35 trained cyclists (Seiler 2013).
+ * 1x4: three times a week it gave 10% more VO2max in 10 weeks, the 4x4 13% (Tjønna 2013, inactive men).
+ */
+export type HardKind = '4x4' | 'one' | 'ten' | 'eight' | 'short';
+export const FORMATS: Record<HardKind, { name: string; n: number; hardMin: number; easyMin: number; factor: number; about: string }> = {
+  '4x4': { name: '4x4', n: 4, hardMin: 4, easyMin: 3, factor: 1, about: 'The best-tested one. Out of breath by the end of each interval.' },
+  one: { name: '1x4', n: 1, hardMin: 4, easyMin: 0, factor: 1, about: 'One hard interval, for days with little time.' },
+  ten: { name: '10x1', n: 10, hardMin: 1, easyMin: 1, factor: 1.05, about: 'Short bursts with as much rest. The easiest start on a new machine.' },
+  eight: { name: '4x8', n: 4, hardMin: 8, easyMin: 2, factor: 0.92, about: 'Longer and a little less hard. The most tiring, so keep it away from legs.' },
+  short: { name: '30/15', n: 3, hardMin: 9.5, easyMin: 3, factor: 1.07, about: '30 seconds hard, 15 easy, in 3 sets.' },
+};
+export const isHardKind = (kind: string): kind is HardKind => kind in FORMATS;
+/** Intervals (or sets) of a full session. */
+export const hardN = (kind: HardKind, fb: { intervals: number }) => (kind === '4x4' ? fb.intervals : FORMATS[kind].n);
 export interface CardioLite { date: string; kind: string; hard_watts: number | null; intervals: IntervalLite[] }
 type FourByFour = Settings['cardio']['fourByFour'];
 type Sprint = Settings['cardio']['sprint'];
 
 /** Clean = every planned interval done and no arm help on any of them. */
 export function isClean(c: CardioLite, fb: FourByFour): boolean {
-  return c.intervals.length >= fb.intervals && c.intervals.every((i) => !i.arm_help);
+  return c.intervals.length >= (isHardKind(c.kind) ? hardN(c.kind, fb) : fb.intervals) && c.intervals.every((i) => !i.arm_help);
 }
 
 /** A max heart rate test is saved as kind 'other' with this note: an all-out effort, but not a 4x4. */

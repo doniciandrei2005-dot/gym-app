@@ -81,7 +81,7 @@ function Card({ c, s, ready }: { c: Scorecard; s: Settings; ready: boolean }) {
         tone={c.party.month > c.party.allowance ? 'bad' : c.party.month === c.party.allowance ? 'warn' : 'ok'} />
       <Line label={`Nights under ${s.recovery.shortSleepH} h`} value={`${c.shortSleep} of ${c.sleepNights}`} tone={c.shortSleep === 0 ? 'ok' : c.shortSleep <= 2 ? 'warn' : 'bad'} />
       {ready && <Line label="Check-in" value={ciText} tone={!ci ? '' : ci.state === 'done' ? 'ok' : ci.state === 'skipped' ? 'bad' : 'warn'} />}
-      {ready && <Line label="4x4 on the bike" value={`${c.cardio.fourByFour} of 1`} sub={c.cardio.sprint ? `${c.cardio.sprint} sprint finisher${c.cardio.sprint === 1 ? '' : 's'}` : undefined} tone={c.cardio.fourByFour ? 'ok' : 'warn'} />}
+      {ready && <Line label="Hard cardio session" value={`${c.cardio.fourByFour} of 1`} sub={c.cardio.sprint ? `${c.cardio.sprint} sprint finisher${c.cardio.sprint === 1 ? '' : 's'}` : undefined} tone={c.cardio.fourByFour ? 'ok' : 'warn'} />}
       {c.targetCheckDue && <Line label="Target check" value={fmtDay(c.targetCheckDue, false)} tone="" />}
       {!s.scorecard.plannedSessionsPerWeek && sess.planned !== null && <p class="note">Planned = your average of the 4 weeks before, rounded.</p>}
     </section>

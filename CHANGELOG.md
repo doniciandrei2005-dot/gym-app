@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.75.0 (2026-12-28)
+Cardio on any machine, more interval formats and easy workouts. Migration 0043 (a details column and three interval formats).
+- Types: bike, run, walk, stairmaster, elliptical, rower, ski machine, swim and jump rope, plus Other. Each asks only what suits it: distance, incline, level, floors, watts or a 500 m split. Distance fills in from your Watch.
+- Pick a workout: Easy (20, 30, 45 or 60 min), 4x4, 1x4, 10x1, 4x8 or 30/15, then a machine. Nothing is preselected, also when you log by hand.
+- Each machine has its own hard number: watts, km/h, % incline, level or split. The first time it is worked out from your latest hard session elsewhere through the oxygen cost, or from your easy pace. After a clean session it goes one step up. The timer and the lock-screen alerts show it.
+- Easy workouts run in the timer too, with your talking-pace heart rate on screen.
+- By type, a new card: speed, metres per heartbeat, VO2max from steady sessions, distance, climb, hard number, heart rate and kcal per hour for each type, best efforts, and all types side by side for the year. Stats gets weekly distance and metres per beat.
+- Freshness counts the muscles each machine uses. The week's plan, quests and tips say hard or easy cardio in place of rides; any hard format on any machine counts.
+- The coach reads the new numbers.
+- Sources: ACSM walking and running equations; stairs from Teh & Aziz 2002; rowing split from Concept2; 4x8 from Seiler 2013; 1x4 from Tjønna 2013. The first-time targets, the steps up and the muscle shares are the app's own.
+
 ## 0.74.0 (2026-12-27)
 Food gaps filled from Today, and Drinks folds when you don't use it (ideas 178, 179). No migration.
 - Today asks about a day without food in the last 3 days, one at a time: About usual (the middle of your fully logged days of the last 4 weeks), More (a fifth on top), Log the foods, or Leave empty. It is saved as an estimate, so it never counts as on target and stays out of the maintenance. Undo is right there.

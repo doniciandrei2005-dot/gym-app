@@ -3,6 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { save, withPending } from './outbox';
 import { all } from './training';
+import type { HardKind } from '../rules/cardio';
+import type { Details } from '../rules/cardiotypes';
 import { median, type CheckinRow } from '../rules/checkin';
 
 export interface Checkin extends CheckinRow {
@@ -15,14 +17,16 @@ export interface Interval { n: number; watts: number | null; peak_hr: number | n
   /** Clock times (ms) from the interval timer. */ from?: number; to?: number;
   /** Fall in the first easy minute, bpm, from the Watch; null when it could not be read. */ drop?: number | null }
 export interface Cardio {
-  id: string; date: string; /** short = the 30/15 ride; check = the monthly 6-minute bike check (0035). */
-  kind: '4x4' | 'short' | 'sprint' | 'easy' | 'other' | 'check'; minutes: number | null;
+  id: string; date: string; /** 4x4, one, ten, eight and short are the hard formats (rules/cardio.ts); check = the monthly 6-minute bike check (0035). */
+  kind: HardKind | 'sprint' | 'easy' | 'other' | 'check'; minutes: number | null;
   hard_watts: number | null; easy_watts: number | null; intervals: Interval[]; hr_avg: number | null; hr_peak: number | null;
   started_at: string | null; session_id: string | null; source: string; note: string | null;
   /** bike, run, walk, row... (Watch workouts and newer entries). */ modality?: string | null;
   ended_at?: string | null;
   /** The Watch workout behind it: 'hae:' + health_workouts.ext_id. */ health_ref?: string | null;
   /** Active calories from the Watch. */ kcal_active?: number | null;
+  /** Distance, incline, level... of the machine (0043). */ details?: Details | null;
+  /** Distance from the linked Watch workout; not a column. */ km?: number | null;
 }
 export interface Vo2 { id: string; date: string; value: number; exact: boolean; source: string }
 export interface WeekAction { id: string; week_start: string; position: number; text: string; origin: 'typed' | 'rule'; done: boolean | null }
@@ -52,14 +56,16 @@ function store(d: BodyLog) { localStorage.setItem(KEY, JSON.stringify(d)); }
 
 export async function loadBodyLog(): Promise<BodyLog> {
   const sb = supabase!;
-  const [c, m, p, ca, v, a] = await Promise.all([
+  const [c, m, p, ca, v, a, w] = await Promise.all([
     sb.from('checkins').select('id,date,tape,photos_taken,skipped,fasted,height_cm,navy_bf,weight_kg,note').is('deleted_at', null).order('date').limit(1000),
     sb.from('measurements').select('id,checkin_id,date,site,side,reading,value_cm').is('deleted_at', null).order('date').limit(5000),
     sb.from('photos').select('id,checkin_id,date,pose,path,note').is('deleted_at', null).order('date').limit(5000),
-    sb.from('cardio_sessions').select('id,date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,ended_at,session_id,source,health_ref,note,kcal_active').is('deleted_at', null).order('date').limit(2000),
+    sb.from('cardio_sessions').select('id,date,kind,modality,minutes,hard_watts,easy_watts,intervals,hr_avg,hr_peak,started_at,ended_at,session_id,source,health_ref,note,kcal_active,details').is('deleted_at', null).order('date').limit(2000),
     sb.from('vo2max').select('id,date,value,exact,source').is('deleted_at', null).order('date').limit(2000),
     sb.from('week_actions').select('id,week_start,position,text,origin,done').is('deleted_at', null).order('week_start').limit(2000),
+    sb.from('health_workouts').select('ext_id,distance_km').is('deleted_at', null).gt('distance_km', 0).order('start_at', { ascending: false }).limit(1000),
   ]);
+  const km = new Map((w.data ?? []).map((x) => ['hae:' + x.ext_id, Number(x.distance_km)]));
   // Before migration 0008 the tables don't exist: show the screens empty instead of failing.
   if (c.error && /checkins|relation|schema cache/i.test(c.error.message)) { store(EMPTY); return EMPTY; }
   for (const x of [c, m, p, ca, v, a]) if (x.error) throw new Error(x.error.message);
@@ -70,7 +76,7 @@ export async function loadBodyLog(): Promise<BodyLog> {
       .sort((x, y) => x.date.localeCompare(y.date)),
     measurements: withPending('measurements', (m.data ?? []).map((x) => ({ ...x, value_cm: Number(x.value_cm) })) as Measurement[]),
     photos: withPending('photos', (p.data ?? []) as PhotoRow[]),
-    cardio: withPending('cardio_sessions', (ca.data ?? []).map((x) => ({ ...x, minutes: num(x.minutes), hard_watts: num(x.hard_watts), easy_watts: num(x.easy_watts), intervals: x.intervals ?? [] })) as Cardio[])
+    cardio: withPending('cardio_sessions', (ca.data ?? []).map((x) => ({ ...x, minutes: num(x.minutes), hard_watts: num(x.hard_watts), easy_watts: num(x.easy_watts), intervals: x.intervals ?? [], km: km.get(x.health_ref) ?? null })) as Cardio[])
       .sort((x, y) => x.date.localeCompare(y.date)),
     vo2: withPending('vo2max', (v.data ?? []).map((x) => ({ ...x, value: Number(x.value) })) as Vo2[]).sort((x, y) => x.date.localeCompare(y.date)),
     actions: withPending('week_actions', (a.data ?? []) as WeekAction[]),

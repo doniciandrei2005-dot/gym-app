@@ -8,7 +8,7 @@ const ITEMS: { label: string; hint: string; route: Route; quick?: QuickAction; a
   { label: 'Scan a barcode', hint: 'Food from the package', route: 'food', quick: 'scan', area: 'food', icon: 'M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z' },
   { label: 'Weight', hint: "This morning's weigh-in", route: 'body', quick: 'weight', area: 'progress', icon: 'M5 4h14l2 16H3zM12 7a3 3 0 00-3 3h2a1 1 0 112 0h2a3 3 0 00-3-3z' },
   { label: 'Workout', hint: 'Start the next session', route: 'train', area: 'train', icon: 'M2 10h3v4H2zM19 10h3v4h-3zM5 7h3v10H5zM16 7h3v10h-3zM8 11h8v2H8z' },
-  { label: 'Cardio', hint: 'A walk, ride or run', route: 'cardio', quick: 'cardio', area: 'train', icon: 'M12 21l-1.5-1.3C5.4 15.1 2 12.1 2 8.4 2 5.4 4.4 3 7.4 3c1.7 0 3.4.8 4.6 2.1C13.2 3.8 14.9 3 16.6 3 19.6 3 22 5.4 22 8.4c0 3.7-3.4 6.7-8.5 11.3z' },
+  { label: 'Cardio', hint: 'Walk, run, stairs, bike, rower', route: 'cardio', quick: 'cardio', area: 'train', icon: 'M12 21l-1.5-1.3C5.4 15.1 2 12.1 2 8.4 2 5.4 4.4 3 7.4 3c1.7 0 3.4.8 4.6 2.1C13.2 3.8 14.9 3 16.6 3 19.6 3 22 5.4 22 8.4c0 3.7-3.4 6.7-8.5 11.3z' },
   { label: 'Morning check-in', hint: 'How you feel, and tags for the day', route: 'today', area: 'today', icon: 'M12 7a5 5 0 110 10 5 5 0 010-10zM11 1h2v3h-2zM11 20h2v3h-2zM1 11h3v2H1zM20 11h3v2h-3z' },
 ];
 

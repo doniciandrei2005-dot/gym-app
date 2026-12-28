@@ -135,7 +135,7 @@ export const GROUPS: Group[] = [
       { path: 'game.xp.sleep', label: 'Sleep goal night', kind: 'int', unit: 'XP' },
       { path: 'game.xp.weighIn', label: 'Weigh-in', kind: 'int', unit: 'XP' },
       { path: 'game.xp.creatine', label: 'Creatine', kind: 'int', unit: 'XP' },
-      { path: 'game.xp.fourByFour', label: '4x4 (once a week)', kind: 'int', unit: 'XP' },
+      { path: 'game.xp.fourByFour', label: 'Hard cardio (once a week)', kind: 'int', unit: 'XP' },
       { path: 'game.xp.sprint', label: 'Sprint finisher', kind: 'int', unit: 'XP' },
       { path: 'game.xp.checkin', label: 'Check-in', kind: 'int', unit: 'XP' },
       { path: 'game.xp.quest', label: 'Each quest', kind: 'int', unit: 'XP' },

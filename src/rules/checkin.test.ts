@@ -71,7 +71,7 @@ describe('scorecard', () => {
   });
   it('rule actions for the next week', () => {
     const a = ruleActions(scorecard(base), s, 170);
-    expect(a.some((x) => x.startsWith('One 4x4'))).toBe(true);
+    expect(a.some((x) => x.startsWith('One hard cardio'))).toBe(true);
     expect(a.some((x) => x.startsWith('Check-in on') && x.includes('23 Dec'))).toBe(true);
     expect(a.some((x) => x.startsWith('Target check on') && x.includes('23 Dec'))).toBe(true);
   });

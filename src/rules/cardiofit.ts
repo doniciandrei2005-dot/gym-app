@@ -166,7 +166,7 @@ export const checkDue = (cardio: { date: string; kind: string }[], today: string
 export interface ScoreRow { date: string; kind: string; minutes: number | null; hr_avg: number | null }
 
 /** Heart-rate share assumed when a session has no heart rate at all. */
-const GUESS: Record<string, number> = { '4x4': 0.6, short: 0.6, sprint: 0.6, easy: 0.3, other: 0.4 };
+const GUESS: Record<string, number> = { '4x4': 0.6, short: 0.6, one: 0.5, ten: 0.6, eight: 0.65, sprint: 0.6, easy: 0.3, other: 0.4 };
 
 /** Points of one session: Banister's training impulse from its readings, else from its average heart rate. */
 export function sessionPoints(c: ScoreRow, hr: Hr[], max: number, rest: number, sex: 'male' | 'female'): number {
