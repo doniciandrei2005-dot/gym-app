@@ -11,7 +11,8 @@ import { useFood, cachedFood, saveFood, saveEntry, deleteEntry, saveDay, ensureO
 import { useUsda, withCommon } from '../data/usda';
 import { drinkOf } from '../rules/intake';
 import { oddFoods, oddValues, type Odd } from '../rules/foodcheck';
-import { lookupBarcode, lookupDrink } from '../data/off';
+import { lookupBarcode, lookupLabel } from '../data/off';
+import { MicroCard, MicroSheet, MicroFields, SupplementSheet } from './Micros';
 import { ScanSheet } from './Scan';
 import { RecipesSheet, RecipeEditor, CookSheet } from './Recipes';
 import { LibrarySheet } from './RecipeLibrary';
@@ -59,6 +60,8 @@ type Open =
   | { kind: 'quick'; meal: string }
   | { kind: 'estimate' }
   | { kind: 'odd' }
+  | { kind: 'micros'; entry?: Entry }
+  | { kind: 'supplement'; meal: string; food?: FoodRow }
   | null;
 
 function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string; update: (d: FoodData) => void }) {
@@ -132,12 +135,16 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
     if ('found' in r && r.found) setOpen({ kind: 'amount', meal, food: r.food });
     else setOpen({ kind: 'new', meal, name: '', barcode: code, note: 'error' in r ? `${r.error} Type it in from the label; it stays saved for next time.` : 'Not in Open Food Facts. Type it in from the label once; next time the scan finds it.' });
   }
-  // Products scanned before the app knew about drinks: looked up once, a few at a time (idea 150).
+  // Products scanned before the app kept drink details (idea 150) or label vitamins: looked up once, a few at a time.
   useEffect(() => {
     const recent = new Set(d.entries.filter((e) => e.date >= addDays(today, -30)).map((e) => e.food_id));
-    const todo = d.foods.filter((x) => x.source === 'off' && x.barcode && recent.has(x.id) && !x.extra?.checked && (x.kcal ?? 999) <= 90).slice(0, 5);
+    const todo = d.foods.filter((x) => x.source === 'off' && x.barcode && recent.has(x.id) && !x.extra?.microsChecked).slice(0, 8);
     if (!todo.length) return;
-    void Promise.all(todo.map(async (x) => { const e = await lookupDrink(x.barcode!); return e && { ...x, extra: { ...e, ...(x.extra ?? {}), checked: true } }; }))
+    void Promise.all(todo.map(async (x) => { const e = await lookupLabel(x.barcode!);
+      if (!e) return null;
+      // Drink details only where they were never looked at, and not for calorie-rich foods.
+      const { micros, microsChecked, ...drink } = e;
+      return { ...x, extra: { ...(x.extra?.checked || (x.kcal ?? 999) > 90 ? {} : drink), ...(micros ? { micros } : {}), ...(x.extra ?? {}), checked: true, microsChecked } }; }))
       .then((xs) => { let out = cachedFood() ?? d; for (const x of xs) if (x) out = saveFood(out, x); if (xs.some(Boolean)) update(out); });
   }, []);
   // Real meal times (idea 154): another day, or a meal long past, gets the meal's usual time.
@@ -211,6 +218,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
         )}
       </section>
 
+      {t.basis !== 'estimate' && <MicroCard d={d} s={s} date={date} today={today} onOpen={() => setOpen({ kind: 'micros' })} />}
       {odd.length > 0 && (
         <button class="card morning-line" onClick={() => setOpen({ kind: 'odd' })}>
           <span><strong>{odd.length === 1 ? 'A food looks wrong' : `${odd.length} foods look wrong`}</strong> <span class="muted">Check the saved values</span></span><span class="link">Check</span>
@@ -273,9 +281,18 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
           onPick={(food) => pick(open.meal, food, true)} onRepeat={(food) => repeatFood(open.meal, food)}
           onRecipes={() => setOpen({ kind: 'recipes', meal: open.meal })}
           onNew={(name) => setOpen({ kind: 'new', meal: open.meal, name })}
-          onQuick={() => setOpen({ kind: 'quick', meal: open.meal })}
+          onQuick={() => setOpen({ kind: 'quick', meal: open.meal })} onSupplement={() => setOpen({ kind: 'supplement', meal: open.meal })}
           onMeal={(meal) => setOpen({ kind: 'add', meal })} onCopy={() => setOpen({ kind: 'copy', meal: open.meal })}
           onScan={() => setOpen({ kind: 'scan', meal: open.meal })} />
+      )}
+      {open?.kind === 'micros' && <MicroSheet d={d} s={s} date={open.entry?.date ?? date} today={today} update={update} entry={open.entry} onClose={() => setOpen(open.entry ? { kind: 'entry', entry: open.entry } : null)} />}
+      {open?.kind === 'supplement' && (
+        <SupplementSheet food={open.food} onClose={close} onSave={(f) => {
+          let out = saveFood(d, f);
+          if (!open.food) out = saveEntry(out, { ...scale(f, 1), id: uuid(), date, meal: open.meal, eaten_at: at(open.meal), food_id: f.id, name: f.name, grams: 1, serving_name: f.servings[0].name, serving_qty: 1 });
+          update(out);
+          close();
+        }} />
       )}
       {open?.kind === 'scan' && <ScanSheet onClose={close} onCode={(code) => onBarcode(open.meal, code)} />}
       {open?.kind === 'looking' && <Sheet title="Looking it up…" onClose={close} closeLabel="Cancel"><p class="muted">Barcode {open.code}</p></Sheet>}
@@ -340,7 +357,8 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
             const b = open.entry.batch_id ? d.batches.find((x) => x.id === open.entry.batch_id) : undefined;
             setOpen({ kind: 'amount', meal: open.entry.meal, food: b ? potFood(b, food) : food, entry: open.entry, batch: b });
           }}
-          onEditFood={(food) => setOpen({ kind: 'editFood', food })}
+          onEditFood={(food) => setOpen(food.extra?.supplement ? { kind: 'supplement', meal: open.entry.meal, food } : { kind: 'editFood', food })}
+          onMicros={() => setOpen({ kind: 'micros', entry: open.entry })}
           onMove={(meal) => { update(saveEntry(d, { ...open.entry, meal })); close(); }}
           onMoveDay={(day) => { update(saveEntry(d, { ...open.entry, date: day, eaten_at: at(open.entry.meal, 0, day) })); close(); }}
           onTime={(min) => { const e = { ...open.entry, eaten_at: atMinutes(open.entry.date, min) }; update(saveEntry(d, e)); setOpen({ kind: 'entry', entry: e }); }}
@@ -518,7 +536,7 @@ function amountText(e: Entry): string {
 
 // ---------------------------------------------------------------- add: search and recents
 
-function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick, onScan, onRecipes, onMeal, onCopy }: {
+function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick, onSupplement, onScan, onRecipes, onMeal, onCopy }: { onSupplement: () => void;
   d: FoodData; s: Settings; meal: string; added: string[]; onClose: () => void; onPick: (f: FoodRow) => void; onRepeat: (f: FoodRow) => void; onNew: (name: string) => void; onQuick: () => void; onScan: () => void; onRecipes: () => void; onMeal: (m: string) => void; onCopy: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -567,6 +585,7 @@ function AddSheet({ d, s, meal, added, onClose, onPick, onRepeat, onNew, onQuick
         <button class="secondary" onClick={onRecipes}>Recipes</button>
         <button class="secondary" onClick={onCopy}>Copy another day</button>
         <button class="secondary" onClick={onQuick}>Quick add</button>
+        <button class="secondary" onClick={onSupplement}>Supplement</button>
       </div>
     </Sheet>
   );
@@ -761,7 +780,7 @@ function FitsSheet({ d, s, fits, left, onClose, onPick, onAddAll }: {
 
 // ---------------------------------------------------------------- an eaten entry
 
-function EntrySheet({ entry, d, s, onClose, onEdit, onEditFood, onMove, onMoveDay, onTime, onCopyToday, onDelete }: { onTime: (min: number) => void;
+function EntrySheet({ entry, d, s, onClose, onEdit, onEditFood, onMove, onMoveDay, onTime, onCopyToday, onDelete, onMicros }: { onMicros: () => void; onTime: (min: number) => void;
   entry: Entry; d: FoodData; s: Settings; onClose: () => void; onEdit: (f: FoodRow) => void; onEditFood: (f: FoodRow) => void; onMove: (meal: string) => void;
   onMoveDay: (date: string) => void; onCopyToday: () => void; onDelete: () => void;
 }) {
@@ -777,6 +796,7 @@ function EntrySheet({ entry, d, s, onClose, onEdit, onEditFood, onMove, onMoveDa
           {food.kind === 'food' && <button class="secondary" onClick={() => onEditFood(food)}>Edit food</button>}
         </div>
       )}
+      <button class="link inline" style="margin-top:0.5rem" onClick={onMicros}>Vitamins and minerals in it</button>
       <label class="row-between" style="margin-top:0.75rem"><span>Eaten at</span>
         <input type="time" style="width:auto" value={entry.eaten_at ? new Date(entry.eaten_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}
           onChange={(e) => { const [h, m] = (e.target as HTMLInputElement).value.split(':').map(Number); if (Number.isFinite(h) && Number.isFinite(m)) onTime(h * 60 + m); }} /></label>
@@ -810,6 +830,7 @@ function NewFoodSheet({ food, name, barcode, note, s, onClose, onSave }: { food?
   const [k0] = useState(() => (food ? drinkOf(food) : null));
   const [caf, setCaf] = useState(k0?.caffeine ? String(k0.caffeine) : '');
   const [drink, setDrink] = useState(!!k0?.drink);
+  const [micros, setMicros] = useState(food?.extra?.micros);
   const set = (k: string, x: string) => setV({ ...v, [k]: x });
   const n = Object.fromEntries(FIELDS.map((f) => [f.k, parse(v[f.k] ?? '')])) as Nutrients;
   const ok = v.name.trim() && FIELDS.every((f) => !f.required || n[f.k] !== null);
@@ -834,6 +855,7 @@ function NewFoodSheet({ food, name, barcode, note, s, onClose, onSave }: { food?
         <label>Caffeine, mg per 100 g (optional)<input type="text" inputMode="decimal" value={caf} onInput={(e) => setCaf((e.target as HTMLInputElement).value)} /></label>
         {odd.length > 0 && <OddList odd={odd} onFix={(x) => setV({ ...v, ...Object.fromEntries(Object.entries(x).map(([k, y]) => [k, str(y)])) })} />}
         {mismatch && !odd.length && <p class="warn-text small">The macros add up to about {calc} kcal, not {n.kcal}. Check the numbers.</p>}
+        <MicroFields value={micros} onChange={setMicros} />
         <p class="muted small">A serving (optional), e.g. "1 scoop" = 30 g</p>
         <div class="grid2">
           <label>Name<input type="text" value={v.servName} onInput={(e) => set('servName', (e.target as HTMLInputElement).value)} /></label>
@@ -843,7 +865,7 @@ function NewFoodSheet({ food, name, barcode, note, s, onClose, onSave }: { food?
         <Switch label="Favourite" hint="Shown in your list even when you haven't had it lately" checked={fav} onChange={setFav} />
         <button class="primary" disabled={!ok} onClick={() => onSave({
           ...(food ?? { source: 'own' as const }), ...n, id: food?.id ?? uuid(), kind: 'food', name: v.name.trim(), brand: v.brand.trim() || null, barcode: v.barcode.trim() || null,
-          extra: { ...(food?.extra ?? {}), ...(odd.length ? { ok: true } : {}), drink, caffeine: parse(caf) ?? 0 },
+          extra: { ...(food?.extra ?? {}), ...(odd.length ? { ok: true } : {}), drink, caffeine: parse(caf) ?? 0, ...(micros ? { micros } : {}) },
           favourite: fav, servings: v.servName.trim() && sg ? [{ name: v.servName.trim(), grams: sg }, ...(food?.servings.slice(1) ?? [])] : (food?.servings.slice(1) ?? []),
         })}>{odd.length ? 'Save as it is' : 'Save food'}</button>
       </div>

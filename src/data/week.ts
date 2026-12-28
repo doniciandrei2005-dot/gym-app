@@ -1,4 +1,6 @@
 // "Copy my week": a plain-text summary of the last 7 days to paste into a chat. No AI runs in the app.
+import { loadedMicros, weekOf } from './micros';
+import { MIN_DAYS, type MicroLine } from '../rules/micros';
 import type { Settings } from '../config/defaults';
 import { bodyweightToday, type TrainingData } from './training';
 import type { BodyData } from './body';
@@ -86,6 +88,14 @@ export function weekText(t: TrainingData, b: BodyData | null, s: Settings, today
     const tg = targetFor(today, food.targets);
     const a = adherence(rows, (x) => cycledTargetOn(x, food.targets, s.nutrition.cycling, t.sessions.map((q) => q.date)));
     if (tg) L.push(`- Target ${tg.kcal} kcal (${tg.kcal_low}-${tg.kcal_high}), protein floor ${tg.protein_floor} g`);
+    const mic = loadedMicros();
+    if (mic) {
+      const w = weekOf(mic, food, s, today, today);
+      if (w.days.length >= MIN_DAYS) {
+        const f = (l: MicroLine) => `${l.def.label} ${Math.round(l.pct! * 100)}%`;
+        L.push(`- Vitamins, minerals, fatty acids (average of ${w.days.length} whole days against the EFSA reference, mostly estimated from similar foods): ${w.covered} of ${w.lines.length} covered${w.low.length ? `; low: ${w.low.map(f).join(', ')}` : ''}${w.near.length ? `; nearly there: ${w.near.map(f).join(', ')}` : ''}${w.high.length ? `; over the upper limit: ${w.high.map(f).join(', ')}` : ''}`);
+      }
+    }
     if (a.pct !== null) {
       L.push(`- Adherence: ${a.on} of ${a.n} days on target (${Math.round(a.pct * 100)}%)`);
       const pMiss = rows.filter((r) => tg && (r.t.status === 'logged') && r.t.protein < tg.protein_floor).length;
