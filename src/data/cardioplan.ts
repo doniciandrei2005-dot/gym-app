@@ -81,9 +81,13 @@ export function workoutOf(c: Cardio, workouts: Workout[]): Workout | null {
 }
 export const hrOf = (w: Workout | null): Hr[] => (w?.hr ?? []).map(([t, v]) => ({ t: t * 1000, v }));
 
-/** The Watch entry an interval ride you are logging already has: same day, still a plain ride from Health; the hardest one. */
-export function watchTwin(cardio: Cardio[], date: string, times?: { from: number; to: number } | null): Cardio | null {
-  const xs = cardio.filter((c) => c.source === 'health' && c.kind === 'easy' && c.date === date && c.modality === 'bike');
+/**
+ * The Watch entry a session you are logging already has: same day and type, still untouched. The hardest one for
+ * intervals, the longest for an easy session (`easy`).
+ */
+export function watchTwin(cardio: Cardio[], date: string, times?: { from: number; to: number } | null, modality = 'bike', easy = false): Cardio | null {
+  const xs = cardio.filter((c) => c.source === 'health' && c.kind === 'easy' && !c.details && c.date === date && c.modality === modality);
+  if (easy && !times) return xs.sort((a, b) => (b.minutes ?? 0) - (a.minutes ?? 0))[0] ?? null;
   const fits = times ? xs.filter((c) => ms(c.started_at) < times.to && ms(c.started_at) + (c.minutes ?? 0) * 60000 > times.from) : xs.filter((c) => (c.minutes ?? 0) >= 20);
   return fits.sort((a, b) => (b.hr_peak ?? 0) - (a.hr_peak ?? 0))[0] ?? null;
 }

@@ -1,4 +1,5 @@
 // Every number the app tracks, as dated series for Progress (rules/metrics.ts reads them).
+import { kmOf, metresPerBeat, typeOf } from '../rules/cardiotypes';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Settings } from '../config/defaults';
 import { bodyweightLookup, bodyweightToday, type TrainingData } from './training';
@@ -162,8 +163,13 @@ export function buildMetrics({ s, t, b, log, f, workouts, strains, today }: {
       C('cardioscore', 'Fitness', 'Weekly cardio score', 'pts', 1, perWeek(wk, (w) => points.filter((p) => inWeek(p.date, w)).reduce((n, p) => n + p.y, 0)), 'Points from minutes and heart rate; hard minutes count far more. Everyday walks are left out.', f0, true);
     }
     C('cardio', 'Movement', 'Cardio minutes a week', 'min', 1, perWeek(wk, (w) => rides.filter((c) => inWeek(c.date, w)).reduce((n, c) => n + (c.minutes ?? 0), 0)), 'Logged cardio.', f0, true);
+    C('cardiokm', 'Movement', 'Cardio distance a week', 'km', 1, perWeek(wk, (w) => rides.filter((c) => inWeek(c.date, w)).reduce((n, c) => n + (kmOf(c) ?? 0), 0)), 'Walks, runs, rides and rows together: typed, or from your Watch.', f1, true);
+    for (const k of ['run', 'walk', 'row'] as const) {
+      const own = rides.filter((c) => c.kind === 'easy' && typeOf(c.modality).key === k);
+      C(`mpb-${k}`, 'Fitness', `${typeOf(k).title}: metres per beat`, 'm', 1, own.flatMap((c) => { const y = metresPerBeat(c, rest); return y === null ? [] : [{ date: c.date, y }]; }), 'Metres for each heartbeat above resting. Up over months means fitter; hills and heat push it down.', f2);
+    }
     C('vo2', 'Fitness', 'VO2max', 'ml/kg/min', 1, log.vo2.map((x) => ({ date: x.date, y: x.value })).sort((a, c) => a.date.localeCompare(c.date)), 'From your Watch. It moves slowly: look at months.', f1);
-    C('watts', 'Fitness', '4x4 hard watts', 'W', 1, log.cardio.filter((c) => c.kind === '4x4' && c.hard_watts).map((c) => ({ date: c.date, y: c.hard_watts! })), 'Power in the hard intervals of each 4x4.');
+    C('watts', 'Fitness', 'Bike 4x4 hard watts', 'W', 1, log.cardio.filter((c) => c.kind === '4x4' && c.hard_watts).map((c) => ({ date: c.date, y: c.hard_watts! })), 'Power in the hard intervals of each 4x4.');
     const eff = wattsPerBeat(log.cardio, rest);
     C('wpb', 'Fitness', 'Watts per beat above resting', 'W/bpm', 1, eff.map((x) => ({ date: x.date, y: x.wpb })), 'Hard watts for each heartbeat above resting, per 4x4. Up over months means fitter.', f2);
     C('climb', 'Fitness', 'Heart rate climb in a 4x4', 'bpm', -1, eff.map((x) => ({ date: x.date, y: x.climb })), 'Last peak minus the first. A smaller climb at the same watts means you hold the effort better.');

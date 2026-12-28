@@ -109,7 +109,7 @@ export function ruleActions(card: Scorecard, s: Settings, protein: number | null
   for (const n of card.deload) out.push(`${n}: deload watch. Check sleep and illness, then one lighter session with half the sets`);
   for (const n of card.stalled) out.push(`${n}: stalled. Hold the weight and add reps (or rest-pause); next, move it earlier; then swap the variation`);
   if (card.food && card.food.proteinMisses >= 2 && protein) out.push(`Protein at or over ${protein} g every day (missed on ${card.food.proteinMisses} days)`);
-  if (card.cardio.fourByFour === 0) out.push('One 4x4 on the bike, not on legs day or the day before');
+  if (card.cardio.fourByFour === 0) out.push('One hard cardio session, not on legs day or the day before');
   const next = addDays(card.to, 1), end = addDays(next, 6);
   const due = dueDates(s.body, end).find((d) => d >= next && d <= end);
   if (due) out.push(`Check-in on ${fmtDay(due, false)}: tape and photos, fasted, after the toilet`);
@@ -125,7 +125,7 @@ export function ruleActions(card: Scorecard, s: Settings, protein: number | null
  *  from what you logged; other actions (protein, a lift) return null, because only the week's end can tell. */
 export function actionDone(text: string, x: { monday: string; today: string; cardio: { date: string; kind: string }[]; checkins: CheckinRow[]; targets: Target[]; s: Settings }): boolean | null {
   const sunday = addDays(x.monday, 6);
-  if (text.startsWith('One 4x4')) return x.cardio.some((c) => c.date >= x.monday && c.date <= sunday && isHardKind(c.kind));
+  if (/^One (4x4|hard cardio)/.test(text)) return x.cardio.some((c) => c.date >= x.monday && c.date <= sunday && isHardKind(c.kind));
   if (text.startsWith('Check-in on ')) {
     const due = dueDates(x.s.body, sunday).find((d) => d >= x.monday && d <= sunday);
     if (!due) return null;

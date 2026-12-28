@@ -33,8 +33,7 @@ import { EMPTY_WHEN_DONE, nextUp, openTodo, type Todo, type TodoKey } from '../r
 import { countsAs } from '../rules/cardioplan';
 import { weekStart } from '../rules/stats';
 import { PlanWeek } from './today/PlanWeek';
-import { nextWatts } from '../rules/cardio';
-import { cardioPlanFor, fourByFourOf, maxHrOf, restHr } from '../data/cardioplan';
+import { cardioPlanFor, maxHrOf, restHr } from '../data/cardioplan';
 import { SleepCard } from './today/SleepSteps';
 import { AutoTags, DrinksCard, drinksIdle } from './today/Drinks';
 import { FoodGap } from './today/FoodGap';
@@ -200,7 +199,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     on('due') && (checkedIn ? { key: 'due', label: 'Tape and photos', state: 'done' } : due && ['soon', 'today', 'late'].includes(due.state) && { key: 'due', label: 'Tape and photos', detail: due.state === 'late' ? `Was due ${fmtDay(due.date, false)}` : due.state === 'today' ? 'Due today' : `Due ${fmtDay(due.date, false)}`, state: due.state === 'soon' ? 'soft' : 'todo' }),
     on('next') && (active ? { key: 'session', label: `${dayName(active.dayType)} in progress`, state: 'todo' } : doneToday.length ? { key: 'session', label: `${doneToday.map((x) => dayName(x.day_type)).join(' + ')} done`, state: 'done' }
       : next && { key: 'session', label: dayName(next.dayType), detail: restDay ? 'Rest is better today' : pace !== null && plannedSets ? `About ${Math.round(pace * plannedSets)} min` : 'Today\'s session', state: restDay ? 'soft' : 'todo' }),
-    on('cardio') && (rode ? { key: 'ride', label: 'Ride done', state: 'done' } : rides?.today && { key: 'ride', label: rides.today === 'hard' ? '4x4 ride' : 'Easy ride', detail: rides.today === 'hard' ? 'Best day for the hard one' : '20 to 45 min, talking pace', state: 'todo' }),
+    on('cardio') && (rode ? { key: 'ride', label: 'Cardio done', state: 'done' } : rides?.today && { key: 'ride', label: rides.today === 'hard' ? 'Hard cardio' : 'Easy cardio', detail: rides.today === 'hard' ? 'Best day for the hard one' : '20 to 45 min, talking pace', state: 'todo' }),
     !!f && !!openCheck(today, s.nutrition.targetCheck, f.targets, flagged)?.open && { key: 'target', label: 'Calorie target check', detail: 'Ready: takes a minute', state: 'todo' },
     sunday && (s.training.weekPlanned === nextMonday ? { key: 'plan', label: 'Next week planned', state: 'done' } : { key: 'plan', label: 'Plan next week', detail: 'Rest days, rides, parties and trips', state: 'todo' }),
     !!f && { key: 'creatine', label: foodDay?.creatine ? 'Creatine' : 'Take creatine', state: foodDay?.creatine ? 'done' : 'todo' },
@@ -520,12 +519,11 @@ function CheckinDue({ s, log }: { s: Settings; log: BodyLog | null }) {
 function CardioCard({ s, log, t, b }: { s: Settings; log: BodyLog | null; t: TrainingData | null; b: BodyData }) {
   const plan = cardioPlanFor(s, t, b, log);
   if (!plan?.today) return null;
-  const w = nextWatts(log!.cardio, fourByFourOf(s, log!.cardio), localDate()).watts;
   return (
     <section class="card next" onClick={() => go('cardio')}>
       <div>
         <div class="muted small">Cardio</div>
-        <div class="next-day">{plan.today === 'hard' ? `4x4${w ? ` at ${w} W` : ''}` : 'Easy ride'}</div>
+        <div class="next-day">{plan.today === 'hard' ? 'Hard cardio, your pick' : 'Easy cardio, your pick'}</div>
         <div class="muted small">{plan.text}</div>
       </div>
       <button class="primary pill">Open</button>

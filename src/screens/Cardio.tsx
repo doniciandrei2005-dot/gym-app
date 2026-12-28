@@ -1,4 +1,5 @@
-// Cardio tab: four big numbers, this week's rides around your lifting, the interval timer, history and settings.
+// Cardio tab: four big numbers, this week's sessions around your lifting, the workout picker with its timer (any machine,
+// easy or intervals, nothing preselected), history and settings.
 // The charts and numbers themselves are in cardio/fitness.tsx.
 import { takeQuick } from '../lib/quick';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -10,10 +11,11 @@ import { useBody, type BodyData } from '../data/body';
 import { loadWorkouts, loadRestHr, type Workout } from '../data/strain';
 import { CARDIO_WEEKS, cardioPlanFor, fourByFourOf, weightOn, workoutOf, hrOf, maxHrOf, restHr, storeRestHr, ageOf } from '../data/cardioplan';
 import { save, patch, softDelete } from '../data/outbox';
-import { nextWatts, nextShortWatts, hrCheck, clash, legWord, sprintReps, last4x4, isClean, isHardKind, isMaxTest, bandOf, stepsSummary } from '../rules/cardio';
-import { zoneMinutes, readIntervals, findIntervals, checkWatts, checkDue, effortOf, hrMaxForAge } from '../rules/cardiofit';
+import { FORMATS, nextWatts, hrCheck, clash, legWord, sprintReps, last4x4, isClean, isHardKind, isMaxTest, bandOf, stepsSummary, type HardKind } from '../rules/cardio';
+import { zoneMinutes, readIntervals, findIntervals, checkWatts, checkDue, effortOf, hrMaxForAge, zoneEdges } from '../rules/cardiofit';
 import { minutesAbove } from '../rules/cardiostats';
-import { maxTestSteps, timerSteps, totalSec, countsAs, SHORT, GOALS, BUILD_WEEKS, type Goal } from '../rules/cardioplan';
+import { clock, climbOf, EASY_MIN, hardOf, kmOf, kmText, nextTarget, paceText, speedOf, targetText, typeOf, TYPES, wattsSplit, type TypeKey } from '../rules/cardiotypes';
+import { easySteps, maxTestSteps, timerSteps, totalSec, countsAs, SHORT, GOALS, BUILD_WEEKS, type Goal } from '../rules/cardioplan';
 import { restOf } from '../rules/strain';
 import { weekStart } from '../rules/stats';
 import { addDays, localDate, fmtDay, uuid } from '../lib/dates';
@@ -21,6 +23,7 @@ import { Info, Sheet, Switch, Loading } from './ui';
 import { BarChart } from './stats/charts';
 import { Ride, savedRide, startRide, type RideState } from './cardio/Ride';
 import { AfterHardCard, cardioNumbers, Fitness, FitSheet, Records, Score, Tiles, useScore, Zones, type View } from './cardio/fitness';
+import { TypesCard } from './cardio/types';
 import { RideGraph, type RideHr } from './cardio/graph';
 import { LogSheet, KIND, num, str, type FormSpec } from './cardio/LogSheet';
 
@@ -45,17 +48,20 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
   const today = localDate();
   const fb = fourByFourOf(s, log.cardio), sp = s.cardio.sprint, sex = s.profile.sex;
   const sessions = t?.sessions ?? [];
-  const [form, setForm] = useState<FormSpec | null>(() => takeQuick('cardio') ? { kind: 'easy' } : null);
+  const [form, setForm] = useState<FormSpec | null>(() => takeQuick('cardio') ? { kind: '' } : null);
   const [ride, setRide] = useState<RideState | null>(savedRide);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [rest, setRest] = useState(restHr);
-  const [mode, setMode] = useState<'4x4' | 'short'>('4x4');
+  // The workout to start: nothing is preselected (his choice, 28 Dec).
+  const [kind, setKind] = useState<HardKind | 'easy' | null>(null);
+  const [mach, setMach] = useState<TypeKey | null>(null);
+  const [mins, setMins] = useState<number | null>(null);
   const [withCheck, setWithCheck] = useState(false);
   const [sel, setSel] = useState<CardioRow | null>(null);
   const [vo2Open, setVo2Open] = useState(false);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [all, setAll] = useState(false);
-  const [show, setShow] = useState<Group>('all');
+  const [show, setShow] = useState<TypeKey | 'all'>('all');
   const [tile, setTile] = useState<View | null>(null);
   const [testOpen, setTestOpen] = useState(false);
   const [testErr, setTestErr] = useState('');
@@ -68,8 +74,10 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
   }, []);
   const max = maxHrOf(s, log.cardio);
   const plan = useMemo(() => cardioPlanFor(s, t, b, log), [s, t, b, log, rest]);
-  const nw = nextWatts(log.cardio, fb, today), ns = nextShortWatts(log.cardio, fb, SHORT.sets);
-  const cur = mode === 'short' ? ns : nw;
+  const nw = nextWatts(log.cardio, fb, today);
+  const next = (t: TypeKey, k: HardKind) => nextTarget(log.cardio, t, k, { fb, today, kg: weightOn(b, today), sex });
+  const type = mach ? typeOf(mach) : null, hard = kind && kind !== 'easy' ? kind : null;
+  const cur = mach && hard ? next(mach, hard) : null;
 
   /** Intervals of a ride from its Watch readings: at the timer's times, else found in the readings. */
   const watchIntervals = (c: CardioRow) => {
@@ -77,7 +85,10 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
     if (!hr.length) return null;
     const timed = c.intervals.filter((i) => i.from && i.to).map((i) => ({ from: i.from!, to: i.to! }));
     const win = timed.length && timed.length === c.intervals.length ? timed
-      : c.kind === 'short' ? findIntervals(hr, SHORT.sets, (SHORT.reps * 45 - 15) / 60, SHORT.restMin) : findIntervals(hr, fb.intervals, fb.hardMin, fb.easyMin);
+      : c.kind === 'short' ? findIntervals(hr, SHORT.sets, (SHORT.reps * 45 - 15) / 60, SHORT.restMin)
+      : c.kind === 'eight' ? findIntervals(hr, FORMATS.eight.n, FORMATS.eight.hardMin, FORMATS.eight.easyMin)
+      // Minute-long bursts and a single interval can't be found without the timer's times: heart rate lags too much.
+      : c.kind === 'ten' || c.kind === 'one' ? null : findIntervals(hr, fb.intervals, fb.hardMin, fb.easyMin);
     return win ? readIntervals(hr, win) : null;
   };
 
@@ -106,15 +117,24 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
     if (changed) update({ ...log, cardio });
   }, [workouts, log.cardio]);
 
-  // Watch rides that look like a 4x4 but are saved as a plain ride.
-  const found = useMemo(() => log.cardio.filter((c) => c.source === 'health' && c.kind === 'easy' && c.modality === 'bike' && c.date >= addDays(today, -21)
+  // Watch workouts that look like a 4x4 but are saved as a plain one. A walk only when it got really hard.
+  const found = useMemo(() => log.cardio.filter((c) => c.source === 'health' && c.kind === 'easy' && c.modality !== 'swim' && (c.modality !== 'walk' || (!!max && (c.hr_peak ?? 0) >= 0.8 * max)) && c.date >= addDays(today, -21)
     && !log.cardio.some((o) => o.id !== c.id && isHardKind(o.kind) && o.date === c.date))
     .flatMap((c) => { const w = watchIntervals(c); return w && w.length === fb.intervals ? [{ c, w }] : []; }), [workouts, log.cardio]);
 
   const due = checkDue(log.cardio, today);
   const kg = weightOn(b, today);
   const cw = checkWatts(log.cardio, kg, max, rest, sex);
-  const steps = timerSteps(mode, fb, cur.watts, due && withCheck ? cw : null);
+  const zone = max ? zoneEdges(max, rest) : null;
+  const check = mach === 'bike' && hard && due && withCheck ? cw : null;
+  const steps = !type ? null : hard ? timerSteps(hard, fb, mach === 'bike' ? cur!.value : null, check, mach === 'bike' ? undefined : { target: cur!.value !== null ? targetText(type, cur!.value) : null, light: type.light })
+    : kind === 'easy' && mins ? easySteps(mins, zone) : null;
+  const total = steps ? Math.round(totalSec(steps) / 60) : 0;
+  const lastEasy = kind === 'easy' && mach ? [...log.cardio].reverse().find((c) => c.kind === 'easy' && typeOf(c.modality).key === mach && (c.minutes ?? 0) >= 10) ?? null : null;
+  /** The next workout starts from an empty choice again. */
+  const clearPick = () => { setKind(null); setMach(null); setMins(null); };
+  const pickKind = (k: HardKind | 'easy') => { setKind(kind === k ? null : k); if (k !== 'easy' && mach && !typeOf(mach).formats.includes(k)) setMach(null); };
+  const pickMach = (m: TypeKey) => { setMach(mach === m ? null : m); if (hard && !typeOf(m).formats.includes(hard)) setKind(null); };
   const n = useMemo(() => cardioNumbers({ log, b, workouts, max, rest, sex, fb }), [log, b, workouts, max, rest, sex, s]);
   const score = useScore(log, workouts, max, rest, sex, monday, today);
   const st = stepsSummary(log.steps ?? [], today, s.cardio.steps.dailyGoal);
@@ -123,7 +143,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
   const last = last4x4(log.cardio);
   if (last && !isClean(last, fb) && hrCheck(last, fb) === 'high') notes.push(`Peak HR went over ${fb.hrBand!.max} in the last interval: keep the watts, ease the cadence if you fade.`);
   const clashes = log.cardio.filter((c) => c.date >= addDays(today, -28) && clash(c, sessions, fb));
-  if (clashes.length) notes.push(clashes.length > 1 ? `${clashes.length} of your hard rides in the last 4 weeks were on or the day before legs: move them to keep legs fresh.` : 'One hard ride in the last 4 weeks was on or the day before legs.');
+  if (clashes.length) notes.push(clashes.length > 1 ? `${clashes.length} of your hard sessions in the last 4 weeks were on or the day before legs: move them to keep legs fresh.` : 'One hard session in the last 4 weeks was on or the day before legs.');
   if (s.cardio.goal === 'build' && s.cardio.goalSince && today >= addDays(s.cardio.goalSince, BUILD_WEEKS * 7)) notes.push(`${BUILD_WEEKS} weeks of building are done. Switch the goal back to Hold in Settings when you want more room for lifting.`);
   if (st.avg7 !== null && st.prev7 !== null && st.avg7 < st.prev7 * 0.85) notes.push(`Steps are down ${Math.round((1 - st.avg7 / st.prev7) * 100)}% on the week before (${st.avg7.toLocaleString('en-GB')} a day): add a walk after meals.`);
   else if (st.avg7 !== null && st.goal !== null && s.cardio.steps.dailyGoal !== null && st.avg7 < st.goal) notes.push(`Steps average ${st.avg7.toLocaleString('en-GB')}, under your ${st.goal.toLocaleString('en-GB')} goal.`);
@@ -132,7 +152,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
     const hr = hrOf(workoutOf(c, workouts));
     const iv = isHardKind(c.kind) ? watchIntervals(c) : null;
     // The ride before it of the same kind that also has Watch readings.
-    const before = !isHardKind(c.kind) ? null : [...log.cardio].reverse().find((o) => o.id !== c.id && o.kind === c.kind && o.date < c.date && hrOf(workoutOf(o, workouts)).length >= 5) ?? null;
+    const before = !isHardKind(c.kind) ? null : [...log.cardio].reverse().find((o) => o.id !== c.id && o.kind === c.kind && typeOf(o.modality).key === typeOf(c.modality).key && o.date < c.date && hrOf(workoutOf(o, workouts)).length >= 5) ?? null;
     const prev: RideHr | null = before && { hr: hrOf(workoutOf(before, workouts)), windows: watchIntervals(before) ?? [] };
     return { hr, zones: max ? zoneMinutes(hr, max, rest) : null, iv, prev: prev?.windows.length && iv ? prev : null, prevDate: before?.date ?? '',
       m85: max ? minutesAbove(hr, 0.85 * max) : null, m90: max ? minutesAbove(hr, 0.9 * max) : null };
@@ -145,8 +165,8 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
     if (use) { try { await saveSettings({ profile: { hrMax: askTest!.hr_peak } }); } catch { return setTestErr('That needs a connection. Try again in a moment.'); } onCfg(s.cardio, askTest!.hr_peak); }
     localStorage.setItem(TEST_KEY, askTest!.id); setSeenTest(askTest!.id);
   };
-  const groups = GROUPS.filter(([k]) => k === 'all' || log.cardio.some((c) => groupOf(c) === k));
-  const hist = [...log.cardio].reverse().filter((c) => show === 'all' || groupOf(c) === show);
+  const groups = [...TYPES.map((x) => x.key), 'other' as TypeKey].filter((k) => log.cardio.some((c) => typeOf(c.modality).key === k));
+  const hist = [...log.cardio].reverse().filter((c) => show === 'all' || typeOf(c.modality).key === show);
   const detail = sel ? open(sel) : null;
 
   if (ride) {
@@ -171,13 +191,13 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
       )}
       <section class={'card' + (plan?.today === 'hard' ? ' hero v-train' : '')}>
         <div class="card-head">
-          <h2 class="card-title">{plan?.today === 'hard' ? 'Hard ride today' : plan?.today === 'easy' ? 'Easy ride today' : 'This week'}</h2>
+          <h2 class="card-title">{plan?.today === 'hard' ? 'Hard cardio today' : plan?.today === 'easy' ? 'Easy cardio today' : 'This week'}</h2>
           <button class="link" onClick={() => setCfgOpen(true)}>Settings</button>
         </div>
         {plan && <p class="hero-reason" style="margin-top:0">{plan.text}</p>}
         {plan && (
           <>
-            <div class="cweek" role="img" aria-label={`Hard rides ${plan.done.hard} of ${plan.goal.hard}, sessions ${plan.done.total} of ${plan.goal.total}`}>
+            <div class="cweek" role="img" aria-label={`Hard sessions ${plan.done.hard} of ${plan.goal.hard}, sessions ${plan.done.total} of ${plan.goal.total}`}>
               {[...Array(7).keys()].map((i) => {
                 const d = addDays(monday, i);
                 const did = log.cardio.filter((c) => c.date === d).map((c) => countsAs(c, max, rest)).filter(Boolean).sort((a) => (a === 'hard' ? -1 : 1))[0] ?? null;
@@ -185,23 +205,36 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
                 return <span class={`cday${d === today ? ' now' : ''}${did ? ' did ' + did : p ? ' plan ' + p : ''}`}><small>{WD[i]}</small><b>{did ? '✓' : ''}</b><small>{did ?? p ?? ''}</small></span>;
               })}
             </div>
-            <p class="hint">Hard rides {plan.done.hard} of {plan.goal.hard}, sessions {plan.done.total} of {plan.goal.total}. ✓ is done, outlined is planned.</p>
+            <p class="hint">Hard {plan.done.hard} of {plan.goal.hard}, all sessions {plan.done.total} of {plan.goal.total}. ✓ is done, outlined is planned.</p>
           </>
         )}
-        <div class="segmented small-seg">
-          <button class={mode === '4x4' ? 'seg on' : 'seg'} onClick={() => setMode('4x4')}>4x4</button>
-          <button class={mode === 'short' ? 'seg on' : 'seg'} onClick={() => setMode('short')}>30/15 (to try)</button>
+        <div class="pick">
+          <span class="pick-l">Workout</span>
+          <div class="chips">
+            <button class={kind === 'easy' ? 'chip on' : 'chip'} aria-pressed={kind === 'easy'} onClick={() => pickKind('easy')}>Easy</button>
+            {(Object.keys(FORMATS) as HardKind[]).map((k) => <button class={kind === k ? 'chip on' : 'chip'} aria-pressed={kind === k} onClick={() => pickKind(k)}>{FORMATS[k].name}</button>)}
+          </div>
+          <span class="pick-l">Machine</span>
+          <div class="chips">{TYPES.map((x) => <button class={mach === x.key ? 'chip on' : 'chip'} aria-pressed={mach === x.key} onClick={() => pickMach(x.key)}>{x.label}</button>)}</div>
+          {kind === 'easy' && mach !== 'swim' && <><span class="pick-l">Minutes</span><div class="chips">{EASY_MIN.map((m) => <button class={mins === m ? 'chip on' : 'chip'} aria-pressed={mins === m} onClick={() => setMins(mins === m ? null : m)}>{m}</button>)}</div></>}
         </div>
-        {cur.watts !== null ? (
-          <p class="plan-line">
-            {mode === '4x4'
-              ? <>{fb.intervals} × {fb.hardMin} min at <strong>{cur.watts} W</strong>{fb.hrBand ? `, peak HR ${fb.hrBand.min}-${fb.hrBand.max}` : ''}, {fb.easyMin} min easy between.</>
-              : <>{SHORT.sets} sets of {SHORT.reps} × {SHORT.hardSec} s at <strong>{cur.watts} W</strong> with {SHORT.easySec} s easy, {SHORT.restMin} min between sets.</>}
-            {' '}About {Math.round(totalSec(steps) / 60)} min with warm-up and cool-down. <span class="muted">{cur.reason}.</span>
-          </p>
-        ) : <p class="note">Set your start watts in Settings to get a plan.</p>}
-        {due && <Switch label="Add the monthly bike check" hint={`6 steady min at ${cw} W in the warm-up, for a VO2max estimate`} checked={withCheck} onChange={setWithCheck} />}
-        <button class="secondary ride-go" onClick={() => setForm({ kind: plan?.today === 'easy' ? 'easy' : mode })}>Log by hand</button>
+        {!kind && !mach && <p class="note">Pick a workout and a machine to see the plan and start the timer.</p>}
+        {kind && !mach && <p class="note">{hard ? `${formatText(hard, fb)} ${FORMATS[hard].about}` : 'One steady block at a pace where you can still talk.'} Now pick a machine.</p>}
+        {!kind && mach && <p class="note">Now pick a workout for the {type!.label.toLowerCase()}.</p>}
+        {type && hard && (
+          <>
+            <p class="plan-line">{formatText(hard, fb)}{cur!.value !== null && <> Hard part at <strong>{targetText(type, cur!.value)}</strong>{type.target?.split ? ` (${cur!.value} W)` : ''}.</>}{fb.hrBand ? ` Heart rate ${fb.hrBand.min}-${fb.hrBand.max} by the end of ${hard === 'one' ? 'it' : 'the last one'}.` : ''} About {total} min in all.</p>
+            <p class="note">{cur!.reason}. {type.how}</p>
+          </>
+        )}
+        {type && kind === 'easy' && (
+          <>
+            <p class="plan-line">{mach === 'swim' ? 'Start it on your Watch and it shows up here by itself.' : mins ? `${mins} min, start and end gently.` : 'Pick how long.'}{zone ? <> Heart rate <strong>{zone.moderate}-{zone.hard - 1}</strong>, you can still talk.</> : ' Keep a pace where you can still talk.'}</p>
+            <p class="note">{type.easy}{lastEasy ? ` Last time: ${line(lastEasy)}.` : ''}</p>
+          </>
+        )}
+        {mach === 'bike' && hard && due && <Switch label="Add the monthly bike check" hint={`6 steady min at ${cw} W in the warm-up, for a VO2max estimate`} checked={withCheck} onChange={setWithCheck} />}
+        <button class="secondary ride-go" onClick={() => setForm({ kind: kind ?? '', type: mach ?? undefined })}>Log by hand</button>
       </section>
 
       {found.length > 0 && (
@@ -209,10 +242,10 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
           <h2 class="card-title">Was this a 4x4?</h2>
           {found.map(({ c, w }) => (
             <div class="list-row">
-              <span><strong>Ride</strong> <span class="muted">{fmtDay(c.date)}</span>
+              <span><strong>{typeOf(c.modality).title}</strong> <span class="muted">{fmtDay(c.date)}</span>
                 <small class="muted block">{w.length} intervals, peaks {w.map((x) => x.peak).join('/')}</small>
               </span>
-              <button class="primary pill" onClick={() => setForm({ kind: '4x4', row: c, found: w })}>Add watts</button>
+              <button class="primary pill" onClick={() => setForm({ kind: '4x4', row: c, found: w })}>Add details</button>
             </div>
           ))}
           <p class="hint">Your Watch's heart rate has the shape of a 4x4.</p>
@@ -223,13 +256,14 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
 
       <Score id="cardio-score" log={log} data={score} max={max} rest={rest} monday={monday} plan={plan} />
       <Fitness n={n} onAdd={() => setVo2Open(true)} />
+      <TypesCard log={log} b={b} fb={fb} max={max} rest={rest} sex={sex} today={today} />
       <Records log={log} fb={fb} b={b} today={today} />
       <AfterHardCard s={s} t={t} log={log} max={max} rest={rest} />
       <Steps log={log} today={today} st={st} hasGoal={s.cardio.steps.dailyGoal !== null} />
 
       <section class="card">
         <h2 class="card-title">History</h2>
-        {groups.length > 2 && <div class="segmented small-seg">{groups.map(([k, l]) => <button class={show === k ? 'seg on' : 'seg'} aria-pressed={show === k} onClick={() => { setShow(k); setAll(false); }}>{l}</button>)}</div>}
+        {groups.length > 1 && <div class="chips">{(['all', ...groups] as const).map((k) => <button class={show === k ? 'chip on' : 'chip'} aria-pressed={show === k} onClick={() => { setShow(k); setAll(false); }}>{k === 'all' ? 'All' : typeOf(k).plural}</button>)}</div>}
         {hist.slice(0, all ? 200 : 8).map((c) => {
           const cl = clash(c, sessions, fb);
           const eff = !isHardKind(c.kind) && c.kind !== 'sprint' && c.kind !== 'check' && !isMaxTest(c) && c.hr_avg && max ? effortOf(c.hr_avg, max, rest) : null;
@@ -240,7 +274,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
               </span>
               <span class="badges">
                 {eff && <span class="badge">{eff}</span>}
-                {c.kind === '4x4' && (isClean(c, fb) ? <span class="badge ok">clean</span> : <span class="badge">held</span>)}
+                {isHardKind(c.kind) && (isClean(c, fb) ? <span class="badge ok">clean</span> : <span class="badge">held</span>)}
                 {cl && <span class="badge warn">{cl}</span>}
               </span>
             </button>
@@ -251,7 +285,10 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
         {sp.enabled && <p class="hint">Sprint finisher after {sp.afterDays.join(' or ')}: {sprintReps(sp)} × {sp.seconds} s. It shows on the session summary.</p>}
       </section>
 
-      {cur.watts !== null && <div class="start-bar"><button class="primary big" onClick={() => setRide(startRide(mode, cur.watts, due && withCheck ? cw : null, steps))}>Start {mode === 'short' ? '30/15' : '4x4'}<small>{cur.watts} W, about {Math.round(totalSec(steps) / 60)} min</small></button></div>}
+      {type && steps && kind && mach !== 'swim' && (hard ? mach !== 'bike' || cur!.value !== null : true) && (
+        <div class="start-bar"><button class="primary big" onClick={() => { clearPick(); setRide(startRide(kind, mach === 'bike' && hard ? cur!.value : null, check, steps, type.key, mach !== 'bike' && hard ? cur!.value : null)); }}>
+          Start {hard ? FORMATS[hard].name : 'easy'}, {type.label.toLowerCase()}<small>{cur?.value != null ? `${targetText(type, cur.value)}, ` : ''}about {total} min</small></button></div>
+      )}
 
       {tile && <FitSheet view={tile} n={n} onAdd={() => { setTile(null); setVo2Open(true); }} onClose={() => setTile(null)} />}
       {testOpen && (
@@ -267,7 +304,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
           <button class="primary" onClick={() => { setTestOpen(false); setRide(startRide('max', nw.watts, null, maxTestSteps(fb, nw.watts))); }}>Start the test</button>
         </Sheet>
       )}
-      {form && <LogSheet s={s} log={log} update={update} spec={form} watts={{ '4x4': nw.watts, short: ns.watts }} onClose={() => setForm(null)} />}
+      {form && <LogSheet s={s} log={log} update={update} spec={form} next={next} onClose={() => setForm(null)} />}
       {sel && detail && (
         <Sheet title={`${title(sel)}, ${fmtDay(sel.date, false)}`} onClose={() => setSel(null)}>
           <p>{line(sel)}</p>
@@ -276,14 +313,14 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
           {detail.m85 !== null && (isHardKind(sel.kind) || detail.m85 > 0) && <p class="note">Near your max: {Math.round(detail.m85)} min above 85%, {Math.round(detail.m90 ?? 0)} min above 90%.</p>}
           {sel.intervals.length > 0 && isHardKind(sel.kind) && (
             <table class="tape-table">
-              <thead><tr><th>#</th><th>W</th><th>peak HR</th><th>drop, 1 min</th><th>arm help</th></tr></thead>
-              <tbody>{sel.intervals.map((i, k) => <tr><td>{i.n}</td><td>{i.watts ?? sel.hard_watts ?? '–'}</td><td>{i.peak_hr ?? '–'}</td>
+              <thead><tr><th>#</th><th>{sel.hard_watts !== null ? 'W' : 'target'}</th><th>peak HR</th><th>drop, 1 min</th><th>{typeOf(sel.modality).help.toLowerCase()}</th></tr></thead>
+              <tbody>{sel.intervals.map((i, k) => <tr><td>{i.n}</td><td>{i.watts ?? sel.hard_watts ?? (sel.details?.target ? shortTarget(sel) : '–')}</td><td>{i.peak_hr ?? '–'}</td>
                 <td>{detail.iv && detail.iv.length === sel.intervals.length && detail.iv[k].drop !== null ? detail.iv[k].drop : i.drop ?? '–'}</td><td>{i.arm_help ? 'yes' : ''}</td></tr>)}</tbody>
             </table>
           )}
-          {clash(sel, sessions, fb) && <p class="note">{clash(sel, sessions, fb)}: a hard ride here takes from your legs session.</p>}
+          {clash(sel, sessions, fb) && <p class="note">{clash(sel, sessions, fb)}: a hard session here takes from your legs workout.</p>}
           {sel.note && sel.source !== 'health' && <p class="note">{sel.note}</p>}
-          {sel.source === 'health' && sel.kind === 'easy' && sel.modality === 'bike' && <button class="link" onClick={() => { setForm({ kind: '4x4', row: sel, found: watchIntervals(sel) ?? undefined }); setSel(null); }}>This was a 4x4: add watts</button>}
+          {sel.source === 'health' && sel.kind === 'easy' && typeOf(sel.modality).formats.length > 0 && <button class="link" onClick={() => { setForm({ kind: '4x4', row: sel, found: watchIntervals(sel) ?? undefined }); setSel(null); }}>This was a 4x4: add details</button>}
           <div class="row-gap">
             {sel.kind !== 'check' && <button class="secondary" onClick={() => { setForm({ kind: sel.kind, row: sel }); setSel(null); }}>Edit</button>}
             <button class="secondary danger" onClick={() => { softDelete('cardio_sessions', sel.id); update({ ...log, cardio: log.cardio.filter((x) => x.id !== sel.id) }); setSel(null); }}>Delete</button>
@@ -297,18 +334,35 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
 }
 
 const TEST_KEY = 'gym:maxtest-answered';
-type Group = 'all' | 'rides' | 'runs' | 'walks' | 'other';
-const GROUPS: [Group, string][] = [['all', 'All'], ['rides', 'Rides'], ['runs', 'Runs'], ['walks', 'Walks'], ['other', 'Other']];
-const groupOf = (c: CardioRow): Group => (c.modality === 'walk' ? 'walks' : c.modality === 'run' ? 'runs' : c.modality === 'bike' || isHardKind(c.kind) || c.kind === 'sprint' || c.kind === 'check' ? 'rides' : 'other');
-const MOD: Record<string, string> = { walk: 'Walk', run: 'Run', bike: 'Ride', row: 'Row', swim: 'Swim', elliptical: 'Elliptical', stairs: 'Stairs' };
-const title = (c: CardioRow) => (isMaxTest(c) ? 'Max heart rate test' : c.kind === 'easy' && c.modality ? MOD[c.modality] ?? 'Cardio' : KIND[c.kind] ?? c.kind);
+/** "4 x 4 min hard, 3 min easy between." */
+function formatText(k: HardKind, fb: Cfg['fourByFour']): string {
+  if (k === 'short') return `${SHORT.sets} sets of ${SHORT.reps} × ${SHORT.hardSec} s hard, ${SHORT.easySec} s easy, ${SHORT.restMin} min between sets.`;
+  const f = k === '4x4' ? { n: fb.intervals, hardMin: fb.hardMin, easyMin: fb.easyMin } : FORMATS[k];
+  return `${f.n} × ${f.hardMin} min hard${f.n > 1 ? `, ${f.easyMin} min easy between` : ''}.`;
+}
+const shortTarget = (c: CardioRow) => { const t = typeOf(c.modality); return t.target?.split ? clock(wattsSplit(hardOf(c)!)) : `${hardOf(c)}${t.target?.unit === '%' ? '%' : ''}`; };
+const title = (c: CardioRow) => {
+  const t = typeOf(c.modality);
+  if (isMaxTest(c)) return 'Max heart rate test';
+  if (isHardKind(c.kind) || c.kind === 'sprint') return t.key === 'bike' ? KIND[c.kind] : `${KIND[c.kind]}, ${t.label.toLowerCase()}`;
+  if (c.kind !== 'easy' || !c.modality) return KIND[c.kind] ?? c.kind;
+  return t.key === 'walk' && (c.details?.incline ?? 0) >= 3 ? 'Incline walk' : t.title;
+};
 
 function line(c: CardioRow): string {
-  const parts: string[] = [];
+  const parts: string[] = [], t = typeOf(c.modality), d = c.details, km = kmOf(c), v = speedOf(c), up = climbOf(c);
   if ((isHardKind(c.kind) || c.kind === 'check') && c.hard_watts !== null) parts.push(`${c.hard_watts} W`);
+  if (isHardKind(c.kind) && d?.target) parts.push(targetText(t, d.target));
   if (isHardKind(c.kind) && c.intervals.some((i) => i.peak_hr)) parts.push('peaks ' + c.intervals.map((i) => i.peak_hr ?? '–').join('/'));
   if (c.kind === 'sprint' && c.intervals.length) parts.push(`${c.intervals.length} sprints`);
+  if (km) parts.push(kmText(t.key, km));
   if (c.minutes) parts.push(`${Math.round(c.minutes)} min`);
+  if (v && c.kind === 'easy') parts.push(paceText(t.key, v));
+  if (d?.level) parts.push(`level ${d.level}`);
+  if (d?.incline) parts.push(`${d.incline}% incline`);
+  if (d?.floors) parts.push(`${d.floors} floors`);
+  if (d?.watts) parts.push(`${d.watts} W`);
+  if (up) parts.push(`${up} m up`);
   if (c.hr_avg) parts.push(c.kind === 'check' ? `heart rate ${c.hr_avg}` : `avg HR ${c.hr_avg}`);
   if (c.kind === 'check' && !c.hr_avg) parts.push('heart rate comes with the next Watch sync');
   if (c.source === 'health' || c.health_ref?.startsWith('hae:')) parts.push('from your Watch');

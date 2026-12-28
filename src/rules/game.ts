@@ -7,6 +7,7 @@
 //   target check allows all earn 0.
 // - A reduced session (recovery or readiness check) or one stopped for symptoms, and a rest day the app asked for, count in full.
 // - Streaks count weeks, not days; sick, away and trip weeks pause them. XP is never taken away.
+import { isHardKind } from './cardio';
 import { addDays } from '../lib/dates';
 import type { Settings } from '../config/defaults';
 import type { Exercise } from './types';
@@ -160,7 +161,7 @@ export function computeGame(x: GameInput): GameState {
     const st = dueState(due, today, x.checkins, s.body);
     if (st.state === 'done' && st.checkin) checkinDays.add(st.checkin.date);
   }
-  const fourByFour = [...x.cardio].filter((c) => c.kind === '4x4' || c.kind === 'short').sort((a, b) => a.date.localeCompare(b.date));
+  const fourByFour = [...x.cardio].filter((c) => isHardKind(c.kind)).sort((a, b) => a.date.localeCompare(b.date));
   const first4x4OfWeek = new Set<string>();
   { const seen = new Set<string>(); for (const c of fourByFour) { const w = weekStart(c.date); if (!seen.has(w)) { seen.add(w); first4x4OfWeek.add(c.date); } } }
   const sprintDays = new Set(x.cardio.filter((c) => c.kind === 'sprint').map((c) => c.date));
@@ -216,7 +217,7 @@ export function computeGame(x: GameInput): GameState {
     if (r?.sleep_h != null && r.sleep_h >= s.recovery.shortSleepH) items.push({ key: 'sleep', label: `Slept ${s.recovery.shortSleepH} h+`, xp: g.xp.sleep });
     if (weighed.has(d)) items.push({ key: 'weigh', label: 'Weighed in', xp: g.xp.weighIn });
     if (creatine.has(d)) items.push({ key: 'creatine', label: 'Creatine', xp: g.xp.creatine });
-    if (first4x4OfWeek.has(d) && !(q && isRestVerdict(v))) items.push({ key: 'fourByFour', label: '4x4 on the bike', xp: g.xp.fourByFour });
+    if (first4x4OfWeek.has(d) && !(q && isRestVerdict(v))) items.push({ key: 'fourByFour', label: 'Hard cardio session', xp: g.xp.fourByFour });
     if (sprintDays.has(d)) items.push({ key: 'sprint', label: 'Sprint finisher', xp: g.xp.sprint });
     const capped = Math.min(g.dailyCap, items.reduce((a, i) => a + i.xp, 0));
     if (checkinDays.has(d)) items.push({ key: 'checkin', label: 'Check-in done', xp: g.xp.checkin });
@@ -262,7 +263,7 @@ export function computeGame(x: GameInput): GameState {
     if (hasTargets) optional.push({ key: 'food', label: 'Food on target on 5 days', target: 5 });
     optional.push({ key: 'sleep', label: `Sleep ${s.recovery.shortSleepH} h or more on 5 nights`, target: 5 });
     optional.push({ key: 'weigh', label: 'Weigh in on 4 mornings', target: 4 });
-    if (has4x4) optional.push({ key: 'fourByFour', label: 'One 4x4 on the bike', target: 1 });
+    if (has4x4) optional.push({ key: 'fourByFour', label: 'One hard cardio session', target: 1 });
     if (hasCreatine) optional.push({ key: 'creatine', label: 'Creatine every day', target: 7 });
     // Last week's weakest areas first; ties keep the order above.
     optional.sort((a, b) => (prevRatios[a.key] ?? 1) - (prevRatios[b.key] ?? 1));
@@ -434,7 +435,7 @@ function computeBadges(x: GameInput, start: string, days: GameDay[], weeks: Game
   for (const m of MILESTONES.pullup) add(`pullup-${m}`, 'Strength', `+${m} kg bodyweight lift`, `A set with ${m} kg added on a bodyweight lift`, pullFirst.get(m) ?? null, [Math.round(topPull), m]);
 
   const fb = x.cardio.filter((c) => c.kind === '4x4' && c.date >= start).sort((a, b) => a.date.localeCompare(b.date));
-  add('4x4-1', 'Cardio', 'First 4x4', 'Do a 4x4 on the bike', fb[0]?.date ?? null, null);
+  add('4x4-1', 'Cardio', 'First 4x4', 'Do a 4x4, on any machine', fb[0]?.date ?? null, null);
   const topW = Math.max(0, ...fb.map((c) => c.hard_watts ?? 0));
   for (const m of MILESTONES.watts) add(`watts-${m}`, 'Cardio', `${m} W 4x4`, `A 4x4 at ${m} W`, fb.find((c) => (c.hard_watts ?? 0) >= m)?.date ?? null, [topW, m]);
   const vo2 = [...x.vo2].sort((a, b) => a.date.localeCompare(b.date));

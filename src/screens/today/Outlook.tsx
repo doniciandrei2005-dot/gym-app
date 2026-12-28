@@ -41,7 +41,7 @@ export function Outlook({ s, t, b, log, update }: { s: Settings; t: TrainingData
   return (
     <section class="card outlook">
       <div class="card-head">
-        <h2 class="card-title">Next 7 days <Info>Tap a day to make it a rest day; the rotation moves along.{s.nutrition.cycling?.on ? ' Calorie cycling follows it.' : ''} 4x4 is the hard ride, 🚲 an easy one, 🎉 a party day, 📏 a check-in.</Info></h2>
+        <h2 class="card-title">Next 7 days <Info>Tap a day to make it a rest day; the rotation moves along.{s.nutrition.cycling?.on ? ' Calorie cycling follows it.' : ''} "hard" and "easy" are cardio, 🎉 a party day, 📏 a check-in.</Info></h2>
         <span class="muted small">{trainDays} training day{trainDays === 1 ? '' : 's'}</span>
       </div>
       <div class="outlook-row">
@@ -50,10 +50,10 @@ export function Outlook({ s, t, b, log, update }: { s: Settings; t: TrainingData
           const canTap = !(i === 0 && d.day === 'done') && d.kind !== 'away';
           return (
             <button class={`od ${d.kind}${d.day === 'done' ? ' done' : ''}${rest.includes(d.date) ? ' marked' : ''}`} disabled={!canTap}
-              onClick={() => toggle(d.date)} aria-label={`${i === 0 ? 'Today' : wd}: ${d.kind === 'train' ? (d.day === 'done' ? 'trained' : SHORT[d.day!] ?? d.day) : d.kind}${ride(d.date) ? `, ${ride(d.date) === 'hard' ? 'hard ride' : ride(d.date) === 'easy' ? 'easy ride' : 'ride done'}` : ''}${d.notes.length ? ', ' + d.notes.join(', ') : ''}. Tap to ${rest.includes(d.date) ? 'train' : 'rest'}`}>
+              onClick={() => toggle(d.date)} aria-label={`${i === 0 ? 'Today' : wd}: ${d.kind === 'train' ? (d.day === 'done' ? 'trained' : SHORT[d.day!] ?? d.day) : d.kind}${ride(d.date) ? `, ${ride(d.date) === 'hard' ? 'hard cardio' : ride(d.date) === 'easy' ? 'easy cardio' : 'cardio done'}` : ''}${d.notes.length ? ', ' + d.notes.join(', ') : ''}. Tap to ${rest.includes(d.date) ? 'train' : 'rest'}`}>
               <span class="od-wd">{i === 0 ? 'Today' : wd}</span>
               <span class="od-kind">{d.kind === 'train' ? (d.day === 'done' ? '✓' : SHORT[d.day!] ?? d.day) : d.kind === 'away' ? 'Away' : 'Rest'}</span>
-              <span class={'od-ride' + (ride(d.date) === 'hard' ? ' hard' : '')}>{ride(d.date) === 'hard' ? '4x4' : ride(d.date) === 'easy' ? '🚲' : ride(d.date) === 'done' ? '🚲✓' : ''}</span>
+              <span class={'od-ride' + (ride(d.date) === 'hard' ? ' hard' : '')}>{ride(d.date) === 'hard' ? 'hard' : ride(d.date) === 'easy' ? 'easy' : ride(d.date) === 'done' ? '✓' : ''}</span>
               <span class="od-notes">{d.notes.map((n) => n === 'party' ? '🎉' : '📏').join('')}</span>
             </button>
           );

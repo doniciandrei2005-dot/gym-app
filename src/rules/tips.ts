@@ -121,11 +121,11 @@ export function buildTips(x: TipsInput): Tip[] {
   }
   // 8. Cardio on a low-recovery day.
   if (v && (v.verdict === 'reduce' || v.verdict === 'rest')) {
-    add({ id: 'no-4x4', group: 'now', tone: 'info', rank: 60, title: v.verdict === 'rest' ? 'No hard cardio today' : 'No 4x4 today, an easy ride is fine',
+    add({ id: 'no-4x4', group: 'now', tone: 'info', rank: 60, title: v.verdict === 'rest' ? 'No hard cardio today' : 'No intervals today, easy cardio is fine',
       body: v.verdict === 'rest' ? 'Recovery says rest: a walk is fine, no intervals.' : 'HRV is down. Hard intervals add load that competes with lifting recovery; 20 to 30 easy minutes (you can talk) is fine, or rest.',
       sources: ['interference', 'hrv'], link: 'Cardio ← Recovery', route: 'cardio' });
   } else if (v) {
-    if (x.cardioToday) add({ id: '4x4-today', group: 'now', tone: 'info', rank: 50, title: 'Good day for the hard ride', body: x.cardioToday, sources: ['interference'], link: 'Cardio ← Training', route: 'cardio' });
+    if (x.cardioToday) add({ id: '4x4-today', group: 'now', tone: 'info', rank: 50, title: 'Good day for hard cardio', body: x.cardioToday, sources: ['interference'], link: 'Cardio ← Training', route: 'cardio' });
   }
   // 13. Scale jump that is likely water.
   if (x.food) {
@@ -307,7 +307,7 @@ export function buildTips(x: TipsInput): Tip[] {
     const age = Number(today.slice(0, 4)) - s.profile.birthYear;
     const c = vo2Category(vo.value, age, s.profile.sex);
     add({ id: 'vo2', group: 'watch', tone: c.metsFromMedian >= 0 ? 'good' : 'info', rank: 28, title: `VO2max ${vo.value}: ${c.band} for your age`,
-      body: `Median for your age is ${c.median}. Each 1 MET (3.5 ml/kg/min) of extra fitness goes with about 13% lower all-cause risk.${c.next ? ` Next band from ${c.next}.` : ''} The weekly 4x4 is the main lever.`,
+      body: `Median for your age is ${c.median}. Each 1 MET (3.5 ml/kg/min) of extra fitness goes with about 13% lower all-cause risk.${c.next ? ` Next band from ${c.next}.` : ''} The weekly hard session is the main lever.`,
       numbers: [`${sgn(c.metsFromMedian)} MET vs median`, `measured ${fmtDay(vo.date, false)}`], sources: ['vo2', 'fitness'], link: 'Cardio ← Health', route: 'cardio' });
   } else if (vo) {
     add({ id: 'vo2-age', group: 'watch', tone: 'info', rank: 5, title: 'Add your birth year for VO2max norms', body: 'Settings › Your numbers › About you.', sources: ['vo2'], link: 'Cardio', route: 'settings' });

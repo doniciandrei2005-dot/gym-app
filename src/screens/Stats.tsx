@@ -71,7 +71,7 @@ function StatsView({ s, t, b }: { s: Settings; t: TrainingData; b: BodyData | nu
       {tab === 'Body' && (b ? <Weight b={b} s={s} /> : <Loading />)}
       {tab === 'Food' && <NutritionStats s={s} b={b} t={t} />}
       {tab === 'Recovery' && (b ? <Recovery b={b} s={s} /> : <Loading />)}
-      {tab === 'Cardio' && <button class="secondary" onClick={() => go('cardio')}>Rides, zones and bike checks</button>}
+      {tab === 'Cardio' && <button class="secondary" onClick={() => go('cardio')}>Workouts, zones and each type</button>}
     </>
   );
 }

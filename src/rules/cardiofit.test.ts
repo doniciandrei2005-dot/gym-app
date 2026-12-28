@@ -108,7 +108,7 @@ describe('week plan', () => {
   it('uses an upper-body day when there is no such rest day, never legs or the day before', () => {
     const p = weekPlan({ ...base, days: week(['push', 'pull', 'legs', 'push', 'pull', 'legs', 'push', 'pull']) });
     expect(p.today).toBe('hard');
-    expect(p.text).toContain('after your push session');
+    expect(p.text).toContain('after your push workout');
   });
   it('moves on a go-lighter morning', () => {
     const p = weekPlan({ ...base, verdict: 'reduce', days: week([null, 'push', 'pull', 'legs', null, 'push', 'pull', 'legs']) });
@@ -119,7 +119,7 @@ describe('week plan', () => {
     const p = weekPlan({ ...base, today: '2026-12-24', cardio, days: week([null, 'pull', 'legs', null, 'push'], 24) });
     expect(p.today).toBeNull();
     expect(p.days.map((d) => d.ride)).toEqual(['easy']);
-    expect(p.text).toContain('Today\'s ride is done');
+    expect(p.text).toContain('Today\'s cardio is done');
   });
   it('says so when no day is left', () => {
     const p = weekPlan({ ...base, today: '2026-12-27', days: week(['legs', 'push'], 27) });

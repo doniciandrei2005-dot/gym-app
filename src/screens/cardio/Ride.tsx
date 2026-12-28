@@ -1,31 +1,34 @@
-// The interval timer: a full-screen countdown for the 4x4 or the 30/15, with beeps, target watts and arm help.
+// The interval timer: a full-screen countdown for the intervals or an easy workout, with beeps, the target and arm help.
 // The clock is worked out from the start time, so closing the app or a reload doesn't lose the ride.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { beep, unlockAudio } from '../../lib/beep';
 import { useWakeLock } from '../../lib/wakelock';
 import { pushState, setRideAlerts } from '../../lib/restpush';
+import { FORMATS, type HardKind } from '../../rules/cardio';
+import { typeOf, type TypeKey } from '../../rules/cardiotypes';
 import { fillBegan, rideAlerts, rideEnd, timerAt, totalSec, intervalWindows, type Step } from '../../rules/cardioplan';
 
 const KEY = 'gym:ride';
 /** max = the max heart rate test. */
-export type RideKind = '4x4' | 'short' | 'max';
+export type RideKind = HardKind | 'easy' | 'max';
 export interface RideState {
   kind: RideKind; watts: number | null; check: number | null; steps: Step[];
   startedAt: number; /** ms added by skipping, taken off by pausing. */ offset: number; pausedAt: number | null;
+  /** The machine, and its hard number when that is not bike watts. */ type?: TypeKey; target?: number | null;
   arm: number[]; /** Step index -> when it began. */ began: Record<number, number>;
 }
 export interface RideResult {
-  kind: RideKind; watts: number | null; from: number; to: number;
+  type: TypeKey; target: number | null; kind: RideKind; watts: number | null; from: number; to: number;
   intervals: { n: number; from: number; to: number; arm_help: boolean }[];
   check: { watts: number; from: number; to: number } | null;
 }
 export function savedRide(): RideState | null { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } }
 const store = (r: RideState | null) => (r ? localStorage.setItem(KEY, JSON.stringify(r)) : localStorage.removeItem(KEY));
 
-export function startRide(kind: RideKind, watts: number | null, check: number | null, steps: Step[]): RideState {
+export function startRide(kind: RideKind, watts: number | null, check: number | null, steps: Step[], type: TypeKey = 'bike', target: number | null = null): RideState {
   unlockAudio();
   const now = Date.now();
-  const r: RideState = { kind, watts, check, steps, startedAt: now, offset: 0, pausedAt: null, arm: [], began: { 0: now } };
+  const r: RideState = { kind, type, target, watts, check, steps, startedAt: now, offset: 0, pausedAt: null, arm: [], began: { 0: now } };
   store(r);
   return r;
 }
@@ -66,8 +69,8 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
     const ci = ride.steps.findIndex((s) => s.kind === 'check');
     const cEnd = ci >= 0 && reached > ci ? ride.began[ci + 1] ?? to : null;
     return {
-      kind: ride.kind, watts: ride.watts, from: ride.startedAt, to,
-      intervals: ride.kind === 'max' ? [] : intervalWindows(ride.steps, ride.began, to, reached).map((w) => ({ ...w, arm_help: ride.arm.includes(w.n) })),
+      type: ride.type ?? 'bike', target: ride.target ?? null, kind: ride.kind, watts: ride.watts, from: ride.startedAt, to,
+      intervals: ride.kind === 'max' || ride.kind === 'easy' ? [] : intervalWindows(ride.steps, ride.began, to, reached).map((w) => ({ ...w, arm_help: ride.arm.includes(w.n) })),
       // A skipped check is not a check.
       check: cEnd !== null && ride.check && cEnd - ride.began[ci] >= ride.steps[ci].sec * 900 ? { watts: ride.check, from: ride.began[ci], to: cEnd } : null,
     };
@@ -78,27 +81,28 @@ export function Ride({ ride, onChange, onFinish, onDiscard }: {
 
   // Arm help belongs to the interval you are in, or the one just finished.
   const n = step.n ?? [...ride.steps.slice(0, at.i)].reverse().find((s) => s.n)?.n ?? null;
+  const type = typeOf(ride.type);
   const arms = n !== null && ride.kind !== 'max', arm = n !== null && ride.arm.includes(n);
   const left = Math.max(0, Math.ceil(totalSec(ride.steps) - elapsed));
   return (
     <div class={`ride ${step.kind}`} role="dialog" aria-modal="true" aria-label="Interval timer">
-      <div class="ride-top"><span>{ride.kind === 'short' ? '30/15 ride' : ride.kind === 'max' ? 'Max heart rate test' : '4x4 ride'}</span><span>{at.done ? 'Finished' : `${clock(left)} to go`}</span></div>
+      <div class="ride-top"><span>{ride.kind === 'max' ? 'Max heart rate test' : `${ride.kind === 'easy' ? 'Easy' : FORMATS[ride.kind].name}, ${type.label.toLowerCase()}`}</span><span>{at.done ? 'Finished' : `${clock(left)} to go`}</span></div>
       <div class="ride-main">
-        <div class="ride-label">{at.done ? 'Done, well ridden' : step.label}</div>
+        <div class="ride-label">{at.done ? 'Done' : step.label}</div>
         {!at.done && <div class="ride-clock" aria-live="off">{clock(at.left)}</div>}
-        {!at.done && <div class="ride-watts">{step.watts ? `${step.watts} W` : step.kind === 'hard' ? 'Hard' : 'Light'}</div>}
-        {!at.done && next && <div class="ride-next">Next: {next.label}{next.watts ? `, ${next.watts} W` : ''}</div>}
+        {!at.done && <div class="ride-watts">{step.show ?? (step.watts ? `${step.watts} W` : step.kind === 'hard' ? 'Hard' : 'Light')}</div>}
+        {!at.done && next && <div class="ride-next">Next: {next.label}{next.watts ? `, ${next.watts} W` : next.show ? `, ${next.show.replace(/^[A-Z]/, (x) => x.toLowerCase())}` : ''}</div>}
       </div>
       <div class="ride-dots" aria-hidden="true">{[...new Set(ride.steps.filter((s) => s.kind === 'hard').map((s) => s.n!))].map((k) => <i class={k === step.n ? 'on' : at.done || ride.steps.slice(at.i).every((s) => s.n !== k) ? 'done' : ''} />)}</div>
       {ending ? (
         <div class="ride-btns">
-          <button class="primary" onClick={finish}>Save ride</button>
+          <button class="primary" onClick={finish}>Save</button>
           <button class="secondary" onClick={() => setEnding(false)}>Keep going</button>
           <button class="secondary danger" onClick={() => { store(null); alerts([]); onDiscard(); }}>Discard</button>
         </div>
-      ) : at.done ? <div class="ride-btns"><button class="primary" onClick={finish}>Save ride</button></div> : (
+      ) : at.done ? <div class="ride-btns"><button class="primary" onClick={finish}>Save</button></div> : (
         <div class="ride-btns">
-          {arms && <button class={arm ? 'toggle on' : 'toggle'} aria-pressed={arm} onClick={() => set({ arm: arm ? ride.arm.filter((x) => x !== n) : [...ride.arm, n!] })}>{arm ? '✓ ' : ''}Arm help on {ride.kind === 'short' ? 'set' : 'interval'} {n}</button>}
+          {arms && <button class={arm ? 'toggle on' : 'toggle'} aria-pressed={arm} onClick={() => set({ arm: arm ? ride.arm.filter((x) => x !== n) : [...ride.arm, n!] })}>{arm ? '✓ ' : ''}{type.help} on {ride.kind === 'short' ? 'set' : 'interval'} {n}</button>}
           <div class="row-gap">
             <button class="secondary" onClick={pause}>{ride.pausedAt ? 'Resume' : 'Pause'}</button>
             <button class="secondary" onClick={skip}>{ride.kind === 'max' && step.n === 4 ? 'I\'m done' : 'Skip step'}</button>
