@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULTS } from '../config/defaults';
 import { isClean, isHardKind } from './cardio';
 import { easySteps, rideAlerts, timerSteps, totalSec } from './cardioplan';
-import { cardioLoad } from './freshness';
-import { climbOf, metresPerBeat, nextTarget, paceText, parseSplit, splitWatts, steadyVo2, steadyVo2max, targetText, typeOf, typeRecords, typeSeries, typeTotals, TYPES, wattsSplit, type TypeRow } from './cardiotypes';
+import { cardioSets } from './cardioload';
+import { climbOf, metresPerBeat, nextTarget, paceText, parseSplit, splitWatts, steadyVo2, steadyVo2max, targetText, typeOf, typeRecords, typeSeries, typeTotals, wattsSplit, type TypeRow } from './cardiotypes';
 
 const fb = { ...DEFAULTS.cardio.fourByFour, startWatts: 180, hrBand: { min: 160, max: 180 } };
 const iv = (n: number, hr: number | null = 170, arm = false) => [...Array(n).keys()].map((i) => ({ n: i + 1, watts: null, peak_hr: hr, arm_help: arm }));
@@ -122,11 +122,11 @@ describe('stats per type', () => {
     expect(typeRecords(xs).map((r) => `${r.label}: ${r.value}`)).toEqual(['Farthest run: 6.00 km', 'Fastest run, 15 min+: 6:00 /km', 'Most floors: 50']);
   });
   it('muscle load follows the machine', () => {
-    const m = (modality: string, kind = '4x4', minutes = 40) => [...new Set(cardioLoad({ kind, minutes, modality }).map((x) => x.exercise!.muscle))];
+    const m = (modality: string, kind = '4x4', minutes = 40) => cardioSets({ kind, minutes, modality }).map(([k]) => k);
     expect(m('row')).toContain('upper_back');
     expect(m('ski')).not.toContain('quads');
     expect(m('walk', 'easy')).toEqual([]);
-    expect(m('bike', 'easy')).toEqual(['quads', 'calves']);
-    for (const t of TYPES) expect(cardioLoad({ kind: 'easy', minutes: 20, modality: t.key })).toEqual([]);
+    expect(m('bike', 'easy')).toEqual(['quads', 'glutes']);
+    expect(m('run')[0]).toBe('calves');
   });
 });

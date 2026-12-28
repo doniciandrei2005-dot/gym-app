@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { sleepDebt, ridge, expectedStrength, ownScoreWeights, planForToday } from './model';
 import { liftKcal, cardioKcal, cutTooFast, goalRate, foodPatterns, proteinAfterTraining, learnedKcalPerKg, maintenanceRange, setsByResponse } from './links3';
-import { cardioLoad } from './freshness';
+import { cardioSets } from './cardioload';
 
 describe('sleep debt', () => {
   it('adds the hours under the goal', () => {
@@ -82,7 +82,8 @@ describe('round 3 links', () => {
     expect(a.map((x) => [x.muscle, x.change])).toEqual([['chest', 1], ['quads', -1]]);
   });
   it('cardio loads legs', () => {
-    expect(cardioLoad({ kind: '4x4', minutes: 32 }).length).toBe(6);
-    expect(cardioLoad({ kind: 'easy', minutes: 20 }).length).toBe(0);
+    const total = (kind: string, minutes: number) => cardioSets({ kind, minutes }).reduce((n, [, x]) => n + x, 0);
+    expect(total('4x4', 40)).toBeGreaterThan(5); expect(total('4x4', 40)).toBeLessThan(7);
+    expect(total('easy', 20)).toBeLessThan(0.5);
   });
 });

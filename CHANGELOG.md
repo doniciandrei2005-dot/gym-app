@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.77.0 (2026-12-28)
+Cardio counts in muscle recovery by what it really takes, and learns from your lifts. No migration.
+- Every cardio session becomes lifting sets per muscle: minutes × heart rate (hard minutes count far more) × the muscles the machine uses. Before, each machine had a fixed number of sets, whatever the time and heart rate.
+- Intervals are counted as hard and easy minutes, from the peaks you logged. Incline moves work to the glutes and hamstrings. An everyday walk still costs nothing.
+- Cardio clears faster than lifting: legs are weaker for 4 to 8 hours and about back after a day on the bike. Running takes longer.
+- It learns: your strength in lifts done while a muscle is still tired from cardio, against your lifts without cardio, moves the cost per muscle away from the studies' number and towards yours.
+- Your own recovery speed per muscle no longer blames lifting for tiredness that came from cardio.
+- New card Cost to your muscles on Cardio: what is still tired now, cardio against lifting sets a week, all machines side by side, and what it learned, with a chart. Each session's details show its cost and when each muscle is back.
+
 ## 0.76.0 (2026-12-28)
 Vitamins, minerals and oils in Food. No migration; your past log is covered too, as the values are worked out from the foods you logged.
 - A card under the day's macros: how many of 23 nutrients your last 7 whole days cover, and which are low. Tap it for 12 vitamins, 8 minerals and 3 fatty acids against the reference, as your average or for one day, and how your fat splits.

@@ -1411,7 +1411,7 @@ function Freshness({ d, s, planned, model }: { d: TrainingData; s: Settings; pla
   for (const m of Object.keys(s.muscles)) all[m] = fresh[m] !== undefined && fresh[m] < 90 ? fresh[m] : null; // fresh muscles stay uncoloured
   return (
     <section class="card fresh-card">
-      <div class="card-head"><h2 class="card-title">Muscle recovery <Info>From your sets and hard cardio of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Shown at 90% or under.</Info></h2><button class="link" onClick={() => setMap(!map)}>{map ? 'Hide body' : 'Show on body'}</button></div>
+      <div class="card-head"><h2 class="card-title">Muscle recovery <Info>From your sets and cardio of the last 5 days: legs take longer than arms, more sets take longer, easier days count less. Cardio counts by minutes, heart rate and the muscles the machine uses. Shown at 90% or under.</Info></h2><button class="link" onClick={() => setMap(!map)}>{map ? 'Hide body' : 'Show on body'}</button></div>
       {tired.length ? (
         <div class="chips" style="margin:0.2rem 0 0">
           {tired.map(([m, v]) => <span class={'chip fresh ' + (v < 50 ? 'low' : 'mid') + (todays.has(m) ? ' today' : '')}>{label(m)} {v}%</span>)}
@@ -1423,6 +1423,9 @@ function Freshness({ d, s, planned, model }: { d: TrainingData; s: Settings; pla
           levelOf={(v) => (v === null || v === undefined ? 'none' : v >= 50 ? 'flat' : 'down')}
           depthOf={(v) => Math.round(40 + (100 - v) * 0.6)}
           textOf={(v) => (v === null || v === undefined ? 'fully recovered' : `${Math.round(v)}% recovered`)} />
+      )}
+      {model.cardio.some((c) => Math.abs(c.factor - 1) >= 0.05) && (
+        <p class="hint">Cardio costs you: {model.cardio.filter((c) => Math.abs(c.factor - 1) >= 0.05).map((c) => `${label(c.muscle)} ${c.factor.toFixed(1)}×`).join(', ')} what it does in the studies.</p>
       )}
       {learned.length > 0 && (
         <p class="hint">Learned from your lifts: {learned.map(([m, v]) => `${label(m)} ${v.scale < 1 ? 'faster' : 'slower'} (${Math.round(Math.abs(1 - v.scale) * 100)}%)`).join(', ')}.</p>

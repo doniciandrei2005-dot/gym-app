@@ -7,7 +7,10 @@ import { byExercise } from './stats';
 import type { SoreLift } from '../rules/sore';
 import { verdictFor, hadAlcohol } from '../rules/recovery';
 import { muscleWeights, sessionE1rm } from '../rules/stats';
-import { muscleFreshness, personalScale, cardioLoad, WINDOW_HOURS, type FreshSession, type Outing } from '../rules/freshness';
+import { muscleFreshness, personalScale, WINDOW_HOURS, type FreshSession, type Outing } from '../rules/freshness';
+import { cardioFresh, cardioLeft, learnCardio, PLAIN, type AfterCardio, type CardioFactor, type LoadCtx } from '../rules/cardioload';
+import { ownHrMax } from '../rules/cardiofit';
+import { restHr } from './cardioplan';
 import { dropOff, effortFactor } from '../rules/rest';
 import { accuracy, type Accuracy, formBySession, ridge, expectedStrength, ownScoreWeights, sleepDebt, STRENGTH_KEYS, type Fit } from '../rules/model';
 
@@ -16,7 +19,7 @@ const endOf = (x: { ended_at?: string | null; started_at?: string | null; date: 
 const easyReason = (r: string | null | undefined) => !!r && /short|reduc|deload|fewer|break/i.test(r);
 
 /** Every lifting session and cardio row as muscle load. */
-export function freshSessions(d: TrainingData, cardio: Cardio[], strain?: Map<string, { factor: number }>): FreshSession[] {
+export function freshSessions(d: TrainingData, cardio: Cardio[], strain?: Map<string, { factor: number }>, ctx: LoadCtx = PLAIN): FreshSession[] {
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const bySession = new Map<string, TrainingData['sets']>();
   for (const z of d.sets) (bySession.get(z.session_id) ?? bySession.set(z.session_id, []).get(z.session_id)!).push(z);
@@ -28,13 +31,52 @@ export function freshSessions(d: TrainingData, cardio: Cardio[], strain?: Map<st
     const drops = [...perEx.values()].map((xs) => dropOff([...xs].sort((a, b) => a.set_number - b.set_number))).filter((v): v is number => v !== null);
     return { endedAt: endOf(x), easy: easyReason(x.exclude_reason), effort: Math.round(effortFactor(drops) * (strain?.get(x.id)?.factor ?? 1) * 100) / 100, sets: sets.map((z) => ({ exercise: exById.get(z.exercise_id) })) };
   });
-  const car = cardio.map((c) => ({ endedAt: c.started_at ? Date.parse(c.started_at) + (c.minutes ?? 30) * 60000 : Date.parse(`${c.date}T19:00:00`), easy: c.kind === 'easy', sets: cardioLoad(c) }))
-    .filter((c) => c.sets.length);
+  const car = cardio.map((c) => cardioFresh(c, ctx)).filter((c): c is FreshSession => c !== null);
   return [...lift, ...car];
 }
 
-/** Your own recovery speed per muscle (see personalScale). */
-export function ownScales(d: TrainingData, maxReps: number, sore?: SoreLift[]) {
+/** Your heart-rate range and sex, for what cardio costs. */
+export const loadCtx = (s: Settings, cardio: Cardio[], factors?: Record<string, number>): LoadCtx => ({
+  max: ownHrMax(cardio.map((c) => c.hr_peak), s.profile.birthYear ? new Date().getFullYear() - s.profile.birthYear : null, s.profile.hrMax),
+  rest: restHr(), sex: s.profile.sex, intervals: s.cardio.fourByFour.intervals, factors,
+});
+
+/**
+ * Every lifting session per main muscle: strength against your usual (each exercise's e1RM ÷ its median within 28 days),
+ * with the tiredness cardio had left in the muscle when it started. Adjusted and painful days don't count, nor days
+ * where the muscle was still tired from lifting.
+ */
+export function afterCardio(d: TrainingData, cardio: Cardio[], s: Settings): AfterCardio[] {
+  const ctx = loadCtx(s, cardio), car = freshSessions({ ...d, sessions: [], sets: [] }, cardio, undefined, ctx), lift = freshSessions(d, [], undefined, ctx);
+  const maxReps = s.training.maxRepsForProjection, exById = new Map(d.exercises.map((e) => [e.id, e])), sess = new Map(d.sessions.map((x) => [x.id, x]));
+  const acc = new Map<string, { id: string; muscle: string; v: number[] }>();
+  for (const [exId, list] of byExercise(d, s.training.sore)) {
+    const ex = exById.get(exId);
+    if (!ex?.muscle) continue;
+    const pts = list.filter((g) => g.counted).map((g) => ({ id: g.id, t: Date.parse(g.date), e: sessionE1rm(ex, g.sets, maxReps, null) })).filter((p) => p.e > 0);
+    for (const p of pts) {
+      const near = pts.filter((q) => Math.abs(q.t - p.t) <= 28 * 864e5).map((q) => q.e).sort((a, b) => a - b);
+      if (near.length < 3) continue;
+      const k = `${p.id} ${ex.muscle}`, a = acc.get(k) ?? { id: p.id, muscle: ex.muscle, v: [] };
+      const mid = near.length >> 1, med = near.length % 2 ? near[mid] : (near[mid - 1] + near[mid]) / 2;
+      a.v.push((p.e / med - 1) * 100); acc.set(k, a);
+    }
+  }
+  return [...acc.values()].flatMap(({ id, muscle, v }) => {
+    const x = sess.get(id)!, at = Date.parse(x.started_at ?? `${x.date}T17:00:00`);
+    if ((freshAt(lift, at, {})[muscle] ?? 100) < 70) return [];
+    return [{ date: x.date, muscle, left: cardioLeft(car, muscle, at), strength: v.reduce((a, b) => a + b, 0) / v.length }];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Your own cost of cardio per muscle, and what the recovery model needs for it. */
+export function cardioCost(d: TrainingData, cardio: Cardio[], s: Settings): { rows: AfterCardio[]; learned: CardioFactor[]; ctx: LoadCtx } {
+  const rows = afterCardio(d, cardio, s), learned = learnCardio(rows);
+  return { rows, learned, ctx: loadCtx(s, cardio, Object.fromEntries(learned.map((l) => [l.muscle, l.factor]))) };
+}
+
+/** Your own recovery speed per muscle (see personalScale). `car`: cardio, so lifts done with cardio in the muscle are left out. */
+export function ownScales(d: TrainingData, maxReps: number, sore?: SoreLift[], car: FreshSession[] = []) {
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const sessById = new Map(d.sessions.map((x) => [x.id, x]));
   const outings: Outing[] = [];
@@ -44,7 +86,7 @@ export function ownScales(d: TrainingData, maxReps: number, sore?: SoreLift[]) {
     for (const g of list) {
       const row = sessById.get(g.id);
       if (!row) continue;
-      outings.push({ exerciseId: exId, muscle: ex.muscle, at: endOf(row), e1rm: sessionE1rm(ex, g.sets, maxReps, null), counted: g.counted,
+      outings.push({ exerciseId: exId, muscle: ex.muscle, at: endOf(row), cardio: cardioLeft(car, ex.muscle, Date.parse(row.started_at ?? `${row.date}T17:00:00`)) >= 0.1, e1rm: sessionE1rm(ex, g.sets, maxReps, null), counted: g.counted,
         load: d.sets.filter((z) => z.session_id === row.id && exById.get(z.exercise_id)?.muscle === ex.muscle).length });
     }
   }
@@ -66,6 +108,8 @@ export function freshOf(fresh: Record<string, number>, exercises: (Parameters<ty
 export interface Model {
   scales: Record<string, number>;
   learned: [string, { scale: number; pairs: number }][];
+  /** What cardio costs you per muscle, learned from your lifts after it. */
+  cardio: CardioFactor[];
   fresh: Record<string, number>;
   /** Null too when the last predictions were no better than guessing (see accuracy). */
   expected: ReturnType<typeof expectedStrength>;
@@ -96,9 +140,10 @@ export function briefModel(fit: Fit | null, x: Record<string, number | null>, go
  * strength for a session now on `plannedExercises`, your own score weights, and tonight's sleep debt.
  */
 export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[], s: Settings, today: string, now: number, planned: string[], strain?: Map<string, { factor: number }>): Model {
-  const own = ownScales(d, s.training.maxRepsForProjection, s.training.sore);
+  const cost = cardioCost(d, cardio, s);
+  const all = freshSessions(d, cardio, strain, cost.ctx);
+  const own = ownScales(d, s.training.maxRepsForProjection, s.training.sore, all.filter((x) => x.loads));
   const scales = Object.fromEntries(Object.entries(own).map(([m, v]) => [m, v.scale]));
-  const all = freshSessions(d, cardio, strain);
   const fresh = freshAt(all, now, scales);
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const goal = s.recovery.sleepTargetH;
@@ -138,7 +183,7 @@ export function buildModel(d: TrainingData, b: BodyData | null, cardio: Cardio[]
   const fit = ridge(rows, [...STRENGTH_KEYS]);
   const acc = accuracy(rows);
   return {
-    scales, learned: Object.entries(own).filter(([, x]) => Math.abs(x.scale - 1) >= 0.05),
+    scales, learned: Object.entries(own).filter(([, x]) => Math.abs(x.scale - 1) >= 0.05), cardio: cost.learned,
     fresh, accuracy: acc,
     expected: planned.length && acc?.better !== false ? expectedStrength(fit, features(today, now, planned)) : null,
     weights: ownScoreWeights(scoreRows),

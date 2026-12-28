@@ -17,7 +17,7 @@ import { addDays, localDate } from '../lib/dates';
 
 const REST_KEY = 'gym:rest-hr';
 /** Awake resting heart rate from the Watch, kept from the last time Cardio was opened; 60 until then. */
-export function restHr(): number { const v = Number(localStorage.getItem(REST_KEY)); return v >= 30 && v <= 100 ? v : 60; }
+export function restHr(): number { if (typeof localStorage === 'undefined') return 60; const v = Number(localStorage.getItem(REST_KEY)); return v >= 30 && v <= 100 ? v : 60; }
 export function storeRestHr(v: number) { localStorage.setItem(REST_KEY, String(v)); }
 
 export const ageOf = (s: Settings) => (s.profile.birthYear ? new Date().getFullYear() - s.profile.birthYear : null);

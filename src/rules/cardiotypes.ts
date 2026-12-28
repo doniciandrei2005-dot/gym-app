@@ -196,21 +196,6 @@ export function nextTarget(cardio: TypeRow[], key: TypeKey, kind: HardKind, x: {
   return { value: null, reason: `First time: find a ${t.unit === 'level' ? 'level' : 'pace'} you can just hold for every interval, then type it when you save` };
 }
 
-// ---------------------------------------------------------------- muscles
-/** Working sets a session counts as for muscle freshness: hard intervals, and an easy one of 30+ min. My own estimates. */
-export const LOAD: Record<TypeKey, { hard: [string, number][]; easy: [string, number][] }> = {
-  bike: { hard: [['quads', 3], ['glutes', 2], ['calves', 1]], easy: [['quads', 1], ['calves', 1]] },
-  run: { hard: [['quads', 3], ['hamstrings', 2], ['calves', 3], ['glutes', 1]], easy: [['quads', 1], ['calves', 2]] },
-  walk: { hard: [['glutes', 3], ['quads', 2], ['calves', 2]], easy: [] },
-  stairs: { hard: [['quads', 3], ['glutes', 3], ['calves', 2]], easy: [['quads', 1], ['glutes', 1], ['calves', 1]] },
-  elliptical: { hard: [['quads', 2], ['glutes', 2], ['calves', 1]], easy: [['quads', 1]] },
-  row: { hard: [['quads', 2], ['glutes', 1], ['upper_back', 2], ['lats', 1]], easy: [['quads', 1], ['upper_back', 1]] },
-  ski: { hard: [['lats', 3], ['abs', 1], ['triceps', 1]], easy: [['lats', 1]] },
-  swim: { hard: [['lats', 2]], easy: [['lats', 1]] },
-  rope: { hard: [['calves', 4], ['quads', 1]], easy: [['calves', 2]] },
-  other: { hard: [['quads', 3], ['glutes', 2], ['calves', 1]], easy: [['quads', 1], ['calves', 1]] },
-};
-
 // ---------------------------------------------------------------- numbers per type
 export type Metric = 'minutes' | 'km' | 'speed' | 'beat' | 'vo2' | 'climb' | 'hard' | 'hr' | 'kcalh';
 export interface Series { key: Metric; label: string; unit: string; help: string; fmt: (v: number) => string; pts: { date: string; y: number; hollow?: boolean }[] }

@@ -5,9 +5,8 @@
 // - Effort: sets on "2 short" or reduced days count 0.7 (sets short of failure recover about a day sooner, Morán-Navarro 2017).
 // - Curve: recovery is fast at first and slow at the end (1 - e^(-3t/need): 95% at `need`).
 // - Sessions stack: two recent sessions multiply (half and half recovered is a quarter).
+// - Cardio (0.77.0) brings its sets per muscle ready made (cardioload.ts): a little cardio tires a muscle only partly.
 // - Your own times: each muscle's base is scaled by what your sets show (personalScale).
-import { isHardKind } from './cardio';
-import { LOAD, typeOf } from './cardiotypes';
 import type { Exercise } from './types';
 import { muscleWeights } from './stats';
 
@@ -29,6 +28,9 @@ export interface FreshSession {
   easy?: boolean;
   /** How hard it was from rep drop-off (idea 47): 0.9 easy to 1.15 hard, 1 when unknown. */
   effort?: number;
+  /** Cardio: sets per muscle, and how long they take to clear against lifted ones. */
+  loads?: Record<string, number>;
+  clock?: number;
   sets: { exercise: (Pick<Exercise, 'muscle' | 'secondary_muscles'> & { name?: string; movement?: string | null }) | undefined }[];
 }
 
@@ -43,6 +45,9 @@ export function hoursNeeded(muscle: string, load: number, scale = 1): number {
 /** Share recovered (0-1) `h` hours after, when `need` hours bring it to 95%. */
 export const recovered = (h: number, need: number) => (h <= 0 ? 0 : Math.min(1, 1 - Math.exp((-3 * h) / need)));
 
+/** Cardio sets that tire a muscle completely right after: about what a full 4x4 on the bike takes from the quads. Fewer do it in part. */
+export const cardioDepth = (sets: number) => Math.min(1, sets / 2.5);
+
 export function muscleFreshness(sessions: FreshSession[], now: number, scales: Record<string, number> = {}): Record<string, number> {
   const share: Record<string, number> = {};
   for (const s of sessions) {
@@ -50,6 +55,7 @@ export function muscleFreshness(sessions: FreshSession[], now: number, scales: R
     if (h < 0 || h > WINDOW_HOURS) continue;
     const load: Record<string, number> = {};
     for (const x of s.sets) for (const [m, w] of muscleWeights(x.exercise)) load[m] = (load[m] ?? 0) + w * (s.easy ? 0.7 : 1) * (s.effort ?? 1);
+    for (const [m, l] of Object.entries(s.loads ?? {})) share[m] = (share[m] ?? 1) * (1 - cardioDepth(l) * (1 - recovered(h, hoursNeeded(m, l, scales[m] ?? 1) * (s.clock ?? 1))));
     for (const [m, l] of Object.entries(load)) {
       const r = recovered(h, hoursNeeded(m, l, scales[m] ?? 1));
       share[m] = (share[m] ?? 1) * r;
@@ -59,7 +65,7 @@ export function muscleFreshness(sessions: FreshSession[], now: number, scales: R
 }
 
 /** One time an exercise was done: when, how strong (best e1RM), and whether the day counts. */
-export interface Outing { exerciseId: string; muscle: string; at: number; e1rm: number; counted: boolean; load: number }
+export interface Outing { exerciseId: string; muscle: string; at: number; e1rm: number; counted: boolean; load: number; /** Cardio still in the muscle: this comparison would blame your lifting for it. */ cardio?: boolean }
 
 /**
  * Your own recovery speed per muscle, from your sets: each time an exercise comes back, did its best set hold
@@ -74,7 +80,7 @@ export function personalScale(outings: Outing[], minPairs = 6): Record<string, {
     list.sort((a, b) => a.at - b.at);
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1], b = list[i];
-      if (!a.counted || !b.counted || a.e1rm <= 0) continue;
+      if (!a.counted || !b.counted || a.cardio || b.cardio || a.e1rm <= 0) continue;
       const h = (b.at - a.at) / 3600000;
       if (h < 12 || h > 10 * 24) continue;
       const p = pairs.get(a.muscle) ?? [];
@@ -96,20 +102,4 @@ export function personalScale(outings: Outing[], minPairs = 6): Record<string, {
     out[m] = { scale: Math.round((1 + (best - 1) * (n / (n + 10))) * 100) / 100, pairs: n };
   }
   return out;
-}
-
-/**
- * Cardio as muscle load (idea 33): a 4x4 or sprints load the legs like a few hard sets, a long easy ride a little
- * (interference, Wilson 2012). Counted as sets on the muscles each machine uses (LOAD in cardiotypes.ts).
- */
-export function cardioLoad(c: { kind: string; minutes: number | null; modality?: string | null; note?: string | null }): FreshSession['sets'] {
-  const sets = (m: string, n: number) => Array.from({ length: n }, () => ({ exercise: { muscle: m, secondary_muscles: [] as string[] } }));
-  const load = LOAD[typeOf(c.modality).key], all = (xs: [string, number][]) => xs.flatMap(([m, n]) => sets(m, n));
-  if (isHardKind(c.kind)) return all(load.hard);
-  if (c.kind === 'sprint') return [...sets('quads', 2), ...sets('glutes', 1)];
-  // Walking (0.52.1): an everyday walk doesn't tire trained legs; only a long walk or hike (90+ min) counts, as one easy set.
-  const walk = c.modality === 'walk' || (!c.modality && /walk|hik/i.test(c.note ?? ''));
-  if (walk) return (c.minutes ?? 0) >= 90 ? sets('quads', 1) : [];
-  if ((c.minutes ?? 0) >= 30) return all(load.easy);
-  return [];
 }

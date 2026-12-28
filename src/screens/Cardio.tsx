@@ -24,6 +24,7 @@ import { BarChart } from './stats/charts';
 import { Ride, savedRide, startRide, type RideState } from './cardio/Ride';
 import { AfterHardCard, cardioNumbers, Fitness, FitSheet, Records, Score, Tiles, useScore, Zones, type View } from './cardio/fitness';
 import { TypesCard } from './cardio/types';
+import { costOf, MuscleCostCard, SessionCost } from './cardio/muscles';
 import { RideGraph, type RideHr } from './cardio/graph';
 import { LogSheet, KIND, num, str, type FormSpec } from './cardio/LogSheet';
 
@@ -73,6 +74,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
     loadRestHr(addDays(today, -30)).then((xs) => { if (xs.length) { const v = restOf(xs); storeRestHr(v); setRest(v); } }).catch(() => {});
   }, []);
   const max = maxHrOf(s, log.cardio);
+  const cost = useMemo(() => costOf(s, t, log.cardio), [s, t, log.cardio, rest]);
   const plan = useMemo(() => cardioPlanFor(s, t, b, log), [s, t, b, log, rest]);
   const nw = nextWatts(log.cardio, fb, today);
   const next = (t: TypeKey, k: HardKind) => nextTarget(log.cardio, t, k, { fb, today, kg: weightOn(b, today), sex });
@@ -257,6 +259,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
       <Score id="cardio-score" log={log} data={score} max={max} rest={rest} monday={monday} plan={plan} />
       <Fitness n={n} onAdd={() => setVo2Open(true)} />
       <TypesCard log={log} b={b} fb={fb} max={max} rest={rest} sex={sex} today={today} />
+      <MuscleCostCard s={s} t={t} log={log} cost={cost} />
       <Records log={log} fb={fb} b={b} today={today} />
       <AfterHardCard s={s} t={t} log={log} max={max} rest={rest} />
       <Steps log={log} today={today} st={st} hasGoal={s.cardio.steps.dailyGoal !== null} />
@@ -318,6 +321,7 @@ function CardioView({ s, log, err, update, t, b, onCfg }: {
                 <td>{detail.iv && detail.iv.length === sel.intervals.length && detail.iv[k].drop !== null ? detail.iv[k].drop : i.drop ?? '–'}</td><td>{i.arm_help ? 'yes' : ''}</td></tr>)}</tbody>
             </table>
           )}
+          <SessionCost c={sel} s={s} cost={cost} />
           {clash(sel, sessions, fb) && <p class="note">{clash(sel, sessions, fb)}: a hard session here takes from your legs workout.</p>}
           {sel.note && sel.source !== 'health' && <p class="note">{sel.note}</p>}
           {sel.source === 'health' && sel.kind === 'easy' && typeOf(sel.modality).formats.length > 0 && <button class="link" onClick={() => { setForm({ kind: '4x4', row: sel, found: watchIntervals(sel) ?? undefined }); setSel(null); }}>This was a 4x4: add details</button>}
