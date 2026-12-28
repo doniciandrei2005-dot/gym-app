@@ -6,6 +6,7 @@
 // Everything it does is logged. The app saves its own numbers in coach_snapshots when Today opens.
 // Round 2 (0039, app 0.69): in-chat screens (MCP Apps: ui.ts), a coach skill (skill.ts), small forms (elicitation),
 // protocol 2026-07-28 (server/discover, stateless) next to the older initialize handshake.
+// Round 3 (0044, app 0.78): sees everything: get_records (any table, every column) and get_app_views (tools3.ts).
 // Several files now: deploy with the Supabase CLI (docs/COACH.md):
 //   supabase functions deploy coach --no-verify-jwt --project-ref <ref>
 import {
@@ -13,6 +14,7 @@ import {
   log, snapAge, type Args, type Scope, type Ctx, type Snapshot, type Tool, type Extra,
 } from './lib.ts';
 import { SCREEN_TOOLS, INJURY_TOOLS, GOAL_TOOLS, MESSAGE_TOOLS, form } from './tools2.ts';
+import { READ_TOOLS } from './tools3.ts';
 import { APP_HTML, MUSCLES_HTML, UI_APP, UI_MUSCLES, UI_MIME } from './ui.ts';
 import { SKILL_MD, SKILL_NAME, SKILL_DESCRIPTION } from './skill.ts';
 
@@ -468,7 +470,7 @@ const TOOLS: Tool[] = [
       return { deleted: true };
     },
   },
-  ...SCREEN_TOOLS, ...INJURY_TOOLS, ...GOAL_TOOLS, ...MESSAGE_TOOLS,
+  ...SCREEN_TOOLS, ...INJURY_TOOLS, ...GOAL_TOOLS, ...MESSAGE_TOOLS, ...READ_TOOLS,
 ];
 
 // ------------------------------------------------------------------ ready-made prompts (idea 9)
@@ -503,7 +505,7 @@ function instructions(c: Ctx, notes: { created_at: string; topic: string | null;
     c.scope === 'coach'
       ? 'You can suggest changes with suggest_change (nothing changes until the user applies it, in the app or with the Apply button of show_suggestions), log weigh-ins, food, drinks and the morning check-in, keep notes with save_note, record injuries, set goals with a date, leave notes in the app and write session debriefs. Ask before logging anything the user did not clearly ask for. Save a note when you agree on something that should carry over to future chats.'
       : 'This address is read only: you cannot change or log anything; tell the user what to change in the app.',
-    'Start with get_overview. Weights are kg as loaded (per side for plate-loaded machines, added load for bodyweight lifts). Show trends with show_chart, today\'s plan with show_session and the body with show_muscles when the chat can show screens. The gym-coach skill has the full coaching method.',
+    'Start with get_overview. Weights are kg as loaded (per side for plate-loaded machines, added load for bodyweight lifts). Show trends with show_chart, today\'s plan with show_session and the body with show_muscles when the chat can show screens. The gym-coach skill has the full coaching method. You can see everything the app holds and works out: get_app_views has what its other screens work out (Stats, stats lab, game, vitamins and minerals, cardio cost per muscle, strain, sleep stages, program lab, year) and get_records reads any of the user\'s tables in full.',
     RULES_TEXT,
     `App numbers: ${snapAge(c)}`,
   ];

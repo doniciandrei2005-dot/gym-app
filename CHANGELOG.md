@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.78.0 (2026-12-28)
+The Claude coach sees everything (migration 0044, then redeploy the coach function). It only reads more; it can't change anything new.
+- Any of your tables in full: every set with its recommended weight and warm-ups, foods and own recipes, cooked batches, week kitchen plans, Health daily numbers and samples, Watch workouts, week actions, VO2max, e1RM points, every program version, injuries and goals of the past, and the edit history. By date and in pages.
+- What the other screens work out: every Stats number with its trend, the stats lab's links and your dashboards, the game (level, streak, quests, badges), vitamins and minerals against the reference, what cardio costs each muscle and this week's cardio plan, session strain, last night's sleep stages, the program lab's reading of you and the year so far. The app sends them with its numbers when Today opens.
+- Coach and Health keys are never shown.
+
 ## 0.77.0 (2026-12-28)
 Cardio counts in muscle recovery by what it really takes, and learns from your lifts. No migration.
 - Every cardio session becomes lifting sets per muscle: minutes × heart rate (hard minutes count far more) × the muscles the machine uses. Before, each machine had a fixed number of sets, whatever the time and heart rate.
