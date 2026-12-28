@@ -1,6 +1,7 @@
 // Food rules: pure functions, no database. Numbers come from settings and the target table.
 import type { Settings } from '../config/defaults';
 import { addDays, localDate } from '../lib/dates';
+import type { MicroKey } from './micros';
 
 export const NUTRIENTS = ['kcal', 'protein', 'net_carbs', 'fat', 'fibre', 'sugar', 'salt', 'sat_fat', 'alcohol_g'] as const;
 export type Nutrient = (typeof NUTRIENTS)[number];
@@ -25,10 +26,16 @@ export interface Food extends Nutrients {
   /** Search only, never saved: place in the everyday list (data/commonfoods) and other words it is found by. */
   common?: number; alt?: string;
 }
-export interface FoodExtra { caffeine?: number | null; drink?: boolean; /** You said its odd-looking values are right (idea 153). */ ok?: boolean; /** Looked up once in Open Food Facts. */ checked?: boolean }
+export interface FoodExtra { caffeine?: number | null; drink?: boolean; /** You said its odd-looking values are right (idea 153). */ ok?: boolean; /** Looked up once in Open Food Facts. */ checked?: boolean;
+  /** Vitamins, minerals and fatty acids per 100 g from its label (rules/micros). */ micros?: Partial<Record<MicroKey, number>>;
+  /** Its label was looked up for them. */ microsChecked?: boolean;
+  /** The generic food it borrows the rest from: a code you chose, or none. Unset: the closest by name. */ like?: number | 'none' | null;
+  /** A pill or powder with only what its label lists. */ supplement?: boolean }
 export interface Entry extends Totals {
   id: string; date: string; meal: string; eaten_at: string | null; food_id: string | null; batch_id?: string | null;
   name: string; grams: number | null; serving_name: string | null; serving_qty: number | null;
+  /** The generic food you chose for its vitamins (entries without a food of their own). */
+  extra?: { like?: number | 'none' | null } | null;
 }
 export type DayStatus = 'logged' | 'estimated' | 'partly';
 export interface NutritionDay {

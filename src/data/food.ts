@@ -43,7 +43,7 @@ export function cachedFood(): FoodData | null {
 function store(d: FoodData) { localStorage.setItem(KEY, JSON.stringify(d)); }
 
 const FOOD_COLS = 'id,kind,name,brand,barcode,source,source_ref,servings,favourite,prep,extra,' + NUTRIENTS.join(',');
-const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,batch_id,name,grams,serving_name,serving_qty,' + NUTRIENTS.join(',');
+const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,batch_id,name,grams,serving_name,serving_qty,extra,' + NUTRIENTS.join(',');
 
 export async function loadFood(): Promise<FoodData> {
   const sb = supabase!;

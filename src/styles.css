@@ -1275,3 +1275,24 @@ button.chip { padding-inline: 0.85rem; font-size: 0.875rem; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .field-grid label { margin: 0; min-width: 0; } .field-grid input { min-width: 0; width: 100%; }
 .fit .chips { margin: 0.6rem 0 0; }
+
+/* Vitamins, minerals, oils (0.76.0) */
+.micro-card { display: grid; gap: 0.35rem; width: 100%; text-align: left; border: 0; color: inherit; font: inherit; }
+.micro-card .link { min-height: 0; padding: 0; }
+.micro-strip { display: flex; gap: 0.6rem; margin: 0.2rem 0; } .micro-strip > span { display: flex; gap: 2px; }
+.micro-strip i { flex: 1; height: 12px; border-radius: 2px; background: var(--line); }
+.micro-strip i.ok, .micro-track i.ok { background: var(--green); } .micro-strip i.near, .micro-track i.near { background: var(--yellow); }
+.micro-strip i.low, .micro-track i.low, .micro-strip i.high, .micro-track i.high { background: var(--red); }
+.micro-row { display: grid; grid-template-columns: 1fr 3rem; column-gap: 0.5rem; row-gap: 0.3rem; align-items: center; width: 100%; padding: 0.55rem 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 0.9375rem; text-align: left; }
+.micro-head { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.75rem; } .micro-sum { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.micro-val { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.micro-track { position: relative; height: 8px; border-radius: 4px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.micro-track i.part { background: var(--accent); } .micro-track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.micro-track b { position: absolute; left: 66.67%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); }
+.micro-pct { text-align: right; font-size: 0.8125rem; font-weight: 650; font-variant-numeric: tabular-nums; } .micro-pct.low, .micro-pct.high { color: var(--red); }
+.micro-src { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.micro-src strong { display: inline-block; min-width: 3rem; text-align: right; }
+.fat-split { padding: 0.55rem 0; } .fat-bar { display: flex; gap: 2px; height: 12px; margin: 0.4rem 0; } .fat-bar i { border-radius: 2px; }
+.fat-key { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; } .fat-key i { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 2px; margin-right: 0.35rem; }
+.fat-split i.sat { background: var(--muted); } .fat-split i.mufa { background: var(--green); } .fat-split i.pufa { background: var(--accent); }
+.micro-more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 500; cursor: pointer; }

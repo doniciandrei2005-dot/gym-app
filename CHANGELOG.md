@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.76.0 (2026-12-28)
+Vitamins, minerals and oils in Food. No migration; your past log is covered too, as the values are worked out from the foods you logged.
+- A card under the day's macros: how many of 23 nutrients your last 7 whole days cover, and which are low. Tap it for 12 vitamins, 8 minerals and 3 fatty acids against the reference, as your average or for one day, and how your fat splits.
+- Tap a nutrient for what it does, 4 weeks of days, which of your foods give it, and everyday foods with the most.
+- Labels rarely list vitamins. What yours leave out is borrowed from the closest generic food and marked ≈. Check the matches shows what each food counts as; you can pick a closer one or none. A switch turns all estimates off.
+- Supplements: add one with what a dose gives. Own foods have fields for vitamins on the label, and scanned products bring theirs along.
+- Status needs 3 whole days, each with foods for at least 70% of its calories known; under 70% of the reference is low. Over an upper limit is said only for the average. The coach reads the average too.
+- Not covered: iodine (rarely measured in food tables) and what cooking a recipe loses.
+- Sources: reference values and upper levels from EFSA (vitamin values as listed by ANSES), food values from USDA FoodData Central and FNDDS. American fortification of flour, milk and cereal is taken out, as European products mostly don't have it. The 70% limits and the matches are the app's own.
+
 ## 0.75.0 (2026-12-28)
 Cardio on any machine, more interval formats and easy workouts. Migration 0043 (a details column and three interval formats).
 - Types: bike, run, walk, stairmaster, elliptical, rower, ski machine, swim and jump rope, plus Other. Each asks only what suits it: distance, incline, level, floors, watts or a 500 m split. Distance fills in from your Watch.
