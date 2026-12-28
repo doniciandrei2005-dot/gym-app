@@ -196,7 +196,14 @@ export const BAND_DAYS = 60;
 export const BAND_MIN_BASE = 14;
 export const BAND_MIN_WEEK = 3;
 export const BAND_SD = 0.5;
+const bands = new WeakMap<Map<string, RecoveryDay>, { trips: unknown; party: unknown; by: Map<string, HrvBand | null> }>();
 export function hrvBand(byDate: Map<string, RecoveryDay>, date: string, ctx: RecoveryContext): HrvBand | null {
+  let c = bands.get(byDate);
+  if (!c || c.trips !== ctx.trips || c.party !== ctx.partyDates) { c = { trips: ctx.trips, party: ctx.partyDates, by: new Map() }; bands.set(byDate, c); }
+  if (!c.by.has(date)) c.by.set(date, workOutBand(byDate, date, ctx));
+  return c.by.get(date)!;
+}
+function workOutBand(byDate: Map<string, RecoveryDay>, date: string, ctx: RecoveryContext): HrvBand | null {
   const ln = (d: string) => {
     const row = byDate.get(d);
     return row?.hrv_ms && row.hrv_ms >= HRV_MS_RANGE[0] && row.hrv_ms <= HRV_MS_RANGE[1] && eligible(d, ctx, row) ? Math.log(row.hrv_ms) : null;
@@ -290,8 +297,29 @@ export function illnessSigns(day: RecoveryDay, b: Baseline): string[] {
  *  about 10 bpm above a sleeping one, so it can't be scored or held against the resting HR limit (24 Dec). */
 export const noNightData = (d: RecoveryDay): boolean => !d.sleep_h && !d.hrv_ms && !!d.resting_hr && (d.rhr_samples ?? 0) < FULL_NIGHT_READINGS;
 
+/**
+ * What was worked out for a list of mornings: the same days are asked for again and again (each of 30 mornings looks at the
+ * 30 before it, each score at 60 more), so it is kept as long as the list, trips, party days and rules are the same ones.
+ */
+interface Kept { n: number; byDate: Map<string, RecoveryDay>; trips: unknown; party: unknown; rules: unknown; verdicts: Map<string, DayVerdict> }
+const keptFor = new WeakMap<RecoveryDay[], Kept>();
+function keptOf(days: RecoveryDay[], ctx: RecoveryContext, r: RecoveryRules): Kept {
+  const c = keptFor.get(days);
+  const sameDays = !!c && c.n === days.length;
+  if (sameDays && c.trips === ctx.trips && c.party === ctx.partyDates && c.rules === r) return c;
+  const next: Kept = { n: days.length, byDate: sameDays ? c.byDate : new Map(days.map((d) => [d.date, cleanHrv(d)])), trips: ctx.trips, party: ctx.partyDates, rules: r, verdicts: new Map() };
+  keptFor.set(days, next);
+  return next;
+}
+
 export function verdictFor(days: RecoveryDay[], date: string, ctx: RecoveryContext, r: RecoveryRules): DayVerdict {
-  const byDate = new Map(days.map((d) => [d.date, cleanHrv(d)]));
+  const k = keptOf(days, ctx, r);
+  let v = k.verdicts.get(date);
+  if (!v) { v = workOutVerdict(k.byDate, date, ctx, r); k.verdicts.set(date, v); }
+  return { ...v, reasons: [...v.reasons] };
+}
+
+function workOutVerdict(byDate: Map<string, RecoveryDay>, date: string, ctx: RecoveryContext, r: RecoveryRules): DayVerdict {
   const row = byDate.get(date) ?? null;
   const b = baseline(byDate, date, ctx, r);
   const el = eligible(date, ctx, row);

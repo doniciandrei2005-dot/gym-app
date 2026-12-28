@@ -1,4 +1,5 @@
 // Loads what Body and Today need (weigh-ins, trips, party days, recovery mornings) and keeps a copy on the phone.
+import { useKept } from '../lib/keep';
 import { supabase } from '../lib/supabase';
 import { addDays, localDate } from '../lib/dates';
 import type { WeighInRow, Trip } from '../rules/weight';
@@ -118,9 +119,9 @@ export function haeSetupLink(endpoint: string, apikey: string, token: string, ki
 }
 /** Body data from the phone's copy first, then fresh from the database. */
 export function useBody(): [BodyData | null, string, (d: BodyData) => void, () => void] {
-  const [d, setD] = useState<BodyData | null>(cachedBody());
+  const [d, setFresh, setD] = useKept<BodyData>(cachedBody);
   const [err, setErr] = useState('');
-  const reload = () => { loadBody().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  const reload = () => { loadBody().then((x) => { setFresh(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
   useEffect(reload, []);
   // Back in the app (e.g. after the Health sync Shortcut ran): fetch again, twice if a sync was just started.
   useEffect(() => {

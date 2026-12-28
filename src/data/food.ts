@@ -1,5 +1,6 @@
 // Loads what Food and Today need (foods, recent entries, days, targets) and keeps a copy on the phone,
 // so logging works without signal. Writes go through the outbox like every other screen.
+import { useKept } from '../lib/keep';
 import { useEffect, useState } from 'preact/hooks';
 import { withGoodMaintenance } from '../rules/target';
 import { supabase } from '../lib/supabase';
@@ -88,9 +89,9 @@ export async function loadFood(): Promise<FoodData> {
 
 /** Food data from the phone's copy first, then fresh from the database. */
 export function useFood(): [FoodData | null, string, (d: FoodData) => void] {
-  const [d, setD] = useState<FoodData | null>(cachedFood());
+  const [d, setFresh, setD] = useKept<FoodData>(cachedFood);
   const [err, setErr] = useState('');
-  const reload = () => { loadFood().then((x) => { setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  const reload = () => { loadFood().then((x) => { setFresh(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
   useEffect(() => {
     reload();
     const onShow = () => { if (document.visibilityState === 'visible') reload(); };

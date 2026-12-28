@@ -71,7 +71,7 @@ export function writeSeen(x: Seen) { localStorage.setItem(SEEN, JSON.stringify(x
 
 /** Level-ups and new badges since the user last looked. The first time, only a short welcome. */
 export function useNews(g: GameState | null): { level: number | null; first: boolean; badges: string[]; dismiss: () => void } {
-  const [seen, setSeen] = useState<Seen | null>(readSeen());
+  const [seen, setSeen] = useState<Seen | null>(readSeen);
   const earned = g ? g.badges.filter((x) => x.date).map((x) => x.id) : [];
   const dismiss = () => { if (!g) return; const n = { level: g.level.level, badges: earned }; writeSeen(n); setSeen(n); };
   if (!g) return { level: null, first: false, badges: [], dismiss };

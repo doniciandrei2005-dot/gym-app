@@ -17,7 +17,7 @@ import { Report } from './screens/Report';
 import { Lab } from './screens/Lab';
 import { NetBar, usePullToRefresh } from './screens/shell';
 import { LogSheet } from './screens/LogSheet';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 
 /** Five places (idea 1): Train holds cardio, Progress holds body, charts and tips. Each area has its own colour (idea 5). */
 type Area = 'today' | 'train' | 'food' | 'progress';
@@ -43,6 +43,8 @@ export function App() {
   const { key, pull } = usePullToRefresh();
   const [logOpen, setLogOpen] = useState(false);
   const [nonce, setNonce] = useState(0);
+  // A tab opens at its top: it shows at once now, so the last tab's scroll position would carry over (0.78.1).
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [route]);
   const area = AREA_OF[route] ?? null;
   if (area && SUBS[area]?.some((x) => x.id === route)) lastSub[area] = route;
   const subs = area ? SUBS[area] : undefined;

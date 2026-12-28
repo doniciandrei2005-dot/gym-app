@@ -72,7 +72,7 @@ function FoodView({ d, s, err, update }: { d: FoodData; s: Settings; err: string
   const planned = useMemo(() => plannedFor(d, date), [d, date]);
   const day = d.days.find((x) => x.date === date) ?? null;
   const t = useMemo(() => dayTotals(date, today, d.entries, day, s.nutrition), [d, date, s]);
-  const target = dayTarget(date, d.targets, s, cachedTraining());
+  const target = useMemo(() => dayTarget(date, d.targets, s, cachedTraining()), [d, date, s]);
   const week = useMemo(() => weekAverage(date, today, d.entries, d.days, s.nutrition), [d, date, s]);
   const entries = d.entries.filter((e) => e.date === date).sort((a, b) => (a.eaten_at ?? '').localeCompare(b.eaten_at ?? ''));
   // Foods added since the add sheet opened: it stays open after each add (fast logging) and lists them.

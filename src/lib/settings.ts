@@ -8,8 +8,20 @@ export async function loadSettings(): Promise<Settings> {
   const { data, error } = await supabase!.from('user_settings').select('settings').is('deleted_at', null).maybeSingle();
   if (error) throw error;
   keep(data?.settings ?? {});
-  return deepMerge(DEFAULTS, data?.settings ?? {});
+  return remember(data?.settings ?? {});
 }
+
+/** The settings in use while the app is open, so changing tabs doesn't wait for the database each time (0.78.1).
+ *  The same object is given back while nothing changed: screens then don't work everything out again. */
+let now: Settings | null = null;
+let nowRaw = '';
+function remember(raw: unknown): Settings {
+  const s = JSON.stringify(raw);
+  if (!now || s !== nowRaw) { now = deepMerge(DEFAULTS, raw); nowRaw = s; }
+  return now;
+}
+/** Forgets them (signed out). */
+export function forgetSettings() { now = null; nowRaw = ''; }
 
 /** The last settings seen, for when there is no signal. Without them the app would fall back to the defaults. */
 const COPY = 'gym:settings-copy';
@@ -21,7 +33,7 @@ export function savedSettings(): Settings | null {
 const SLOW_MS = 2000;
 
 export function useSettings(): Settings | null {
-  const [s, setS] = useState<Settings | null>(null);
+  const [s, setS] = useState<Settings | null>(() => now);
   useEffect(() => {
     const copy = () => setS((x) => x ?? savedSettings());
     if (!navigator.onLine) copy();
@@ -39,6 +51,7 @@ export function useSettings(): Settings | null {
 // (e.g. the game's weekly save while you edit a number) would otherwise lose one change.
 let queue: Promise<unknown> = Promise.resolve();
 export function saveSettings(change: Record<string, unknown>): Promise<void> {
+  if (now) { now = deepMerge(now, change); nowRaw = ''; } // the next screen opened has it already
   const run = queue.then(() => writeSettings(change));
   queue = run.catch(() => {});
   return run;
@@ -58,4 +71,5 @@ async function writeSettings(change: Record<string, unknown>): Promise<void> {
   const res = data ? await sb.from('user_settings').update({ settings }).eq('id', data.id) : await sb.from('user_settings').insert({ settings });
   if (res.error) throw res.error;
   keep(settings);
+  remember(settings);
 }

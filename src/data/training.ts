@@ -1,3 +1,4 @@
+import { useKept } from '../lib/keep';
 import { cachedBody } from './body';
 import { useEffect, useState } from 'preact/hooks';
 // Loads what the Train screen needs and keeps a copy on the phone, so it also works offline.
@@ -109,12 +110,14 @@ export async function loadTraining(): Promise<TrainingData> {
  */
 export function bodyweightLookup(weighIns: WeighIn[]): (date: string) => number | null {
   const memo = new Map<string, number | null>();
+  const at = weighIns.map((w) => Date.parse(w.date));
   return (date) => {
     if (memo.has(date)) return memo.get(date)!;
     let best: number | null = null, gap = 7.5 * 864e5;
-    for (const w of weighIns) {
-      const g = Math.abs(Date.parse(w.date) - Date.parse(date));
-      if (g < gap || (g === 0 && gap === 0)) { best = w.weight_kg; gap = g; }
+    const day = Date.parse(date);
+    for (let i = 0; i < at.length; i++) {
+      const g = Math.abs(at[i] - day);
+      if (g < gap || (g === 0 && gap === 0)) { best = weighIns[i].weight_kg; gap = g; }
     }
     memo.set(date, best);
     return best;
@@ -163,9 +166,9 @@ export function dropSessionFromCache(sessionId: string): TrainingData | null {
 
 /** Training data: the phone's copy first, then a fresh load. */
 export function useTraining(maxAgeMs = 0): [TrainingData | null, string, () => void, (d: TrainingData) => void] {
-  const [d, setD] = useState<TrainingData | null>(cached());
+  const [d, setFresh, setD] = useKept<TrainingData>(cached);
   const [err, setErr] = useState('');
-  const reload = () => { loadTraining().then((x) => { storeCache(x); setD(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
+  const reload = () => { loadTraining().then((x) => { setFresh(x); setErr(''); }).catch((e) => setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.')); };
   // maxAgeMs: skip the fresh load while the phone's copy is younger than this (Today uses it to stay light).
   useEffect(() => { const c = cached(); if (!maxAgeMs || !c || Date.now() - c.loadedAt > maxAgeMs) reload(); }, []);
   return [d, err, reload, setD];

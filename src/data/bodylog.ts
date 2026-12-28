@@ -1,4 +1,5 @@
 // Loads phase 3 data (check-ins, tape, photo rows, cardio, VO2max, weekly actions) and keeps a copy on the phone.
+import { useKept } from '../lib/keep';
 import { useEffect, useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { save, withPending } from './outbox';
@@ -87,10 +88,10 @@ export async function loadBodyLog(): Promise<BodyLog> {
 }
 
 export function useBodyLog(): [BodyLog | null, string, (d: BodyLog) => void] {
-  const [d, setD] = useState<BodyLog | null>(cachedBodyLog());
+  const [d, setFresh, setD] = useKept<BodyLog>(cachedBodyLog);
   const [err, setErr] = useState('');
   useEffect(() => {
-    loadBodyLog().then((x) => { setD(x); setErr(''); })
+    loadBodyLog().then((x) => { setFresh(x); setErr(''); })
       .catch((e) => { setErr(navigator.onLine ? e.message : 'Offline: using the copy on this phone.'); setD((y) => y ?? EMPTY); });
   }, []);
   const update = (x: BodyLog) => { store(x); setD(x); };

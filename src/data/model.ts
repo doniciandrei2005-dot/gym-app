@@ -80,6 +80,8 @@ export function ownScales(d: TrainingData, maxReps: number, sore?: SoreLift[], c
   const exById = new Map(d.exercises.map((e) => [e.id, e]));
   const sessById = new Map(d.sessions.map((x) => [x.id, x]));
   const outings: Outing[] = [];
+  const load = new Map<string, number>(); // sets per session and main muscle
+  for (const z of d.sets) { const k = `${z.session_id} ${exById.get(z.exercise_id)?.muscle}`; load.set(k, (load.get(k) ?? 0) + 1); }
   for (const [exId, list] of byExercise(d, sore)) {
     const ex = exById.get(exId);
     if (!ex?.muscle) continue;
@@ -87,7 +89,7 @@ export function ownScales(d: TrainingData, maxReps: number, sore?: SoreLift[], c
       const row = sessById.get(g.id);
       if (!row) continue;
       outings.push({ exerciseId: exId, muscle: ex.muscle, at: endOf(row), cardio: cardioLeft(car, ex.muscle, Date.parse(row.started_at ?? `${row.date}T17:00:00`)) >= 0.1, e1rm: sessionE1rm(ex, g.sets, maxReps, null), counted: g.counted,
-        load: d.sets.filter((z) => z.session_id === row.id && exById.get(z.exercise_id)?.muscle === ex.muscle).length });
+        load: load.get(`${row.id} ${ex.muscle}`) ?? 0 });
     }
   }
   return personalScale(outings);

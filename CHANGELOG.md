@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.78.1 (2026-12-28)
+Much faster: no more freeze after opening Today, and tabs open at once. No migration; no number changes.
+- The app froze for seconds shortly after Today opened, while it worked out the coach's numbers (all screens since 0.78.0). The cause: since 0.77.0 every set of every session looked its exercise up in the whole exercise library, thousands of times. It is looked up once now, and the coach's numbers are worked out in small steps so taps and scrolling go first.
+- Train, Tips, Report, Stats and Cardio used the same calculation and are faster too. A morning's recovery verdict is worked out once, not again for every number that needs it.
+- Changing tabs no longer waits for your settings from the database.
+- When a refresh brings nothing new, a screen no longer works everything out again.
+- A tab always opens at its top.
+
 ## 0.78.0 (2026-12-28)
 The Claude coach sees everything (migration 0044, then redeploy the coach function). It only reads more; it can't change anything new.
 - Any of your tables in full: every set with its recommended weight and warm-ups, foods and own recipes, cooked batches, week kitchen plans, Health daily numbers and samples, Watch workouts, week actions, VO2max, e1RM points, every program version, injuries and goals of the past, and the edit history. By date and in pages.

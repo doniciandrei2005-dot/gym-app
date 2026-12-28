@@ -210,10 +210,16 @@ const GUESS: [RegExp, string][] = [
 /** The exercise's movement: its own, else the library row with the same name, else a guess from the name. */
 export function movementOf(e: { name: string; movement?: string | null }): string | null {
   if (e.movement) return e.movement;
-  const lib = LIBRARY.find((l) => nameKey(l.name) === nameKey(e.name));
-  if (lib) return lib.movement ?? null;
-  return GUESS.find(([re]) => re.test(e.name))?.[1] ?? null;
+  let m = byName.get(e.name);
+  if (m === undefined) {
+    const key = nameKey(e.name), lib = LIBRARY.find((l) => nameKey(l.name) === key);
+    m = lib ? lib.movement ?? null : GUESS.find(([re]) => re.test(e.name))?.[1] ?? null;
+    byName.set(e.name, m);
+  }
+  return m;
 }
+/** Answers by name: muscle recovery asks for every set of every session, thousands of times (0.78.1). */
+const byName = new Map<string, string | null>();
 
 /**
  * Swap choices for an exercise: yours and library ones with the same movement (same main muscle first),
