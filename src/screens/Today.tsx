@@ -43,6 +43,7 @@ import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
+import { mark } from '../lib/guard';
 import { coachSnapshotSlowly, saveCoachSnapshot, coachLinked, goalCurrents, snapshotDue } from '../data/coachsnap';
 import { coachViews } from '../data/coachviews';
 import { CoachSuggestions, CoachToday } from './Coach';
@@ -100,7 +101,7 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   // The morning and evening notifications' brief (0020), once everything is in and only with notifications on.
   useEffect(() => {
     if (!t || !f || !log || pushState() !== 'on') return;
-    const id = setTimeout(() => { try { saveBrief(s, makeBrief(s, t, d, f, log.cardio, Date.now(), log.steps ?? [])); } catch { /* best effort */ } }, 1500);
+    const id = setTimeout(() => { mark('today: notification numbers'); try { saveBrief(s, makeBrief(s, t, d, f, log.cardio, Date.now(), log.steps ?? [])); } catch { /* best effort */ } mark('today'); }, 1500);
     return () => clearTimeout(id);
   }, [t, d, f, log, s]);
   // The coach's copy of the app's numbers (coach_snapshots, 0034), only while a coach address is on.
@@ -109,8 +110,10 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
     const id = setTimeout(() => {
       void coachLinked().then(async (yes) => {
         if (!yes || !snapshotDue()) return;
+        mark('today: coach numbers');
         const [inj, goals, views] = await Promise.all([loadInjuries(), loadGoals(), coachViews(s, t, d, f, log, today).catch(() => undefined)]);
         await saveCoachSnapshot(() => coachSnapshotSlowly(s, t, d, f, log, today, Date.now(), inj, goals, views));
+        mark('today: coach numbers done');
       }).catch(() => {});
     }, 2500);
     return () => clearTimeout(id);

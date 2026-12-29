@@ -7,7 +7,7 @@ import type { TrainingData } from './training';
 import type { BodyData } from './body';
 import type { FoodData } from './food';
 import type { Cardio } from './bodylog';
-import { saveSettings } from '../lib/settings';
+import { saveSettings, stable } from '../lib/settings';
 import { suggestedDay } from './plan';
 import { buildModel, briefModel } from './model';
 import { tonight, hhmm } from '../rules/bedtime';
@@ -49,7 +49,7 @@ let last = '';
 /** Saves the brief when it changed (needs notifications on for this phone to matter, but is cheap either way). */
 export function saveBrief(s: Settings, brief: PushBrief) {
   const key = JSON.stringify(brief);
-  if (key === last || key === JSON.stringify(s.pushBrief)) return;
+  if (key === last || stable(brief) === stable(s.pushBrief)) return;
   last = key;
   saveSettings({ pushBrief: brief }).catch(() => { last = ''; });
 }

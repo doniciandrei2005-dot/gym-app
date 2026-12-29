@@ -9,7 +9,7 @@ import { addDays, localDate } from '../lib/dates';
 import { dayTotals } from '../rules/nutrition';
 import { flagWeighIns } from '../rules/weight';
 import { computeGame, type GameState, type GameBank } from '../rules/game';
-import { saveSettings } from '../lib/settings';
+import { saveSettings, stable } from '../lib/settings';
 
 const FOOD_DAYS = 59; // food data on the phone reaches back 60 days
 
@@ -49,7 +49,7 @@ export function saveStatus(s: Settings, g: GameState) {
   if (!w) return;
   const st = { week: w.start, level: g.level.level, streak: g.streak, met: w.onPlan === true, quests: `${w.quests.filter((q) => q.done).length}/${w.quests.length}` };
   const key = JSON.stringify(st);
-  if (key === lastStatus || key === JSON.stringify(s.gameStatus)) return;
+  if (key === lastStatus || stable(st) === stable(s.gameStatus)) return;
   lastStatus = key;
   saveSettings({ gameStatus: st }).catch(() => { lastStatus = ''; });
 }

@@ -2,6 +2,8 @@ import { render } from 'preact';
 import { useErrorBoundary } from 'preact/hooks';
 import { App } from './app';
 import './styles.css';
+import { startGuard, type Freeze } from './lib/guard';
+import { loadSettings, saveSettings } from './lib/settings';
 import { registerSW } from 'virtual:pwa-register';
 
 // New versions install in the background; the app reloads itself once one is ready,
@@ -38,4 +40,12 @@ function Root() {
   return <App />;
 }
 
-render(<Root />, document.getElementById('app')!);
+/** Once the app runs well again, the freeze goes to your settings, so its cause can be found. */
+function report(f: Freeze) {
+  setTimeout(() => { void loadSettings().then((s) => saveSettings({ freezes: [f, ...s.freezes].slice(0, 10) })).catch(() => { /* only a note */ }); }, 15_000);
+}
+
+void startGuard().catch(() => null).then((f) => {
+  render(<Root />, document.getElementById('app')!);
+  if (f) report(f);
+});

@@ -49,7 +49,7 @@ const ENTRY_COLS = 'id,date,meal,eaten_at,food_id,batch_id,name,grams,serving_na
 export async function loadFood(): Promise<FoodData> {
   const sb = supabase!;
   const since = addDays(localDate(), -DAYS);
-  const { data: u } = await sb.auth.getUser();
+  const { data: u } = await sb.auth.getSession(); // on the phone, no request
   const [f, e, d, t, ri, rb, pd, wp] = await Promise.all([
     all((from, to) => sb.from('foods').select(FOOD_COLS).is('deleted_at', null).order('name').order('id').range(from, to)),
     all((from, to) => sb.from('food_entries').select(ENTRY_COLS).is('deleted_at', null).gte('date', since).order('date').order('id').range(from, to)),
@@ -63,7 +63,7 @@ export async function loadFood(): Promise<FoodData> {
   for (const x of [d, t, ri, rb, pd, wp]) if (x.error) throw new Error(x.error.message);
   const out: FoodData = {
     loadedAt: Date.now(),
-    userId: u.user?.id ?? '',
+    userId: u.session?.user.id ?? '',
     foods: (f as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), servings: (x.servings as Food['servings']) ?? [] }) as Food),
     entries: (e as unknown as Record<string, unknown>[]).map((x) => ({ ...x, ...nutrients(x), grams: num(x.grams), serving_qty: num(x.serving_qty) }) as Entry),
     days: (d.data ?? []).map((x) => ({ ...x, kcal: num(x.kcal), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat) }) as NutritionDay),
