@@ -1,7 +1,6 @@
 // App-wide bits around every screen: the offline / waiting-to-send bar and pull to refresh.
 import { useEffect, useState } from 'preact/hooks';
 import { usePending, useFailed, flush } from '../data/outbox';
-import { refreshAnswers } from '../lib/netcache';
 
 function useOnline(): boolean {
   const [on, setOn] = useState(navigator.onLine);
@@ -60,7 +59,7 @@ export function usePullToRefresh(): { key: number; pull: number } {
       setPull(dist);
     };
     const end = () => {
-      if (y0 !== null && dist >= TRIGGER) { void flush(); refreshAnswers(); setKey((k) => k + 1); }
+      if (y0 !== null && dist >= TRIGGER) { void flush(); setKey((k) => k + 1); }
       y0 = null; dist = 0; setPull(0);
     };
     addEventListener('touchstart', start, { passive: true });
