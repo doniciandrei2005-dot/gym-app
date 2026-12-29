@@ -6,6 +6,7 @@ import type { WeighInRow, Trip } from '../rules/weight';
 import type { RecoveryDay } from '../rules/recovery';
 import { withPending } from './outbox';
 import { all } from './training';
+import { refreshAnswers } from '../lib/netcache';
 
 export interface RecoveryRow extends RecoveryDay { id: string; sleep_start?: string | null; sleep_end?: string | null }
 export interface BodyData {
@@ -24,7 +25,15 @@ const KEY = 'gym:body-cache';
 const DAYS = 180;
 
 export function cachedBody(): BodyData | null {
-  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+  try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return d ? sameMornings(d) : null; } catch { return null; }
+}
+/** Gives back the lists of mornings, trips and party days already in use while they are equal, so the verdicts worked
+ *  out for them (rules/recovery.ts keeps them per list) serve every screen (0.79.0). These lists are never edited in place. */
+let mornings: { raw: string; d: Pick<BodyData, 'recovery' | 'trips' | 'partyDates'> } | null = null;
+function sameMornings(d: BodyData): BodyData {
+  const part = { recovery: d.recovery, trips: d.trips, partyDates: d.partyDates }, raw = JSON.stringify(part);
+  if (mornings?.raw !== raw) mornings = { raw, d: part };
+  return { ...d, ...mornings.d };
 }
 export function storeBody(d: BodyData) { localStorage.setItem(KEY, JSON.stringify(d)); }
 
@@ -41,7 +50,7 @@ async function loadDaily(since: string): Promise<DailyRow[]> {
 export async function loadBody(): Promise<BodyData> {
   const sb = supabase!;
   const since = addDays(localDate(), -DAYS);
-  const { data: u } = await sb.auth.getUser();
+  const { data: u } = await sb.auth.getSession(); // on the phone, no request
   const [w, t, p, r, hd] = await Promise.all([
     sb.from('weigh_ins').select('id,date,measured_at,weight_kg,not_fasted,source').is('deleted_at', null).gte('date', since).order('measured_at').limit(2000),
     sb.from('trips').select('id,start_date,end_date,place').is('deleted_at', null).order('start_date').limit(1000),
@@ -53,7 +62,7 @@ export async function loadBody(): Promise<BodyData> {
   const daily = hd;
   const d: BodyData = {
     loadedAt: Date.now(),
-    userId: u.user?.id ?? '',
+    userId: u.session?.user.id ?? '',
     // Unsent changes from this phone stay visible until the outbox has sent them.
     weighIns: withPending('weigh_ins', (w.data ?? []).map((x) => ({ ...x, weight_kg: Number(x.weight_kg) })))
       .sort((a, b) => a.measured_at.localeCompare(b.measured_at)),
@@ -66,7 +75,7 @@ export async function loadBody(): Promise<BodyData> {
   };
   d.recovery = withNightSigns(d.recovery, daily);
   storeBody(d);
-  return d;
+  return sameMornings(d);
 }
 
 /** Breathing rate, wrist temperature and blood oxygen of the night onto its morning (that day's number,
@@ -129,7 +138,7 @@ export function useBody(): [BodyData | null, string, (d: BodyData) => void, () =
       if (document.visibilityState !== 'visible') return;
       reload();
       const started = Number(localStorage.getItem(SYNC_KEY) || 0);
-      if (Date.now() - started < 10 * 60_000) { setTimeout(reload, 4000); setTimeout(reload, 12000); localStorage.removeItem(SYNC_KEY); }
+      if (Date.now() - started < 10 * 60_000) { const again = () => { refreshAnswers(); reload(); }; setTimeout(again, 4000); setTimeout(again, 12000); localStorage.removeItem(SYNC_KEY); }
     };
     document.addEventListener('visibilitychange', onShow);
     return () => document.removeEventListener('visibilitychange', onShow);

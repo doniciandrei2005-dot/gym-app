@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.79.0 (2026-12-29)
+Faster again, mostly on a weak signal. Every feature and number is the same. No migration.
+- The app opens with the login and settings kept on the phone, and no longer waits for the database first. Settings changed elsewhere (the coach, another device) still replace them when they arrive.
+- Changing tabs no longer downloads everything again. What the database answered is used again for 3 minutes while the app stays open, and screens that need the same rows share one download. Saving something, coming back to the app and pulling down to refresh still ask the database again (src/lib/netcache.ts).
+- When the login can't be renewed on a weak signal, the app keeps showing the phone's copy and keeps your changes waiting. Before, it could ask as a stranger and get empty lists.
+- Tips, Report, Stats and Today work their numbers out once per visit: the food copy never counted as unchanged, so they did it twice. Recovery verdicts are shared between tabs.
+- Muscle recovery adds up each session's sets once.
+
 ## 0.78.1 (2026-12-28)
 Much faster: no more freeze after opening Today, and tabs open at once. No migration; no number changes.
 - The app froze for seconds shortly after Today opened, while it worked out the coach's numbers (all screens since 0.78.0). The cause: since 0.77.0 every set of every session looked its exercise up in the whole exercise library, thousands of times. It is looked up once now, and the coach's numbers are worked out in small steps so taps and scrolling go first.
