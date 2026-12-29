@@ -45,6 +45,18 @@ export function hoursNeeded(muscle: string, load: number, scale = 1): number {
 /** Share recovered (0-1) `h` hours after, when `need` hours bring it to 95%. */
 export const recovered = (h: number, need: number) => (h <= 0 ? 0 : Math.min(1, 1 - Math.exp((-3 * h) / need)));
 
+/** Sets per muscle of a session. Kept per session object: the model asks for each one many times (0.79.0). */
+const loadsKept = new WeakMap<FreshSession, [string, number][]>();
+function loadOf(s: FreshSession): [string, number][] {
+  let out = loadsKept.get(s);
+  if (!out) {
+    const load: Record<string, number> = {};
+    for (const x of s.sets) for (const [m, w] of muscleWeights(x.exercise)) load[m] = (load[m] ?? 0) + w * (s.easy ? 0.7 : 1) * (s.effort ?? 1);
+    loadsKept.set(s, out = Object.entries(load));
+  }
+  return out;
+}
+
 /** Cardio sets that tire a muscle completely right after: about what a full 4x4 on the bike takes from the quads. Fewer do it in part. */
 export const cardioDepth = (sets: number) => Math.min(1, sets / 2.5);
 
@@ -53,10 +65,9 @@ export function muscleFreshness(sessions: FreshSession[], now: number, scales: R
   for (const s of sessions) {
     const h = (now - s.endedAt) / 3600000;
     if (h < 0 || h > WINDOW_HOURS) continue;
-    const load: Record<string, number> = {};
-    for (const x of s.sets) for (const [m, w] of muscleWeights(x.exercise)) load[m] = (load[m] ?? 0) + w * (s.easy ? 0.7 : 1) * (s.effort ?? 1);
+    const load = loadOf(s);
     for (const [m, l] of Object.entries(s.loads ?? {})) share[m] = (share[m] ?? 1) * (1 - cardioDepth(l) * (1 - recovered(h, hoursNeeded(m, l, scales[m] ?? 1) * (s.clock ?? 1))));
-    for (const [m, l] of Object.entries(load)) {
+    for (const [m, l] of load) {
       const r = recovered(h, hoursNeeded(m, l, scales[m] ?? 1));
       share[m] = (share[m] ?? 1) * r;
     }
