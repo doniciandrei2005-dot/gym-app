@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.79.1 (2026-12-29)
+Puts the code of 0.78.1 back. After 0.79.0 the app stopped reacting on the iPhone: tabs didn't change and scrolling showed blank space. The cause is not found yet, so all of 0.79.0's speed work is taken out until it is. No migration; nothing saved is affected.
+
 ## 0.79.0 (2026-12-29)
 Faster again, mostly on a weak signal. Every feature and number is the same. No migration.
 - The app opens with the login and settings kept on the phone, and no longer waits for the database first. Settings changed elsewhere (the coach, another device) still replace them when they arrive.

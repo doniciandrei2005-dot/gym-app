@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { content, unchanged } from './keep';
+import { unchanged } from './keep';
 
 const now = new Date(2026, 11, 28, 12, 0).getTime();
-const raw = content({ loadedAt: 0, sets: [1, 2] });
+const raw = JSON.stringify({ loadedAt: 0, sets: [1, 2] });
 describe('unchanged', () => {
   it('skips a fresh load with the same content', () => {
     expect(unchanged(raw, now - 60_000, { loadedAt: now, sets: [1, 2] }, now)).toBe(true);
-  });
-  it('sees the same content in another order, with empty parts left out', () => {
-    expect(content({ a: 1, b: [2], c: undefined, loadedAt: 5 })).toBe(content({ loadedAt: 7, b: [2], a: 1 }));
   });
   it('takes new content', () => {
     expect(unchanged(raw, now - 60_000, { loadedAt: now, sets: [1, 2, 3] }, now)).toBe(false);

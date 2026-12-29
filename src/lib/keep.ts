@@ -5,8 +5,7 @@ import { localDate } from './dates';
 
 /** After this long (or on a new day) fresh data counts as new even when equal: many numbers depend on the time too. */
 const KEEP_MS = 10 * 60_000;
-/** In key order: a copy read from the phone can have its parts in another order than a fresh load (food did, so it never counted as the same). */
-export const content = (d: object) => JSON.stringify(Object.entries({ ...d, loadedAt: 0 }).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
+const content = (d: object) => JSON.stringify({ ...d, loadedAt: 0 });
 
 /** Whether a fresh load can be skipped: same content as `raw`, taken into use at `at`. */
 export function unchanged(raw: string, at: number, fresh: object, now = Date.now()): boolean {
