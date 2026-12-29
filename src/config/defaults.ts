@@ -223,6 +223,8 @@ export interface Settings {
   };
   /** This week's game line for the Monday notification, saved by the app when it opens (not edited by hand). */
   gameStatus: { week: string; level: number; streak: number; met: boolean; quests: string } | null;
+  /** The last times the app froze on a phone, written by the freeze guard (lib/guard.ts), newest first. */
+  freezes: { at: string; version: string; step: string; secs: number; fast: boolean }[];
   /** Closed weeks and earned badges, saved by the app (not edited by hand). */
   gameBank: { weeks: Record<string, { xp: number; onPlan: boolean | null; quests: number; ex: Record<string, number>; sessions?: number; bests?: number }>; badges: Record<string, string> };
   /** Morning and evening notifications (0020): what is on, when, and quiet hours. */
@@ -438,6 +440,7 @@ export const DEFAULTS: Settings = {
     bankAfterDays: 35,
   },
   gameStatus: null,
+  freezes: [],
   gameBank: { weeks: {}, badges: {} },
   notify: {
     morning: { on: true, time: '09:00' },

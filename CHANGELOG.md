@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.80.0 (2026-12-29)
+The speed work of 0.79.0 is back, now with a guard against freezes. Every feature and number is the same. No migration.
+- What froze the iPhone in 0.79.0 was not found: it never happened in tests, also not with real data. So the app now watches itself (src/lib/guard.ts). When the screen doesn't answer for 5 seconds, a small helper beside the app writes down when and where. At the next start the speed-ups are off for this version, and the freeze is saved in the settings so the cause can be found. Settings has a button to turn them on again.
+- The app opens with the login and settings kept on the phone, and changing tabs uses what was downloaded in the last 3 minutes.
+- The work in the background (the coach's numbers) waits while you touch or scroll the screen.
+- Opening the app no longer saves your settings again when nothing changed. Two of those saves ran at every start.
+
 ## 0.79.1 (2026-12-29)
 Puts the code of 0.78.1 back. After 0.79.0 the app stopped reacting on the iPhone: tabs didn't change and scrolling showed blank space. The cause is not found yet, so all of 0.79.0's speed work is taken out until it is. No migration; nothing saved is affected.
 
