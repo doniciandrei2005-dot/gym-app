@@ -43,7 +43,7 @@ import { WeighCard, weighOpen } from './today/Weigh';
 import { rhrRising } from '../rules/links';
 import { makeBrief, saveBrief } from '../data/brief';
 import { pushState } from '../lib/restpush';
-import { mark } from '../lib/guard';
+import { job, mark } from '../lib/guard';
 import { coachSnapshotSlowly, saveCoachSnapshot, coachLinked, goalCurrents, snapshotDue } from '../data/coachsnap';
 import { coachViews } from '../data/coachviews';
 import { CoachSuggestions, CoachToday } from './Coach';
@@ -108,13 +108,12 @@ function TodayView({ d, s, err, update }: { d: BodyData; s: Settings; err: strin
   useEffect(() => {
     if (!t || !f || !log) return;
     const id = setTimeout(() => {
-      void coachLinked().then(async (yes) => {
-        if (!yes || !snapshotDue()) return;
+      void coachLinked().then((yes) => (!yes || !snapshotDue() ? undefined : job(async () => {
         mark('today: coach numbers');
         const [inj, goals, views] = await Promise.all([loadInjuries(), loadGoals(), coachViews(s, t, d, f, log, today).catch(() => undefined)]);
         await saveCoachSnapshot(() => coachSnapshotSlowly(s, t, d, f, log, today, Date.now(), inj, goals, views));
         mark('today: coach numbers done');
-      }).catch(() => {});
+      }))).catch(() => {});
     }, 2500);
     return () => clearTimeout(id);
   }, [t, d, f, log, s]);

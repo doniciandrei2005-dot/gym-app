@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { supabase } from '../lib/supabase';
 import { APP_VERSION } from '../config/app';
-import { fast, setFast } from '../lib/guard';
+import { setFast, switchedOff } from '../lib/guard';
 import { exportCsv, exportJson } from '../lib/export';
 import { importFile } from '../lib/import';
 import { HealthLink, BackupLink } from './HealthLink';
@@ -74,7 +74,7 @@ export function Settings({ email }: { email: string }) {
         <p class="muted">Signed in as {email}</p>
         <button class="ghost danger-text" onClick={() => supabase!.auth.signOut()}>Sign out</button>
       </section>
-      {!fast() && (
+      {switchedOff() && (
         <section class="card">
           <h2 class="card-title">Speed-ups are off</h2>
           <p class="muted">The app froze in this version, so it went back to the slower, older way of loading. Everything else works the same.</p>
