@@ -3,7 +3,10 @@
 // The next time the app opens, the speed-ups of 0.79.0 stay off for this version and the freeze is saved to your settings.
 import { APP_VERSION } from '../config/app';
 
-export interface Freeze { at: string; version: string; step: string; secs: number; fast: boolean }
+export interface Freeze { at: string; version: string; step: string; secs: number; fast: boolean; /** The page ended without a goodbye: iOS stopped it, or it was closed while it hung. */ ended?: boolean }
+
+/** The speed-ups of 0.79.0. Off since 0.80.1: both versions that froze on the iPhone had them on. */
+const SPEED_UPS = false;
 
 const OFF = 'gym:speed-off';
 const DB = 'gym-guard';
@@ -13,7 +16,9 @@ export const MISSED = 5;
 let off = false;
 try { off = localStorage.getItem(OFF) === APP_VERSION; } catch { /* private mode */ }
 /** Whether the speed-ups are in use: not after a freeze in this version. */
-export const fast = () => !off;
+export const fast = () => SPEED_UPS && !off;
+/** Switched off by the guard, while this version has them. */
+export const switchedOff = () => SPEED_UPS && off;
 /** Switches them off for this version, or on again (Settings). */
 export function setFast(on: boolean) {
   off = !on;
@@ -62,12 +67,47 @@ function takeFreeze(): Promise<Freeze | null> {
 
 let worker: Worker | null = null;
 /** Notes what the app is doing, so a freeze says where it happened. */
-export function mark(step: string) { worker?.postMessage({ t: 'on', step }); }
+export function mark(step: string) { now = step; note(); worker?.postMessage({ t: 'on', step }); }
+
+// A page that iOS stops takes its worker along. So the app also keeps a note on the phone while it is open, and takes it
+// away when you leave. A note still there at the next start says the page ended abruptly, and at which step.
+const OPEN = 'gym:open';
+let now = 'start', watching = false;
+const get = (k: string): Record<string, unknown> | null => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const put = (k: string, v: unknown) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full: only a note */ } };
+function note() { if (watching && !document.hidden) put(OPEN, { at: new Date().toISOString(), version: APP_VERSION, step: now, fast: fast() }); }
+function leave() { put(OPEN, null); const j = get(JOB); if (j && !j.skip) put(JOB, null); }
+function takeEnd(): Freeze | null {
+  const o = get(OPEN); put(OPEN, null);
+  return o ? { ...(o as unknown as Freeze), secs: 0, ended: true } : null;
+}
+
+const JOB = 'gym:job';
+const REST_MS = 24 * 3600_000;
+/** Whether heavy background work may run: not for a day after it was started and never finished (the page froze or was stopped). */
+export function jobAllowed(at = Date.now()): boolean {
+  const j = get(JOB);
+  if (!j) return true;
+  if (!j.skip) { put(JOB, { skip: at }); return false; }
+  return at - Number(j.skip) > REST_MS;
+}
+let running = false;
+/** Runs heavy background work, noted on the phone from start to end. */
+export async function job(f: () => Promise<void>): Promise<void> {
+  if (running || !jobAllowed()) return;
+  running = true;
+  put(JOB, { on: Date.now() });
+  try { await f(); } finally { running = false; put(JOB, null); }
+}
 
 /** Starts the guard before the first screen is drawn. Gives back the freeze of last time, if there was one. */
 export async function startGuard(): Promise<Freeze | null> {
-  const f = await takeFreeze();
-  if (f && f.version === APP_VERSION && f.fast) setFast(false);
+  const end = takeEnd(), f = (await takeFreeze()) ?? end;
+  if (f && !f.ended && f.version === APP_VERSION && f.fast) setFast(false);
+  watching = true; note();
+  setInterval(note, 2000);
+  document.addEventListener('visibilitychange', () => (document.hidden ? leave() : note()));
+  addEventListener('pagehide', leave);
   try {
     const url = URL.createObjectURL(new Blob([workerText()], { type: 'text/javascript' }));
     worker = new Worker(url);

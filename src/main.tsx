@@ -40,9 +40,9 @@ function Root() {
   return <App />;
 }
 
-/** Once the app runs well again, the freeze goes to your settings, so its cause can be found. */
+/** The freeze goes to your settings at once, so its cause can be found even when the app freezes again. */
 function report(f: Freeze) {
-  setTimeout(() => { void loadSettings().then((s) => saveSettings({ freezes: [f, ...s.freezes].slice(0, 10) })).catch(() => { /* only a note */ }); }, 15_000);
+  void loadSettings().then((s) => saveSettings({ freezes: [f, ...s.freezes].slice(0, 10) })).catch(() => { /* only a note */ });
 }
 
 void startGuard().catch(() => null).then((f) => {

@@ -25,6 +25,7 @@ import { supabase } from '../lib/supabase';
 import { avoidInjured, habitCount, type Injury, type Goal } from './coachday';
 import { DAY_NAME as DAY } from '../lib/days';
 import { breathe } from '../lib/breathe';
+import { mark } from '../lib/guard';
 
 const r1 = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10) / 10);
 
@@ -83,7 +84,7 @@ export function coachSnapshot(...a: SnapArgs): CoachSnapshot {
 /** The same in small steps with a pause between them, so taps and scrolling go first (0.78.1). */
 export async function coachSnapshotSlowly(...a: SnapArgs): Promise<CoachSnapshot> {
   const g = snapshotSteps(...a);
-  for (;;) { await breathe(); const r = g.next(); if (r.done) return r.value; }
+  for (let i = 1; ; i++) { await breathe(); mark(`coach numbers: part ${i}`); const r = g.next(); if (r.done) return r.value; }
 }
 function* snapshotSteps(s: Settings, t: TrainingData, b: BodyData | null, f: FoodData | null, log: BodyLog | null, today: string, now = Date.now(),
   injuries: Injury[] = [], goals: Goal[] = [], views?: import('./coachviews').CoachViews): Generator<void, CoachSnapshot, void> {

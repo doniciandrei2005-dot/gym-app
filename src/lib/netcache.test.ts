@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The speed-ups are off in the app for now (guard.ts); the code is still tested with them on.
+vi.mock('./guard', () => ({ fast: () => true }));
 import { dropAnswers, keepingFetch, KEEP_MS, refreshAnswers } from './netcache';
 
 const U = 'https://x.supabase.co/rest/v1/';
