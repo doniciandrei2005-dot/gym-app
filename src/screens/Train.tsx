@@ -15,7 +15,7 @@ import { useActive, setActive, saveSessionRow, saveSetRow, currentItemKey, type 
 import { usePending, softDelete, save } from '../data/outbox';
 import { supabase } from '../lib/supabase';
 import { e1rm } from '../rules/brzycki';
-import { adjustAfterSet, effectiveLoad } from '../rules/recommend';
+import { adjustAfterSet, effectiveLoad, followWeight } from '../rules/recommend';
 import { warmupPlan, type WarmupSet } from '../rules/warmup';
 import { gateVerdict, goHome } from '../rules/gate';
 import { platesPerSide } from '../rules/plates';
@@ -564,7 +564,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       id: uuid(), set_number: n + 1, weight, reps, recommended_weight: planned?.weight ?? null, recommended_reps: planned?.reps ?? null,
       pain: false, logged_at: new Date().toISOString(), newBest: hist.length > 0 && val > Math.max(...hist) && val > todayBest,
     };
-    const plan = [...item.plan];
+    const plan = [...item.plan.slice(0, n + 1), ...followWeight(ex, planned, { weight, reps }, item.plan.slice(n + 1), a.bodyweight)];
     if (plan[n + 1]) plan[n + 1] = adjustAfterSet(ex, { weight, reps }, plan[n + 1], item.E, a.bodyweight, s.training.dropStepBelowReps);
     // Rest timer: starts by itself unless switched off in Settings (then the Rest button starts it).
     // Superset: no rest between the first exercise and its partner; rest after the partner's set.
@@ -639,7 +639,10 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
 
   function edit(item: SessionItem, set: LoggedSet, weight: number, reps: number) {
     const upd = { ...set, weight, reps };
-    const next = { ...a, items: a.items.map((i) => (i.key === item.key ? { ...i, logged: i.logged.map((x) => (x.id === set.id ? upd : x)) } : i)) };
+    // Fixing the weight of the last set moves the sets still to do as well.
+    const n = item.logged.length, last = item.logged[n - 1]?.id === set.id;
+    const plan = last ? [...item.plan.slice(0, n), ...followWeight(exOf(item.exerciseId), set, upd, item.plan.slice(n), a.bodyweight)] : item.plan;
+    const next = { ...a, items: a.items.map((i) => (i.key === item.key ? { ...i, plan, logged: i.logged.map((x) => (x.id === set.id ? upd : x)) } : i)) };
     saveSetRow(next, item, upd);
     update(next);
   }
@@ -1027,7 +1030,7 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, warm, o
       )}
       {item.logged.map((set) => <LoggedRow set={set} ex={ex} onSave={(w, r) => onEdit(set, w, r)} />)}
       {!done && item.plan.slice(n).map((p, i) => i === 0 && !warmLeft.length
-        ? <ActiveRow key={`${item.key}-${n}`} num={n + 1} plan={p} ex={ex} plates={s.training.plates} onLog={onLog} />
+        ? <ActiveRow key={`${item.key}-${n}-${p.weight}x${p.reps}`} num={n + 1} plan={p} ex={ex} plates={s.training.plates} onLog={onLog} />
         : <div class="set-row upcoming"><span class="set-num">{n + i + 1}</span><span>{fmt(p.weight)} kg × {p.reps}{p.min ? '+' : ''}</span></div>)}
       {item.stoppedForPain && <p class="bad-text small">Stopped for pain. If it was joint or sharp pain, see a physio before training it again. <button class="link inline" onClick={onHistory}>Work around it next time</button></p>}
       {!done && (n > 0 || warmed.length > 0) && <button class="pain-link" onClick={onPain}>Joint or sharp pain? Stop this exercise</button>}
