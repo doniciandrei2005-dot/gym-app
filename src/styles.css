@@ -300,6 +300,10 @@ input[type=range] { margin: 0; padding: 0; border: 0; background: none; accent-c
 .ex-done-line .tick { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--green-soft); color: var(--green); display: grid; place-items: center; font-size: 0.85rem; font-weight: 700; }
 .ex-done-line .summary { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .warmup { font-size: 0.8125rem; color: var(--muted); background: var(--sunk); border-radius: 10px; padding: 0.45rem 0.65rem; margin: 0.4rem 0 0.2rem; font-variant-numeric: tabular-nums; }
+.warm-sets { background: var(--sunk); border-radius: 12px; padding: 0.5rem 0.65rem 0.35rem; margin: 0.5rem 0; }
+.warm-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.warm-sets .set-num, .warm-sets .stepper { background: var(--card); }
+.warm-sets .active-set { border-top: 0; }
 .set-row { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.45rem 0; background: none; border: 0; color: inherit; font-size: 1rem; text-align: left; }
 .set-row.logged { justify-content: space-between; border-top: 1px solid var(--line); min-height: 2.9rem; font-variant-numeric: tabular-nums; }
 .set-row.upcoming { color: var(--muted); font-variant-numeric: tabular-nums; }

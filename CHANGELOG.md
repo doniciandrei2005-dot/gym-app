@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.81.0 (2027-01-02)
+Warm-up sets you can log, and lifts you can skip for the day. No migration.
+- Warm-ups are rows like the working sets: change weight or reps, tap ✓, fix them later, undo. 1 min rest between warm-ups, the full rest before set 1. "Skip warm-up" goes straight to the working sets.
+- The full warm-up (3 sets) goes to the first two exercises you really do, not the first two in the plan. Start with another exercise and it gets the 3 sets; the rest get 1 as before.
+- Warm-ups are saved as warm-ups and never count for targets, records, sets or XP. A past session shows them under each exercise.
+- ⋯ menu: "Skip today" leaves an exercise out of this session only (with Undo), "Add a warm-up set" adds one. Pull-ups and other bodyweight lifts get none by themselves.
+- Barbell and Smith warm-ups are never lighter than the bar.
+- The rest bar, voice logging and the lock-screen alert follow the exercise you are on, also when you didn't start at the top.
+
 ## 0.80.1 (2026-12-30)
 The speed-ups of 0.79.0 are off again: the iPhone froze in both versions that had them. No migration.
 - The freeze guard saw nothing, so the page was probably stopped by iOS and not just busy. The app now also keeps a small note on the phone of what it is doing. If it ends abruptly, the next start saves that step in the settings at once.

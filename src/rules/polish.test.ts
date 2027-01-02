@@ -39,4 +39,10 @@ describe('superset order', () => {
     expect(currentItemKey([it2('a', 3, true), it2('b', 3), it2('c', 0)])).toBe('c');
     expect(currentItemKey([it2('a', 1), it2('b', 0)])).toBe('a');
   });
+  it('stays on the exercise you started, also after only a warm-up', () => {
+    const c = { ...it2('c', 0), warm: [{ ...it2('x', 1).logged[0], logged_at: '2027-01-02T10:00:00.000Z' }] };
+    expect(currentItemKey([it2('a', 0), it2('b', 0), c])).toBe('c');
+    const fin = it2('c', 3); fin.logged.forEach((x) => { x.logged_at = '2027-01-02T10:00:00.000Z'; });
+    expect(currentItemKey([it2('a', 0), it2('b', 0), fin])).toBe('a');
+  });
 });
