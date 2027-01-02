@@ -17,6 +17,8 @@ export interface SessionItem {
   /** At the machine's max (plan adds reps only). */ maxed?: boolean;
   /** Why today's bodyweight moved the rep targets. */ bwNote?: string;
   /** Paired with the next exercise: no rest after this one's set. */ superset?: boolean;
+  /** Warm-up sets done. Kept apart from `logged`, so no target, record or count ever sees them. */ warm?: LoggedSet[];
+  /** Warm-ups to do when changed by hand: skipped or added. */ warmTarget?: number;
   /** Pump and joints after the exercise (idea 71). */ pump?: Pump; joints?: Joints;
 }
 export interface ActiveSession {
@@ -52,7 +54,7 @@ export function saveSessionRow(s: ActiveSession, extra: Record<string, unknown> 
   });
 }
 
-export function saveSetRow(s: ActiveSession, item: SessionItem, set: LoggedSet, extra: Record<string, unknown> = {}) {
+export function saveSetRow(s: ActiveSession, item: Pick<SessionItem, 'exerciseId'>, set: LoggedSet, extra: Record<string, unknown> = {}) {
   save('sets', {
     id: set.id, session_id: s.id, exercise_id: item.exerciseId, set_number: set.set_number, kind: 'working',
     reps: set.reps, weight: set.weight, bodyweight: s.bodyweight,
@@ -62,12 +64,15 @@ export function saveSetRow(s: ActiveSession, item: SessionItem, set: LoggedSet, 
 }
 
 /**
- * The exercise to do now: the first one not finished, except inside a superset, where the partner
- * (the next exercise) comes up until it has as many sets as the first one.
+ * The exercise to do now: the one you last did a set of (warm-ups count) while it isn't finished, else the first
+ * one not finished. Inside a superset the partner (the next exercise) comes up until it has as many sets as the first.
  */
 export function currentItemKey(items: SessionItem[]): string | undefined {
   const open = (i: SessionItem | undefined) => !!i && i.logged.length < i.plan.length && !i.stoppedForPain;
-  const k = items.findIndex(open);
+  const lastAt = (i: SessionItem) => [...(i.warm ?? []), ...i.logged].reduce((t, x) => (x.logged_at > t ? x.logged_at : t), '');
+  let k = items.findIndex(open);
+  items.forEach((i, j) => { if (open(i) && lastAt(i) > lastAt(items[k])) k = j; });
+  if (k > 0 && items[k - 1].superset && open(items[k - 1])) k -= 1;
   if (k < 0) return undefined;
   const it = items[k], partner = items[k + 1];
   if (it.superset && open(partner) && it.logged.length > partner!.logged.length) return partner!.key;

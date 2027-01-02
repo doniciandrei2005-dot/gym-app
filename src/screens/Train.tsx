@@ -13,12 +13,13 @@ import { absPlan, buildSession, planItem, soreSwap, suggestedDay, todayAdjust } 
 import { go } from '../lib/route';
 import { useActive, setActive, saveSessionRow, saveSetRow, currentItemKey, type ActiveSession, type SessionItem, type LoggedSet } from '../data/session';
 import { usePending, softDelete, save } from '../data/outbox';
+import { supabase } from '../lib/supabase';
 import { e1rm } from '../rules/brzycki';
 import { adjustAfterSet, effectiveLoad } from '../rules/recommend';
-import { warmups } from '../rules/warmup';
+import { warmupPlan, type WarmupSet } from '../rules/warmup';
 import { gateVerdict, goHome } from '../rules/gate';
 import { platesPerSide } from '../rules/plates';
-import { BAR_LOADINGS, BODYWEIGHT_LOADINGS, type Exercise } from '../rules/types';
+import { BAR_LOADINGS, type Exercise } from '../rules/types';
 import { ExerciseForm } from './Program';
 import { libraryFor, searchLibrary, fromLibrary, swapOptions, MOVEMENTS, type LibraryExercise } from '../data/library';
 import { uuid, fmtDay } from '../lib/dates';
@@ -451,6 +452,14 @@ function PastSetEdit({ set, ex, onSave, onDelete, onCancel }: { set: HistSet; ex
 function SessionSets({ d, sessionId, onChange }: { d: TrainingData; sessionId: string; onChange: (d: TrainingData) => void }) {
   const sess = d.sessions.find((x) => x.id === sessionId);
   const [editing, setEditing] = useState<HistSet | null>(null);
+  // Warm-ups aren't in the phone's copy (nothing counts them): asked for when the session is opened.
+  const [warm, setWarm] = useState<{ exercise_id: string; weight: number; reps: number }[]>([]);
+  useEffect(() => {
+    let on = true;
+    void supabase?.from('sets').select('exercise_id,weight,reps').eq('session_id', sessionId).eq('kind', 'warmup').is('deleted_at', null).order('logged_at')
+      .then(({ data }) => { if (on && data) setWarm(data); });
+    return () => { on = false; };
+  }, [sessionId]);
   const groups = new Map<string, HistSet[]>();
   for (const x of d.sets) if (x.session_id === sessionId) {
     if (!groups.has(x.exercise_id)) groups.set(x.exercise_id, []);
@@ -468,6 +477,7 @@ function SessionSets({ d, sessionId, onChange }: { d: TrainingData; sessionId: s
             <button class={'past-set' + (editing === x ? ' on' : '')} disabled={!x.id} aria-label={`${fmt(x.weight)} kg for ${x.reps} reps. Tap to edit`}
               onClick={() => setEditing(editing === x ? null : x)}>{fmt(x.weight)} kg × {x.reps}</button>
           ))}</div>
+          {warm.some((x) => x.exercise_id === exId) && <p class="muted tiny">Warm-up: {warm.filter((x) => x.exercise_id === exId).map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</p>}
           {editing && editing.exercise_id === exId && (
             <PastSetEdit set={editing} ex={d.exercises.find((e) => e.id === exId)} onCancel={() => setEditing(null)}
               onSave={(w, r) => { onChange(editPastSet(d, editing, w, r)); setEditing(null); }}
@@ -491,14 +501,55 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   const [addQuery, setAddQuery] = useState('');
   const [draft, setDraft] = useState<Exercise | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ prev: ActiveSession; setId: string; label: string } | null>(null);
+  const [undo, setUndo] = useState<{ prev: ActiveSession; /** Null: an exercise was left out, no set to take back. */ setId: string | null; label: string } | null>(null);
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 5000); return () => clearTimeout(t); }, [undo]);
   const restFor = (exerciseId: string | undefined) => (exerciseId && exOf(exerciseId)?.rest_seconds) || s.training.restSeconds;
   const exOf = (id: string) => d.exercises.find((e) => e.id === id)!;
   const needsBw = a.items.some((i) => ['bodyweight_plus_load', 'assisted'].includes(exOf(i.exerciseId).loading)) && a.bodyweight === null;
   const anyLogged = a.items.some((i) => i.logged.length);
+  const warmPlan = (i: SessionItem, items = a.items) => warmupPlan(items, i.key, exOf(i.exerciseId), s.training.warmupFirstExercises, s.training.warmupOtherExercises);
+  /** The warm-up set coming up, null once the working sets are on. */
+  const nextWarm = (i: SessionItem): WarmupSet | null => (i.logged.length ? null : warmPlan(i)[i.warm?.length ?? 0] ?? null);
+  const warmIds = (items: SessionItem[]) => items.flatMap((i) => (i.warm ?? []).map((x) => x.id));
 
   function update(next: ActiveSession) { setActive(next); }
+
+  /** Logs a warm-up set: saved as a warm-up, so it never touches targets, records or counts. */
+  function logWarm(item: SessionItem, weight: number, reps: number) {
+    unlockAudio();
+    const done = item.warm ?? [], p = nextWarm(item);
+    const set: LoggedSet = { id: uuid(), set_number: done.length + 1, weight, reps, recommended_weight: p?.weight ?? null, recommended_reps: p?.reps ?? null,
+      pain: false, logged_at: new Date().toISOString() };
+    // A short rest between warm-ups, a full one before the first working set.
+    const rest = done.length + 1 < warmPlan(item).length ? s.training.warmupRestSeconds : restFor(item.exerciseId);
+    const next: ActiveSession = { ...a, restEndsAt: s.training.autoRestTimer ? Date.now() + rest * 1000 : a.restEndsAt, restTotal: rest, restNote: null,
+      items: a.items.map((i) => (i.key === item.key ? { ...i, warm: [...done, set] } : i)) };
+    // The set needs its session in the database first.
+    if (!anyLogged && !warmIds(a.items).length) saveSessionRow(next);
+    saveSetRow(next, item, set, { kind: 'warmup' });
+    update(next);
+    setUndo({ prev: a, setId: set.id, label: `Warm-up ${fmt(weight)} kg × ${reps}` });
+  }
+
+  function editWarm(item: SessionItem, set: LoggedSet, weight: number, reps: number) {
+    const upd = { ...set, weight, reps };
+    saveSetRow(a, item, upd, { kind: 'warmup' });
+    update({ ...a, items: a.items.map((i) => (i.key === item.key ? { ...i, warm: i.warm?.map((x) => (x.id === set.id ? upd : x)) } : i)) });
+  }
+
+  /** Changes how many warm-ups this exercise gets today: none further, or one more. */
+  function warmTo(item: SessionItem, target: number) {
+    update({ ...a, items: a.items.map((i) => (i.key === item.key ? { ...i, warmTarget: target } : i)) });
+  }
+
+  /** Leaves an exercise out of today's session. The program keeps it. */
+  function skipToday(item: SessionItem) {
+    warmIds([item]).forEach((id) => softDelete('sets', id));
+    const items = a.items.filter((i) => i.key !== item.key);
+    const i = a.items.indexOf(item);
+    update({ ...a, items: items.map((x, k) => ({ ...x, position: k, superset: k === i - 1 || k === items.length - 1 ? false : x.superset })) });
+    setUndo({ prev: a, setId: null, label: `Skipped ${exOf(item.exerciseId).name}` });
+  }
 
   function log(item: SessionItem, weight: number, reps: number) {
     unlockAudio();
@@ -559,14 +610,16 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     if (!anyLogged || next.readiness !== a.readiness || next.goHome !== a.goHome) saveSessionRow(next);
     saveSetRow(next, item, set);
     update(next);
-    setUndo({ prev: a, setId: set.id, label: `${fmt(weight)} kg × ${reps}` });
+    setUndo({ prev: a, setId: set.id, label: `Logged ${fmt(weight)} kg × ${reps}` });
   }
 
   /** Takes back the last logged set (a mistap): the set is removed and the session goes back to how it was. */
   function undoLast() {
     if (!undo) return;
-    softDelete('sets', undo.setId);
-    const back = { ...undo.prev, restEndsAt: null };
+    const back = { ...undo.prev, restEndsAt: undo.setId ? null : a.restEndsAt };
+    if (undo.setId) softDelete('sets', undo.setId);
+    // A skipped exercise comes back with the warm-ups it had.
+    else for (const i of back.items) if (!a.items.some((x) => x.key === i.key)) for (const x of i.warm ?? []) saveSetRow(back, i, x, { kind: 'warmup', deleted_at: null });
     if (back.readiness !== a.readiness || back.goHome !== a.goHome) saveSessionRow(back);
     update(back);
     setUndo(null);
@@ -593,9 +646,12 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
 
   function pain(item: SessionItem) {
     const last = item.logged[item.logged.length - 1];
+    const lastWarm = last ? undefined : item.warm?.[item.warm.length - 1];
     const next = { ...a, items: a.items.map((i) => (i.key === item.key ? { ...i, stoppedForPain: true,
+      warm: i.warm?.map((x) => (x === lastWarm ? { ...x, pain: true } : x)),
       logged: i.logged.map((x) => (x === last ? { ...x, pain: true } : x)) } : i)) };
     if (last) saveSetRow(next, item, { ...last, pain: true });
+    if (lastWarm) saveSetRow(next, item, { ...lastWarm, pain: true }, { kind: 'warmup' });
     update(next);
     setSheet({ pain: item.exerciseId });
   }
@@ -608,6 +664,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     ni.slotId = slot?.id ?? null;
     // Today's adjustments carry over to the new exercise: fewer sets (kept by the set count above) or every set 2 short.
     if (a.readiness === 'all_sets_2_short') ni.plan = ni.plan.map((p) => ({ ...p, reps: Math.max(1, p.reps - 2), min: false }));
+    // Warm-ups done on the old one go with it.
+    warmIds([item]).forEach((id) => softDelete('sets', id));
     update({ ...a, items: a.items.map((i) => (i.key === item.key ? ni : i)) });
     setSheet(null);
   }
@@ -657,7 +715,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
     }
     // Nothing logged (e.g. the only set was undone): the session row saved with the first set must not stay behind,
     // or it would count as a session for the rotation, the days in a row and the week.
-    else deleteSession(d, a.id);
+    else deleteSession(d, a.id, warmIds(a.items));
     setActive(null);
     setRestAlert(null);
     if (anyLogged) onFinish(done);
@@ -680,13 +738,14 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
   useEffect(() => {
     const cur = a.items.find((i) => i.key === currentKey);
     const ex = cur ? exOf(cur.exerciseId) : undefined;
-    setRestAlert(a.restEndsAt, ex && cur ? `${ex.name}, set ${cur.logged.length + 1}` : undefined);
+    setRestAlert(a.restEndsAt, ex && cur ? `${ex.name}, ${nextWarm(cur) ? `warm-up ${(cur.warm?.length ?? 0) + 1}` : `set ${cur.logged.length + 1}`}` : undefined);
   }, [a.restEndsAt]);
   const doneCount = a.items.filter((i) => i.logged.length >= i.plan.length || i.stoppedForPain).length;
   const currentKey = currentItemKey(a.items);
   // The set coming up, for the rest bar: with its exercise's name when that changes.
   const nextLine = (() => {
-    const it = a.items.find((i) => i.key === currentKey), p = it?.plan[it.logged.length];
+    const it = a.items.find((i) => i.key === currentKey), p = it?.plan[it.logged.length], w = it && nextWarm(it);
+    if (it && w) return `${it.warm?.length ? '' : `${exOf(it.exerciseId).name}, `}warm-up ${fmt(w.weight)} kg × ${w.reps}`;
     return it && p ? `${it.logged.length ? '' : `${exOf(it.exerciseId).name}, `}${fmt(p.weight)} kg × ${p.reps}${p.min ? '+' : ''}` : null;
   })();
   // Open at the top of the session; when an exercise is finished, bring the next one into view.
@@ -712,10 +771,11 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
             if (!h) return 'Didn\'t catch a weight or reps. Try "100 for 8".';
             if (h.undo) { if (!undo) return 'Nothing to undo.'; undoLast(); return 'Undone.'; }
             if (!item) return 'All done.';
-            const p = item.plan[item.logged.length] ?? item.plan[item.plan.length - 1];
+            const wu = nextWarm(item);
+            const p = wu ?? item.plan[item.logged.length] ?? item.plan[item.plan.length - 1];
             const w = h.weight ?? p?.weight ?? 0, r = h.reps ?? p?.reps ?? 0;
             if (!r) return 'Say the reps too, e.g. "8 reps".';
-            log(item, w, r);
+            if (wu) logWarm(item, w, r); else log(item, w, r);
             return null;
           }} />}
           <span class={pending ? 'sync off' : 'sync'}>{pending ? `${pending} waiting for signal` : 'Saved'}</span>
@@ -733,7 +793,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       </div>
       {undo && !a.restEndsAt && (
         <div class="undo-bar" role="status">
-          <span>Logged {undo.label}</span>
+          <span>{undo.label}</span>
           <button class="link" onClick={undoLast}>Undo</button>
         </div>
       )}
@@ -757,6 +817,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
       )}
       {a.items.map((it, idx) => (
         <ExerciseCard key={it.key} item={it} ex={exOf(it.exerciseId)} idx={idx} s={s} bw={a.bodyweight} current={it.key === currentKey} bestOnPlan={s.game.enabled && bestOnPlan.has(it.key)} last={lastTime(it.exerciseId)}
+          warm={warmPlan(it)} onWarm={(w, r) => logWarm(it, w, r)} onWarmEdit={(set, w, r) => editWarm(it, set, w, r)} onWarmTo={(n) => warmTo(it, n)} onSkip={a.items.length > 1 ? () => skipToday(it) : undefined}
           onLog={(w, r) => log(it, w, r)} onEdit={(set, w, r) => edit(it, set, w, r)} onPain={() => pain(it)} onSwap={() => setSheet({ swap: it.key })}
           onHistory={() => setHistoryOf(it.exerciseId)} onMove={(dir) => move(it, dir)} first={idx === 0} lastItem={idx === a.items.length - 1}
           pairedAbove={!!a.items[idx - 1]?.superset} onSuperset={() => toggleSuperset(it)}
@@ -771,7 +832,7 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         <Sheet title="Discard this session?" onClose={() => setSheet(null)} closeLabel="Keep it">
           <p class="muted">All sets logged in it are removed from the app and the stats.</p>
           <button class="secondary danger" onClick={() => {
-            deleteSession(d, a.id, a.items.flatMap((i) => i.logged.map((x) => x.id)));
+            deleteSession(d, a.id, [...a.items.flatMap((i) => i.logged.map((x) => x.id)), ...warmIds(a.items)]);
             setSheet(null); setActive(null);
           }}>Discard session</button>
         </Sheet>
@@ -834,7 +895,8 @@ function SessionView({ a, d, s, onFinish }: { a: ActiveSession; d: TrainingData;
         <PainSheet d={d} exerciseId={sheet.pain} injuries={injuries} onClose={() => setSheet(null)} onSaved={(i) => {
           setInjuries([...injuries.filter((x) => x.id !== i.id), i]);
           // The rest of today leaves them out too; lifts with sets already logged stay.
-          update({ ...a, items: a.items.filter((it) => it.logged.length > 0 || !injuredBy(exOf(it.exerciseId), [i])).map((it, k) => ({ ...it, position: k })) });
+          const stays = (it: SessionItem) => it.logged.length > 0 || !!it.warm?.length || !injuredBy(exOf(it.exerciseId), [i]);
+          update({ ...a, items: a.items.filter(stays).map((it, k) => ({ ...it, position: k })) });
           setSheet(null);
         }} />
       )}
@@ -871,20 +933,24 @@ const UNIT: Partial<Record<Exercise['loading'], string>> = {
   barbell: 'kg with the bar', smith: 'kg with the bar',
 };
 
-function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote }: {
+function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, warm, onWarm, onWarmEdit, onWarmTo, onSkip, onLog, onEdit, onPain, onSwap, onHistory, onMove, first, lastItem, pairedAbove, onSuperset, onNote }: {
   item: SessionItem; ex: Exercise; idx: number; s: Settings; bw: number | null; current: boolean; bestOnPlan?: boolean; last?: string | null;
   onLog: (w: number, r: number) => void; onEdit: (set: LoggedSet, w: number, r: number) => void; onPain: () => void; onSwap: () => void;
   onHistory: () => void; onMove: (dir: -1 | 1) => void; first: boolean; lastItem: boolean; pairedAbove: boolean; onSuperset: () => void;
   onNote: (note: string | null) => void;
+  /** Today's warm-up sets, done ones included. */ warm: WarmupSet[]; onWarm: (w: number, r: number) => void; onWarmEdit: (set: LoggedSet, w: number, r: number) => void;
+  onWarmTo: (target: number) => void; onSkip?: () => void;
 }) {
   const n = item.logged.length;
   const done = n >= item.plan.length || item.stoppedForPain;
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
-  const wu = n === 0 && item.plan[0] ? warmups(idx, item.plan[0].weight, ex.weight_step, s.training.warmupFirstExercises, s.training.warmupOtherExercises) : [];
+  const warmed = item.warm ?? [];
+  // Warm-ups still to do; the first working set ends them.
+  const warmLeft = n === 0 && !done ? warm.slice(warmed.length) : [];
   const unit = UNIT[ex.loading] ?? 'kg';
-  if (!done && !current && n === 0 && !open) return (
+  if (!done && !current && n === 0 && !warmed.length && !open) return (
     <section class="card ex later" id={`ex-${item.key}`}>
       <button class="ex-done-line" onClick={() => setOpen(true)} aria-label={`${ex.name}, coming up. Tap to open`}>
         <span class="tick later-num" aria-hidden="true">{idx + 1}</span>
@@ -926,6 +992,8 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
       {!done && menu && (
         <div class="ex-menu" role="menu">
           {n === 0 && <button role="menuitem" onClick={() => { setMenu(false); onSwap(); }}>⇆ Swap for another exercise</button>}
+          {n === 0 && onSkip && <button role="menuitem" onClick={() => { setMenu(false); onSkip(); }}>⊘ Skip today</button>}
+          {n === 0 && <button role="menuitem" onClick={() => { setMenu(false); onWarmTo(Math.max(warm.length, warmed.length) + 1); }}>+ Add a warm-up set</button>}
           {!first && <button role="menuitem" onClick={() => { setMenu(false); onMove(-1); }}>↑ Move up</button>}
           {!lastItem && <button role="menuitem" onClick={() => { setMenu(false); onMove(1); }}>↓ Move down</button>}
           {!lastItem && <button role="menuitem" onClick={() => { setMenu(false); onSuperset(); }}>⇄ {item.superset ? 'Stop the superset' : 'Superset with the next exercise'}</button>}
@@ -947,15 +1015,22 @@ function ExerciseCard({ item, ex, idx, s, bw, current, bestOnPlan, last, onLog, 
       )}
       {!done && !lastItem && item.superset && <p class="tiny superset-on">⇄ Superset with the next exercise: alternate sets, no rest in between.</p>}
       {pairedAbove && !done && <p class="tiny muted">⇄ Superset with the exercise above: alternate sets, rest after this one.</p>}
-      {!done && wu.length > 0 && !BODYWEIGHT_LOADINGS.includes(ex.loading) && (
-        <div class="warmup">Warm-up first: {wu.map((w) => `${w.reps} × ${fmt(w.weight)}`).join(', then ')}</div>
+      {n > 0 && warmed.length > 0 && <div class="warmup">Warm-up: {warmed.map((x) => `${fmt(x.weight)}×${x.reps}`).join('   ')}</div>}
+      {n === 0 && (warmed.length > 0 || warmLeft.length > 0) && (
+        <div class="warm-sets">
+          <div class="warm-head"><span>Warm-up</span>{warmLeft.length > 0 && <button class="link" onClick={() => onWarmTo(warmed.length)}>{warmed.length ? 'Skip the rest' : 'Skip warm-up'}</button>}</div>
+          {warmed.map((set) => <LoggedRow key={set.id} set={set} ex={ex} warm onSave={(w, r) => onWarmEdit(set, w, r)} />)}
+          {warmLeft.map((p, i) => i === 0
+            ? <ActiveRow key={`${item.key}-w${warmed.length}`} num={warmed.length + 1} warm plan={{ ...p, min: false }} ex={ex} plates={s.training.plates} onLog={onWarm} />
+            : <div class="set-row upcoming"><span class="set-num">W{warmed.length + i + 1}</span><span>{fmt(p.weight)} kg × {p.reps}</span></div>)}
+        </div>
       )}
       {item.logged.map((set) => <LoggedRow set={set} ex={ex} onSave={(w, r) => onEdit(set, w, r)} />)}
-      {!done && item.plan.slice(n).map((p, i) => i === 0
+      {!done && item.plan.slice(n).map((p, i) => i === 0 && !warmLeft.length
         ? <ActiveRow key={`${item.key}-${n}`} num={n + 1} plan={p} ex={ex} plates={s.training.plates} onLog={onLog} />
         : <div class="set-row upcoming"><span class="set-num">{n + i + 1}</span><span>{fmt(p.weight)} kg × {p.reps}{p.min ? '+' : ''}</span></div>)}
       {item.stoppedForPain && <p class="bad-text small">Stopped for pain. If it was joint or sharp pain, see a physio before training it again. <button class="link inline" onClick={onHistory}>Work around it next time</button></p>}
-      {!done && n > 0 && <button class="pain-link" onClick={onPain}>Joint or sharp pain? Stop this exercise</button>}
+      {!done && (n > 0 || warmed.length > 0) && <button class="pain-link" onClick={onPain}>Joint or sharp pain? Stop this exercise</button>}
     </section>
   );
 }
@@ -1016,29 +1091,29 @@ export function PlatePicture({ plates }: { plates: number[] }) {
   );
 }
 
-function ActiveRow({ num, plan, ex, plates, onLog }: { num: number; plan: { weight: number; reps: number; min: boolean }; ex: Exercise; plates: number[]; onLog: (w: number, r: number) => void }) {
+function ActiveRow({ num, warm, plan, ex, plates, onLog }: { num: number; warm?: boolean; plan: { weight: number; reps: number; min: boolean }; ex: Exercise; plates: number[]; onLog: (w: number, r: number) => void }) {
   const [w, setW] = useState(plan.weight);
   const [r, setR] = useState(plan.reps);
   return (
     <div class="active-set">
       <div class="set-row">
-        <span class="set-num">{num}</span>
+        <span class="set-num">{warm ? `W${num}` : num}</span>
         <Stepper value={w} step={ex.weight_step} onChange={setW} suffix=" kg" />
         <Stepper value={r} step={1} onChange={setR} suffix={plan.min && r === plan.reps ? '+' : ''} />
-        <button class="done-btn" aria-label="Log set" onClick={() => onLog(w, r)}>✓</button>
+        <button class="done-btn" aria-label={warm ? 'Log warm-up set' : 'Log set'} onClick={() => onLog(w, r)}>✓</button>
       </div>
       <PlateHint ex={ex} w={w} plates={plates} />
     </div>
   );
 }
 
-function LoggedRow({ set, ex, onSave }: { set: LoggedSet; ex: Exercise; onSave: (w: number, r: number) => void }) {
+function LoggedRow({ set, ex, warm, onSave }: { set: LoggedSet; warm?: boolean; ex: Exercise; onSave: (w: number, r: number) => void }) {
   const [editing, setEditing] = useState(false);
   const [w, setW] = useState(set.weight);
   const [r, setR] = useState(set.reps);
   if (editing) return (
     <div class="set-row">
-      <span class="set-num">{set.set_number}</span>
+      <span class="set-num">{warm ? `W${set.set_number}` : set.set_number}</span>
       <Stepper value={w} step={ex.weight_step} onChange={setW} suffix=" kg" />
       <Stepper value={r} step={1} onChange={setR} suffix="" />
       <button class="done-btn" onClick={() => { onSave(w, r); setEditing(false); }}>✓</button>
@@ -1046,10 +1121,10 @@ function LoggedRow({ set, ex, onSave }: { set: LoggedSet; ex: Exercise; onSave: 
   );
   const hit = set.recommended_reps === null || set.reps >= set.recommended_reps;
   return (
-    <button class="set-row logged" onClick={() => setEditing(true)} aria-label={`Set ${set.set_number}: ${fmt(set.weight)} kg for ${set.reps} reps. Tap to edit`}>
-      <span class="set-num">{set.set_number}</span>
+    <button class="set-row logged" onClick={() => setEditing(true)} aria-label={`${warm ? 'Warm-up' : 'Set'} ${set.set_number}: ${fmt(set.weight)} kg for ${set.reps} reps. Tap to edit`}>
+      <span class="set-num">{warm ? `W${set.set_number}` : set.set_number}</span>
       <span class="set-main">{fmt(set.weight)} kg × {set.reps}</span>
-      <span class={'set-tag ' + (set.newBest ? 'best' : hit ? 'ok-text' : 'muted')}>{set.newBest ? 'New best' : hit ? 'Hit' : `Target was ${set.recommended_reps}`}{set.pain ? ', pain' : ''}</span>
+      <span class={'set-tag ' + (set.newBest ? 'best' : hit && !warm ? 'ok-text' : 'muted')}>{warm ? 'Done' : set.newBest ? 'New best' : hit ? 'Hit' : `Target was ${set.recommended_reps}`}{set.pain ? ', pain' : ''}</span>
     </button>
   );
 }
@@ -1067,7 +1142,7 @@ function RestBar({ endsAt, total, note, next, undo, onDone, onAdd }: { /** The s
       <div>
         <span class="rest-label">{left === 0 ? 'Rest done' : 'Rest'}</span>
         <span class="rest-time">{left === 0 ? 'Go' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</span>
-        <span class="rest-next">{undo ? `Logged ${undo.label}` : next ? `Next: ${next}` : null}{note && left > 0 && !undo && <span class="rest-note">{note}</span>}</span>
+        <span class="rest-next">{undo ? undo.label : next ? `Next: ${next}` : null}{note && left > 0 && !undo && <span class="rest-note">{note}</span>}</span>
       </div>
       <span class="rest-acts">
         {undo && <button class="link" onClick={undo.onUndo}>Undo</button>}

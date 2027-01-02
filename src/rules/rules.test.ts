@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { e1rm, projectedReps, roundToStep } from './brzycki';
 import { recommend, adjustAfterSet, baseE1rm } from './recommend';
-import { warmups } from './warmup';
+import { startPosition, warmupPlan, warmups, type WarmItem } from './warmup';
 import { gateVerdict, goHome } from './gate';
 import { estimateMinutes, minutesPerSet } from './estimate';
 import { nextDayType, daysInARow, absToday } from './rotation';
@@ -87,6 +87,34 @@ describe('warm-ups', () => {
     expect(warmups(0, 105, 2.5, t.warmupFirstExercises, t.warmupOtherExercises)).toEqual([
       { reps: 12, weight: 27.5 }, { reps: 8, weight: 52.5 }, { reps: 3, weight: 95 }]);
     expect(warmups(2, 27.5, 1.25, t.warmupFirstExercises, t.warmupOtherExercises)).toEqual([{ reps: 8, weight: 13.75 }]);
+  });
+  const at = (m: number) => ({ logged_at: `2027-01-02T10:${String(m).padStart(2, '0')}:00.000Z` });
+  const it3 = (key: string, over: Partial<WarmItem> = {}): WarmItem => ({ key, plan: [{ weight: 60, reps: 8 }], logged: [], ...over });
+  const stack = { loading: 'stack' as const, weight_step: 2.5, bar_weight: null };
+  const plan = (items: WarmItem[], key: string, e: Parameters<typeof warmupPlan>[2] = stack) => warmupPlan(items, key, e, t.warmupFirstExercises, t.warmupOtherExercises);
+  it('gives 3 warm-ups to the first two exercises really done, wherever they sit in the plan', () => {
+    const fresh = [it3('pullups'), it3('row1'), it3('row2'), it3('pulldown'), it3('curl')];
+    expect(plan(fresh, 'row2')).toHaveLength(3);
+    const one = fresh.map((i) => (i.key === 'row2' ? { ...i, warm: [at(1)] } : i));
+    expect(plan(one, 'row2')).toHaveLength(3);
+    expect(plan(one, 'pulldown')).toHaveLength(3);
+    const two = one.map((i) => (i.key === 'pulldown' ? { ...i, logged: [at(9)] } : i));
+    expect(plan(two, 'curl')).toEqual([{ reps: 8, weight: 30 }]);
+    // Its place stays when others start later.
+    expect(startPosition(two, 'row2')).toBe(0);
+    expect(startPosition(two, 'pulldown')).toBe(1);
+  });
+  it('skipping and adding warm-ups', () => {
+    expect(plan([it3('a', { warmTarget: 0 })], 'a')).toEqual([]);
+    expect(plan([it3('a', { warmTarget: 4 })], 'a')[3]).toEqual({ reps: 3, weight: 55 });
+  });
+  it('bodyweight lifts get none by themselves, one can be added', () => {
+    const pull = { loading: 'bodyweight_plus_load' as const, weight_step: 2.5, bar_weight: null };
+    expect(plan([it3('a')], 'a', pull)).toEqual([]);
+    expect(plan([it3('a', { warmTarget: 1 })], 'a', pull)).toEqual([{ reps: 5, weight: 0 }]);
+  });
+  it('never asks for less than the bar', () => {
+    expect(plan([it3('a')], 'a', { loading: 'barbell', weight_step: 2.5, bar_weight: 20 })[0]).toEqual({ reps: 12, weight: 20 });
   });
 });
 
