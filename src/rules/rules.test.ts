@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { e1rm, projectedReps, roundToStep } from './brzycki';
-import { recommend, adjustAfterSet, baseE1rm } from './recommend';
+import { recommend, adjustAfterSet, baseE1rm, followWeight } from './recommend';
 import { startPosition, warmupPlan, warmups, type WarmItem } from './warmup';
 import { gateVerdict, goHome } from './gate';
 import { estimateMinutes, minutesPerSet } from './estimate';
@@ -78,6 +78,33 @@ describe('recommend (real cases from Dec 2026)', () => {
     expect(n.weight).toBe(102.5);
     expect(n.min).toBe(true);
     expect(adjustAfterSet(ex({}), { weight: 105, reps: 5 }, { weight: 105, reps: 8, min: false }, 131.8, null, 5).weight).toBe(105);
+  });
+});
+
+describe('the next set follows the weight used (idea 180)', () => {
+  const p = (weight: number, reps: number) => ({ weight, reps, min: false });
+  it('chest press of 30 Dec: 35 instead of 62.5, then 40', () => {
+    const e = ex({ rep_min: 10, rep_max: 15 });
+    const later = followWeight(e, p(62.5, 12), { weight: 35, reps: 12 }, [p(62.5, 10), p(62.5, 10)], null);
+    expect(later).toEqual([p(35, 10), p(35, 10)]);
+    expect(followWeight(e, later[0], { weight: 40, reps: 12 }, [later[1]], null)).toEqual([p(40, 12)]);
+  });
+  it('heavier than planned, and a new lift without a weight yet', () => {
+    expect(followWeight(ex({}), p(11.25, 9), { weight: 12.5, reps: 9 }, [p(11.25, 8)], null)).toEqual([p(12.5, 8)]);
+    expect(followWeight(ex({}), p(0, 6), { weight: 45, reps: 9 }, [p(0, 6)], null)).toEqual([p(45, 9)]);
+  });
+  it('as planned: nothing moves, whatever the reps', () => {
+    const later = [p(60, 9), p(55, 8)];
+    expect(followWeight(ex({}), p(60, 10), { weight: 60, reps: 7 }, later, null)).toBe(later);
+  });
+  it('uneven weights shift by the same kg and never go below zero or past the range', () => {
+    const r = followWeight(ex({}), p(60, 8), { weight: 55, reps: 8 }, [p(55, 8), p(2.5, 8)], null);
+    expect(r[0].weight).toBe(50); expect(r[0].reps).toBeGreaterThanOrEqual(8); expect(r[0].reps).toBeLessThanOrEqual(10);
+    expect(r[1].weight).toBe(0);
+  });
+  it('bodyweight lifts: added kg', () => {
+    const pull = ex({ loading: 'bodyweight_plus_load' });
+    expect(followWeight(pull, p(5, 10), { weight: 0, reps: 10 }, [p(5, 8)], 86)).toEqual([p(0, 8)]);
   });
 });
 

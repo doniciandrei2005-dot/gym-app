@@ -191,3 +191,21 @@ export function adjustAfterSet(ex: Exercise, logged: { weight: number; reps: num
   const reps = E ? projectedReps(effectiveLoad(ex, { weight: w, bodyweight: null }, bw), E) : next.reps;
   return { weight: w, reps: Math.max(reps, 1), min: true };
 }
+
+/**
+ * During the session: a set done at another weight than planned moves the sets after it along (idea 180). They shift by
+ * the same kg, and their reps come from what the set showed, less the drop the plan already had between the two sets.
+ */
+export function followWeight(ex: Exercise, planned: { weight: number; reps: number } | undefined, logged: { weight: number; reps: number },
+  later: SetPlan[], bw: number | null): SetPlan[] {
+  const diff = planned ? logged.weight - planned.weight : 0;
+  if (!planned || Math.abs(diff) < 1e-9 || logged.reps < 1) return later;
+  const loadOf = (w: number) => effectiveLoad(ex, { weight: w, bodyweight: null }, bw);
+  const top = Math.max(ex.rep_max, logged.reps);
+  return later.map((p) => {
+    const weight = Math.max(0, Math.round((p.weight + diff) * 100) / 100);
+    // The same weight again: the reps just done. Another one (a plan with uneven weights): worked out from this set.
+    const now = Math.abs(weight - logged.weight) < 1e-9 ? logged.reps : projectedReps(loadOf(weight), e1rm(loadOf(logged.weight), logged.reps));
+    return { weight, reps: Math.min(top, Math.max(1, now + p.reps - planned.reps)), min: false };
+  });
+}

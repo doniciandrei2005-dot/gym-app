@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.81.1 (2027-01-02)
+The next set follows the weight you used (idea 180). No migration.
+- Do a set at another weight than planned and the sets after it move along by the same kg. Their reps start from what you just did, with the drop the plan already had between the sets.
+- Fixing the weight of your last set moves the sets still to do too.
+- Under 5 reps the next set is still one step lighter.
+
 ## 0.81.0 (2027-01-02)
 Warm-up sets you can log, and lifts you can skip for the day. No migration.
 - Warm-ups are rows like the working sets: change weight or reps, tap ✓, fix them later, undo. 1 min rest between warm-ups, the full rest before set 1. "Skip warm-up" goes straight to the working sets.
